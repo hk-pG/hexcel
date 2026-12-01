@@ -390,8 +390,22 @@ final class HexGrid extends JTable {
     }
 
     /**
+     * At the top of the pixel view there is no previous row, so Swing reports a zero unit increment
+     * and never asks to scroll. One row remains available when the logical window starts later in the file.
+     */
+    @Override public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+        int increment = super.getScrollableUnitIncrement(visibleRect, orientation, direction);
+        if (orientation == SwingConstants.VERTICAL && direction < 0 && increment <= 0
+                && visibleRect != null && visibleRect.y <= 0 && window != null && window.first() > 0) {
+            return Math.max(1, getRowHeight());
+        }
+        return increment;
+    }
+
+    /**
      * The scroll pane's model is pixel based and capped by the int view height.
-     * A request past either end is the next or previous logical rows, applied exactly.
+     * A request past either end continues by that many pixels, sliding whole rows only as the
+     * viewport wraps. A shortfall smaller than a row is not rounded up to a row.
      */
     private final class BoundaryModel extends DefaultBoundedRangeModel {
         BoundaryModel(BoundedRangeModel source) {
@@ -405,16 +419,75 @@ final class HexGrid extends JTable {
             }
             int limit = Math.max(getMinimum(), getMaximum() - getExtent());
             int current = getValue();
-            int stride = Math.max(1, getRowHeight());
             if (value > limit && current >= limit) {
-                scrollRows(Math.max(1, (value - current) / stride));
+                moveByPixels(value - current);
                 return;
             }
             if (value < getMinimum() && current <= getMinimum()) {
-                scrollRows(-Math.max(1, (current - value) / stride));
+                moveByPixels(value - current);
                 return;
             }
             super.setValue(value);
+        }
+    }
+
+    /** Applies a pixel delta that does not fit in the current view, wrapping rows into the viewport. */
+    private void moveByPixels(int delta) {
+        if (delta == 0 || window == null || window.size() == 0) return;
+        int stride = Math.max(1, getRowHeight());
+        JViewport viewport = enclosingViewport();
+        int y = viewport == null ? 0 : viewport.getViewPosition().y;
+        int maxY = viewport == null ? 0 : Math.max(0, getPreferredSize().height - viewport.getExtentSize().height);
+        long rows;
+        int newY;
+        if (delta > 0) {
+            long target = (long) y + delta;
+            if (target <= maxY) {
+                rows = 0;
+                newY = (int) target;
+            } else {
+                long excess = target - maxY;
+                rows = excess / stride;
+                long rem = excess % stride;
+                if (rem != 0) {
+                    rows++;
+                    newY = maxY - (int) (stride - rem);
+                } else {
+                    newY = maxY;
+                }
+            }
+        } else {
+            long target = (long) y + delta;
+            if (target >= 0) {
+                rows = 0;
+                newY = (int) target;
+            } else {
+                long excess = -target;
+                rows = -(excess / stride);
+                long rem = excess % stride;
+                if (rem != 0) {
+                    rows--;
+                    newY = (int) (stride - rem);
+                } else {
+                    newY = 0;
+                }
+            }
+        }
+        newY = Math.max(0, Math.min(maxY, newY));
+        scrolling = true;
+        try {
+            long before = window.first();
+            if (rows != 0) slide(rows);
+            long applied = window.first() - before;
+            if (applied == 0) return;
+            int wrapped = applied == rows ? newY : (applied > 0 ? maxY : 0);
+            if (viewport != null && wrapped != viewport.getViewPosition().y) {
+                Point pos = viewport.getViewPosition();
+                pos.y = wrapped;
+                viewport.setViewPosition(pos);
+            }
+        } finally {
+            scrolling = false;
         }
     }
 

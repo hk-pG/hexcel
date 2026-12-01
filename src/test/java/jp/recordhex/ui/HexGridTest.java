@@ -644,19 +644,20 @@ class HexGridTest {
         assertEquals(y + stride, pane.getViewport().getViewPosition().y);
         bar.setValue(limit);
         assertEquals(0, grid.indexAt(0, 0));
-        long bottom = grid.indexAt(grid.getRowCount() - 1, 0);
-        int unit = bar.getUnitIncrement(1);
-        int stepped = Math.max(1, unit / grid.getRowHeight());
-        bar.setValue(limit + unit);
-        assertEquals((long) stepped * width, grid.indexAt(0, 0));
-        assertEquals(bottom + (long) stepped * width, grid.indexAt(grid.getRowCount() - 1, 0));
-        bar.setValue(limit + unit);
-        assertEquals((long) stepped * 2 * width, grid.indexAt(0, 0));
+        long shown = shownRow(grid, pane, width);
+        arrow(bar, 1);
+        arrow(bar, -1);
+        assertEquals(shown, shownRow(grid, pane, width));
+        for (int guard = 0; grid.indexAt(0, 0) > 0; guard++) {
+            assertTrue(guard < 5);
+            bar.setValue(0);
+            assertTrue(bar.getUnitIncrement(-1) > 0);
+            long origin = grid.indexAt(0, 0);
+            arrow(bar, -1);
+            assertTrue(grid.indexAt(0, 0) < origin);
+        }
         bar.setValue(0);
-        assertEquals((long) stepped * 2 * width, grid.indexAt(0, 0));
-        bar.setValue(-unit);
-        assertEquals((long) stepped * width, grid.indexAt(0, 0));
-        bar.setValue(-unit);
+        arrow(bar, -1);
         assertEquals(0, grid.indexAt(0, 0));
 
         bar.setValue(limit);
@@ -710,6 +711,16 @@ class HexGridTest {
         pane.setSize(width, height);
         pane.doLayout();
         return pane;
+    }
+
+    private static long shownRow(HexGrid grid, JScrollPane pane, int width) {
+        int y = pane.getViewport().getViewPosition().y;
+        return grid.indexAt(0, 0) / width + (long) y / grid.getRowHeight();
+    }
+
+    /** Scrollbar arrow: positive direction is down, matching {@link JScrollBar#getUnitIncrement(int)}. */
+    private static void arrow(JScrollBar bar, int direction) {
+        bar.setValue(bar.getValue() + direction * bar.getUnitIncrement(direction));
     }
 
     private static void wheel(HexGrid grid, int rotation) {
