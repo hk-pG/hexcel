@@ -1,5 +1,7 @@
 package jp.recordhex.ui;
 
+import java.awt.Color;
+import java.awt.Component;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
@@ -398,6 +400,127 @@ class HexGridTest {
             assertEquals(-1L, session.undo());
             assertEquals("A", grid.previewAt(0, 2));
         });
+    }
+
+    @Test void partialRowInsertColorsOnlyNewBytesAndUndoesOnce() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            int[] updates = {0};
+            HexGrid grid = new HexGrid(session, 4, () -> updates[0]++);
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            grid.reveal(4);
+            press(grid, KeyStroke.getKeyStroke('4'));
+            assertEquals("4_", grid.getValueAt(1, 0));
+            assertFalse(session.dirty());
+            grid.insertRecord();
+            assertEquals(1, updates[0]);
+            assertEquals(12, session.size());
+            assertEquals(3, grid.getRowCount());
+            assertEquals(8, grid.selectedIndex());
+            assertArrayEquals(new byte[] {
+                    0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20
+            }, bytes(session));
+            assertEquals("55", grid.getValueAt(1, 0));
+            assertEquals("20", grid.getValueAt(1, 2));
+            assertEquals("20", grid.getValueAt(2, 1));
+            assertFalse(grid.isCellSelected(1, 0));
+            assertFalse(grid.isCellSelected(1, 2));
+            assertEquals(grid.getBackground(), background(grid, 1, 0));
+            assertEquals(new Color(198, 237, 212), background(grid, 1, 2));
+            assertEquals(new Color(198, 237, 212), background(grid, 2, 1));
+            for (int i = 0; i < 6; i++) assertFalse(session.changed(i));
+            for (int i = 6; i < 12; i++) assertTrue(session.changed(i));
+            grid.history(false);
+            assertEquals(2, grid.getRowCount());
+            assertEquals(5, grid.selectedIndex());
+            assertArrayEquals(initial, bytes(session));
+            assertFalse(session.dirty());
+            assertEquals(-1L, session.undo());
+            grid.history(true);
+            assertEquals(8, grid.selectedIndex());
+            assertEquals(0x20, session.get(6));
+        });
+    }
+
+    @Test void insertUsesTheCurrentWidthAndRewrapDoesNotTouchTheUnsavedFlag() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, (byte) 0x88};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            assertFalse(session.dirty());
+            grid.rewrap(8);
+            assertFalse(session.dirty());
+            assertArrayEquals(initial, bytes(session));
+            grid.rewrap(4);
+            grid.reveal(0);
+            grid.insertRecord();
+            assertEquals(12, session.size());
+            assertArrayEquals(new byte[] {
+                    0x11, 0x22, 0x33, 0x44, 0x20, 0x20, 0x20, 0x20, 0x55, 0x66, 0x77, (byte) 0x88
+            }, bytes(session));
+            assertFalse(grid.isCellSelected(2, 0));
+            assertEquals(grid.getBackground(), background(grid, 2, 0));
+            assertEquals(0x55, session.get(8));
+            assertFalse(session.changed(8));
+            assertTrue(session.changed(4));
+            byte[] inserted = bytes(session);
+            boolean[] changed = new boolean[inserted.length];
+            for (int i = 0; i < changed.length; i++) changed[i] = session.changed(i);
+            grid.rewrap(3);
+            assertTrue(session.dirty());
+            assertArrayEquals(inserted, bytes(session));
+            for (int i = 0; i < changed.length; i++) assertEquals(changed[i], session.changed(i));
+            grid.reveal(0);
+            grid.clearSelection();
+            grid.insertRecord();
+            assertArrayEquals(inserted, bytes(session));
+            grid.rewrap(3);
+            grid.reveal(0);
+            grid.insertRecord();
+            assertEquals(15, session.size());
+            assertEquals(0x20, session.get(3));
+            assertEquals(0x11, session.get(0));
+            assertEquals(0x55, session.get(11));
+            assertFalse(session.changed(11));
+        });
+    }
+
+    @Test void emptyFileInsertsTheFirstRowFromTheGrid() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            EditSession session = new EditSession(ByteSource.of(new byte[0]), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            assertEquals(0, grid.getRowCount());
+            grid.insertRecord();
+            assertEquals(1, grid.getRowCount());
+            assertEquals(0, grid.selectedIndex());
+            assertEquals(4, session.size());
+            for (int i = 0; i < 4; i++) {
+                assertEquals(0x20, session.get(i));
+                assertTrue(session.changed(i));
+            }
+            grid.insertRecord();
+            assertEquals(8, session.size());
+            assertEquals(4, grid.selectedIndex());
+            grid.history(false);
+            grid.history(false);
+            assertEquals(0, session.size());
+            assertEquals(0, grid.getRowCount());
+            assertFalse(session.dirty());
+            grid.history(true);
+            assertEquals(4, session.size());
+            assertEquals(0, grid.selectedIndex());
+            grid.history(true);
+            assertEquals(8, session.size());
+            assertEquals(4, grid.selectedIndex());
+        });
+    }
+
+    private static Color background(HexGrid grid, int row, int col) {
+        Component component = grid.prepareRenderer(grid.getCellRenderer(row, col), row, col);
+        return component.getBackground();
     }
 
     private static void commitIme(HexGrid grid, String text) {

@@ -43,6 +43,8 @@ public final class ReviewApp {
         action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, () -> grid.history(true));
         action(edit, "コピー", KeyEvent.VK_C, shortcut, () -> grid.copy());
         action(edit, "貼り付け", KeyEvent.VK_V, shortcut, () -> grid.paste());
+        JMenuItem insertRow = edit.add("行を挿入");
+        insertRow.addActionListener(e -> grid.insertRecord());
         bar.add(file);
         bar.add(edit);
         frame.setJMenuBar(bar);

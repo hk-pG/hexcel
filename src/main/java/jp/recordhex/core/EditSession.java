@@ -10,7 +10,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.IdentityHashMap;
@@ -19,11 +18,13 @@ import java.util.Objects;
 /**
  * The UI issues editing intents here and never receives writable storage.
  * <p>
- * {@link #edit} writes any number of bytes as one command. Payloads stay in memory until the
- * retained history passes 1 MiB, and a single command larger than 64 KiB is written out immediately.
- * Older commands then move to a temp directory so the history has no count limit and lasts until
- * {@link #close()}. If that directory cannot be allocated, the edit is refused: content, the unsaved
- * flag, and redo stay as they were. An edit whose values already match is ignored the same way.
+ * {@link #edit} writes any number of bytes as one command. {@link #insertRecord} splices a row of
+ * 0x20 after a logical row and records the splice, not a copy of the bytes that slide forward.
+ * Payloads stay in memory until the retained history passes 1 MiB, and a single command larger
+ * than 64 KiB is written out immediately. Older commands then move to a temp directory so the
+ * history has no count limit and lasts until {@link #close()}. If that directory cannot be
+ * allocated, the edit is refused: content, the unsaved flag, and redo stay as they were. An edit
+ * whose values already match is ignored the same way.
  */
 public final class EditSession implements AutoCloseable {
     static final int MEMORY_BUDGET = 1024 * 1024;
@@ -31,7 +32,7 @@ public final class EditSession implements AutoCloseable {
 
     private final ByteSource source;
     private final Clipboard clipboard;
-    private final HashMap<Long, Byte> changes = new HashMap<>();
+    private final LogicalBytes bytes;
     private final ArrayDeque<EditCommand> undo = new ArrayDeque<>();
     private final ArrayDeque<EditCommand> redo = new ArrayDeque<>();
     private final HistorySpill spill;
@@ -47,20 +48,18 @@ public final class EditSession implements AutoCloseable {
     EditSession(ByteSource source, Clipboard clipboard, long memoryBudget, int inlineLimit, Path spillDirectory) {
         this.source = Objects.requireNonNull(source);
         this.clipboard = Objects.requireNonNull(clipboard);
+        this.bytes = new LogicalBytes(source);
         if (memoryBudget < 0 || inlineLimit < 1) throw new IllegalArgumentException();
         this.memoryBudget = memoryBudget;
         this.inlineLimit = inlineLimit;
         this.spill = new HistorySpill(spillDirectory);
     }
 
-    public long size() { return source.size(); }
-    public boolean dirty() { return !changes.isEmpty(); }
-    public boolean changed(long index) { return changes.containsKey(index); }
+    public long size() { return bytes.size(); }
+    public boolean dirty() { return bytes.dirty(); }
+    public boolean changed(long index) { return bytes.changed(index); }
 
-    public byte get(long index) {
-        Byte value = changes.get(index);
-        return value == null ? source.get(index) : value;
-    }
+    public byte get(long index) { return bytes.get(index); }
 
     public void overwrite(long index, byte value) {
         edit(new long[] {index}, new byte[] {value});
@@ -115,9 +114,8 @@ public final class EditSession implements AutoCloseable {
         for (int i = 0; i < indexes.length; i++) {
             long at = indexes[i];
             if (!seen.add(at)) throw new IllegalArgumentException("同じ位置が複数あります: " + at);
-            byte baseline = source.get(at);
-            Byte current = changes.get(at);
-            byte prior = current == null ? baseline : current;
+            byte baseline = bytes.baseline(at);
+            byte prior = bytes.get(at);
             if (prior == values[i]) continue;
             index[count] = at;
             original[count] = baseline;
@@ -128,26 +126,66 @@ public final class EditSession implements AutoCloseable {
         if (count == 0) return;
         EditCommand incoming = EditCommand.inline(index[0], count, index, original, before, after);
         EditCommand stored = reserve(incoming);
-        incoming.apply(changes, true, spill);
+        incoming.apply(bytes, true, spill);
         push(stored);
+    }
+
+    /**
+     * Inserts {@code width} bytes of 0x20 immediately after logical row {@code afterRow}, as one
+     * undo step. A short final row is filled with 0x20 before the new row is added, and that
+     * padding is part of the same step. An empty file ignores {@code afterRow} and gains its
+     * first row. Returns the first byte of the new row. A rejected call leaves content, the
+     * unsaved flag, and redo unchanged.
+     */
+    public long insertRecord(long afterRow, int width) {
+        WrapLayout layout = new WrapLayout(width);
+        long fileSize = bytes.size();
+        long at;
+        int pad;
+        if (fileSize == 0) {
+            at = 0;
+            pad = 0;
+        } else {
+            if (afterRow < 0 || afterRow >= layout.rows(fileSize)) throw new IndexOutOfBoundsException();
+            long start = layout.index(afterRow, 0, fileSize);
+            long rowLimit = Math.addExact(start, (long) width);
+            long rowEnd = Math.min(rowLimit, fileSize);
+            pad = Math.toIntExact(rowLimit - rowEnd);
+            at = rowEnd;
+        }
+        int count = Math.addExact(pad, width);
+        Math.addExact(fileSize, count);
+        long caret = Math.addExact(at, pad);
+        EditCommand incoming = EditCommand.insertion(caret, at, count, bytes.splitsSpan(at));
+        EditCommand stored = reserve(incoming);
+        incoming.apply(bytes, true, spill);
+        push(stored);
+        return caret;
     }
 
     public long undo() {
         EditCommand command = undo.peekFirst();
         if (command == null) return -1;
-        command.apply(changes, false, spill);
+        command.apply(bytes, false, spill);
         undo.removeFirst();
         redo.addFirst(command);
-        return command.anchor();
+        return placed(command.anchor());
     }
 
     public long redo() {
         EditCommand command = redo.peekFirst();
         if (command == null) return -1;
-        command.apply(changes, true, spill);
+        command.apply(bytes, true, spill);
         redo.removeFirst();
         undo.addFirst(command);
-        return command.anchor();
+        return placed(command.anchor());
+    }
+
+    /** An insertion caret can sit past the end once that row has been removed. */
+    private long placed(long index) {
+        long n = bytes.size();
+        if (index < 0 || n <= 0) return -1;
+        return Math.min(index, n - 1);
     }
 
     public void copyByte(long index) {

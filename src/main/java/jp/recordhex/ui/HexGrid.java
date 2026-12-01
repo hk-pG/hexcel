@@ -36,6 +36,7 @@ final class HexGrid extends JTable {
     private final Runnable onChange;
     private WrapLayout layout;
     private RowWindow window;
+    private long laidOutBytes = -1;
     private long pendingIndex = -1;
     private int high;
     private Charset charset = charset("MS932");
@@ -176,6 +177,7 @@ final class HexGrid extends JTable {
         setCellSelectionEnabled(true);
         setSelectionMode(ListSelectionModel.SINGLE_INTERVAL_SELECTION);
         invalidatePreview();
+        laidOutBytes = session.size();
         if (session.size() > 0) reveal(anchor);
     }
 
@@ -244,7 +246,9 @@ final class HexGrid extends JTable {
     void history(boolean forward) {
         cancelInput();
         invalidatePreview();
-        reveal(forward ? session.redo() : session.undo());
+        long index = forward ? session.redo() : session.undo();
+        adoptSize();
+        reveal(index);
         repaint();
         onChange.run();
     }
@@ -270,6 +274,35 @@ final class HexGrid extends JTable {
         repaint();
         onChange.run();
         if (result.message() != null) notice.accept(result);
+    }
+
+    /**
+     * Inserts one record of the current width below the cursor row.
+     * The cursor row is the row of the cell hex input would edit, which is the top of a
+     * rectangular selection. An empty file gains its first row. An uncommitted nibble or IME
+     * composition is discarded first. A non-empty file with no selected cell is left unchanged.
+     */
+    void insertRecord() {
+        cancelInput();
+        long afterRow = -1;
+        if (session.size() > 0) {
+            int row = getSelectedRow();
+            if (row < 0) return;
+            afterRow = window.logical(row);
+        }
+        long caret = session.insertRecord(afterRow, layout.width());
+        adoptSize();
+        reveal(caret);
+        onChange.run();
+    }
+
+    /** Rebuilds the row window after a splice. Byte positions stay with WrapLayout. */
+    private void adoptSize() {
+        if (session.size() == laidOutBytes) return;
+        window = new RowWindow(layout.rows(session.size()), getRowHeight());
+        laidOutBytes = session.size();
+        invalidatePreview();
+        ((AbstractTableModel) getModel()).fireTableDataChanged();
     }
 
     private final class CellRenderer extends DefaultTableCellRenderer {
