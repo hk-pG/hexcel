@@ -20,7 +20,7 @@
 
 ## 矩形貼り付けの実装例
 
-[#3](https://github.com/hk-pG/record-hex-editor/issues/3) の前提は、[#2](https://github.com/hk-pG/record-hex-editor/issues/2) で複数箇所を1回で確定・Undoできるようにすること。GUIは選択範囲を渡し、セッション側でクリップボードのTSV全体を検証する。たとえば残り2セルに `41・42・GG` を貼ると、3列目のエラーを返し、先頭2セルも履歴も元のままになる。`41・42・43` なら有効な2セルを1コマンドで反映して切り捨てを通知する。セルごとの `overwrite` 呼び出しを繰り返すと操作1回と履歴1件の対応が崩れる。
+[#3](https://github.com/hk-pG/record-hex-editor/issues/3) の前提は、[#2](https://github.com/hk-pG/record-hex-editor/issues/2) で複数箇所を1回で確定・Undoできるようにすること。GUIは選択の左上（論理行と列）とレコード長を渡し、[EditSession.paste](../src/main/java/jp/recordhex/core/EditSession.java) がクリップボードのTSV全体を検証する。行・列からバイト位置への変換は WrapLayout に任せる。たとえば残り2セルに `41・42・GG` を貼ると、貼り付け元の3列目のエラーを返し、先頭2セルも履歴も元のままになる。`41・42・43` なら入る2セルを1回の `edit` で反映し、超えた分の切り捨てを通知する。セルごとの `overwrite` を繰り返すと、操作1回と履歴1件の対応が崩れる。
 
 現在のコマンドは1バイト分のrecordで、差分と履歴はメモリ内にある。行挿入を扱う [#5](https://github.com/hk-pG/record-hex-editor/issues/5) では、後続バイトの位置移動と値変更を区別する必要がある。保存を扱う [#6](https://github.com/hk-pG/record-hex-editor/issues/6) では、保存成功後に比較基準を更新し、それ以前の操作にもUndoできるようにする。履歴の退避形式や挿入を表すデータ構造は担当Issueで選べる。採用した理由と保証する動作を実装とテストに残す。
 

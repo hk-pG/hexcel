@@ -1,6 +1,7 @@
 package jp.recordhex.ui;
 
 import jp.recordhex.core.EditSession;
+import jp.recordhex.core.PasteResult;
 import jp.recordhex.core.RowWindow;
 import jp.recordhex.core.WrapLayout;
 
@@ -10,8 +11,11 @@ import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.io.UncheckedIOException;
 import java.util.HexFormat;
+import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.table.*;
 
@@ -22,13 +26,14 @@ final class HexGrid extends JTable {
     private RowWindow window;
     private long pendingIndex = -1;
     private int high;
+    private Consumer<PasteResult> notice = result -> {};
 
     HexGrid(EditSession session, int width, Runnable onChange) {
         this.session = session;
         this.onChange = onChange;
         setAutoResizeMode(AUTO_RESIZE_OFF);
         setCellSelectionEnabled(true);
-        setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        setSelectionMode(ListSelectionModel.SINGLE_INTERVAL_SELECTION);
         setShowGrid(true);
         setIntercellSpacing(new Dimension(1, 1));
         setGridColor(new Color(139, 144, 150));
@@ -47,6 +52,14 @@ final class HexGrid extends JTable {
         bind(KeyStroke.getKeyStroke("ESCAPE"), "cancel-hex", this::cancelInput);
         bind(KeyStroke.getKeyStroke("DOWN"), "next-record", () -> moveRow(1));
         bind(KeyStroke.getKeyStroke("UP"), "previous-record", () -> moveRow(-1));
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK), "copy-region", this::copy);
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.CTRL_DOWN_MASK), "paste-region", this::paste);
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.META_DOWN_MASK), "copy-region-meta", this::copy);
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.META_DOWN_MASK), "paste-region-meta", this::paste);
+    }
+
+    void setNotice(Consumer<PasteResult> notice) {
+        this.notice = notice;
     }
 
     private void bind(KeyStroke key, String name, Runnable action) {
@@ -89,6 +102,8 @@ final class HexGrid extends JTable {
             column.setPreferredWidth(side);
             column.setWidth(side);
         }
+        setCellSelectionEnabled(true);
+        setSelectionMode(ListSelectionModel.SINGLE_INTERVAL_SELECTION);
         if (session.size() > 0) reveal(anchor);
     }
 
@@ -152,8 +167,25 @@ final class HexGrid extends JTable {
     }
 
     void copy() {
-        long index = selectedIndex();
-        if (index >= 0) session.copyByte(index);
+        int[] rows = getSelectedRows();
+        int[] cols = getSelectedColumns();
+        if (rows.length == 0 || cols.length == 0) return;
+        session.copyRegion(window.logical(rows[0]), cols[0],
+                rows[rows.length - 1] - rows[0] + 1,
+                cols[cols.length - 1] - cols[0] + 1,
+                layout.width());
+    }
+
+    /** Pastes once at the top-left of the selection. Discards an uncommitted nibble first. */
+    void paste() {
+        int[] rows = getSelectedRows();
+        int[] cols = getSelectedColumns();
+        if (rows.length == 0 || cols.length == 0) return;
+        cancelInput();
+        PasteResult result = session.paste(window.logical(rows[0]), cols[0], layout.width());
+        repaint();
+        onChange.run();
+        if (result.message() != null) notice.accept(result);
     }
 
     private final class CellRenderer extends DefaultTableCellRenderer {

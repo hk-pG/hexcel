@@ -2,6 +2,7 @@ package jp.recordhex.core;
 
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.StringSelection;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.*;
@@ -238,6 +239,118 @@ class EditSessionTest {
             assertArrayEquals(new byte[] {8, 9, 2, 3}, bytes(session));
         }
         assertFalse(Files.exists(spill));
+    }
+
+    @Test void rectangularTsvRoundTripSkipsBlanksAndKeepsZeros() throws Exception {
+        byte[] initial = {0x01, 0x00, (byte) 0xFF, 0x10, 0x20, 0x30};
+        Clipboard clipboard = new Clipboard("test");
+        try (var session = new EditSession(ByteSource.of(initial), clipboard)) {
+            session.copyRegion(0, 0, 2, 4, 4);
+            assertEquals("01\t00\tFF\t10\n20\t30\t\t", text(clipboard));
+            clipboard.setContents(new StringSelection("4a\t\t0b\r\nff\t"), null);
+            PasteResult pasted = session.paste(0, 0, 4);
+            assertNull(pasted.message());
+            assertArrayEquals(new byte[] {0x4a, 0x00, 0x0b, 0x10, (byte) 0xff, 0x30}, bytes(session));
+            assertFalse(session.changed(1));
+            assertEquals(0L, session.undo());
+            assertArrayEquals(initial, bytes(session));
+            assertEquals(-1L, session.undo());
+            assertFalse(session.dirty());
+
+            clipboard.setContents(new StringSelection("ab\r\n"), null);
+            assertNull(session.paste(1, 0, 4).message());
+            assertEquals((byte) 0xab, session.get(4));
+            session.undo();
+        }
+    }
+
+    @Test void invalidPasteReportsTheSourceCellAndKeepsRedo() throws Exception {
+        Clipboard clipboard = new Clipboard("test");
+        try (var session = new EditSession(ByteSource.of(new byte[] {0, 1, 2, 3}), clipboard)) {
+            assertEquals("クリップボードに貼り付けられる文字列がありません。", session.paste(0, 0, 4).message());
+            session.overwrite(0, (byte) 9);
+            assertEquals(0L, session.undo());
+
+            clipboard.setContents(new StringSelection("41\t42\tGG"), null);
+            PasteResult rejected = session.paste(0, 2, 4);
+            assertEquals(PasteResult.Kind.INVALID_CELL, rejected.kind());
+            assertEquals("1行3列の値が不正です: GG", rejected.message());
+            assertArrayEquals(new byte[] {0, 1, 2, 3}, bytes(session));
+            assertFalse(session.dirty());
+            assertEquals(0L, session.redo());
+            assertArrayEquals(new byte[] {9, 1, 2, 3}, bytes(session));
+            session.undo();
+
+            clipboard.setContents(new StringSelection("00"), null);
+            assertNull(session.paste(0, 0, 4).message());
+            assertFalse(session.dirty());
+            assertEquals(0L, session.redo());
+            assertEquals(9, session.get(0));
+            session.undo();
+
+            clipboard.setContents(new StringSelection("4\t4A "), null);
+            assertEquals("1行1列の値が不正です: 4", session.paste(0, 0, 4).message());
+            clipboard.setContents(new StringSelection("41\t4A "), null);
+            assertEquals("1行2列の値が不正です: 4A ", session.paste(0, 0, 4).message());
+            clipboard.setContents(new StringSelection("41\t42\nGG"), null);
+            assertEquals("2行1列の値が不正です: GG", session.paste(0, 0, 2).message());
+            assertArrayEquals(new byte[] {0, 1, 2, 3}, bytes(session));
+            assertEquals(0L, session.redo());
+            assertEquals(9, session.get(0));
+        }
+    }
+
+    @Test void overflowIsValidatedBeforeTrimAndUndoneOnce() throws Exception {
+        Clipboard clipboard = new Clipboard("test");
+        try (var session = new EditSession(ByteSource.of(new byte[] {0, 1, 2, 3, 4, 5}), clipboard)) {
+            clipboard.setContents(new StringSelection("41\t42\tGG"), null);
+            PasteResult hidden = session.paste(0, 2, 4);
+            assertEquals("1行3列の値が不正です: GG", hidden.message());
+            assertArrayEquals(new byte[] {0, 1, 2, 3, 4, 5}, bytes(session));
+            assertEquals(-1L, session.undo());
+
+            clipboard.setContents(new StringSelection("41\t42\t43"), null);
+            PasteResult right = session.paste(0, 2, 4);
+            assertEquals("レコードの右端を超えた部分を切り捨てました。", right.message());
+            assertTrue(right.trimmedRight());
+            assertFalse(right.trimmedEnd());
+            assertArrayEquals(new byte[] {0, 1, 0x41, 0x42, 4, 5}, bytes(session));
+            assertEquals(2L, session.undo());
+            assertArrayEquals(new byte[] {0, 1, 2, 3, 4, 5}, bytes(session));
+            assertEquals(-1L, session.undo());
+
+            clipboard.setContents(new StringSelection("11\t22\t33\t44"), null);
+            PasteResult end = session.paste(1, 0, 4);
+            assertEquals("ファイルの末尾を超えた部分を切り捨てました。", end.message());
+            assertTrue(end.trimmedEnd());
+            assertFalse(end.trimmedRight());
+            assertArrayEquals(new byte[] {0, 1, 2, 3, 0x11, 0x22}, bytes(session));
+            session.undo();
+
+            clipboard.setContents(new StringSelection("7A\t"), null);
+            PasteResult trailingTab = session.paste(0, 3, 4);
+            assertEquals("レコードの右端を超えた部分を切り捨てました。", trailingTab.message());
+            assertEquals((byte) 0x7a, session.get(3));
+            assertEquals(1, session.get(1));
+            session.undo();
+
+            assertEquals(-1L, session.undo());
+        }
+        try (var session = new EditSession(ByteSource.of(new byte[] {0, 1, 2, 3, 4, 5, 6, 7}), clipboard)) {
+            clipboard.setContents(new StringSelection("11\t22\n33\t44"), null);
+            PasteResult both = session.paste(1, 3, 4);
+            assertEquals("レコードの右端とファイルの末尾を超えた部分を切り捨てました。", both.message());
+            assertTrue(both.trimmedRight() && both.trimmedEnd());
+            assertEquals((byte) 0x11, session.get(7));
+            assertEquals(5, session.get(5));
+            assertEquals(7L, session.undo());
+            assertEquals(7, session.get(7));
+            assertEquals(-1L, session.undo());
+        }
+    }
+
+    private static String text(Clipboard clipboard) throws Exception {
+        return (String) clipboard.getData(DataFlavor.stringFlavor);
     }
 
     private static byte[] bytes(EditSession session) {
