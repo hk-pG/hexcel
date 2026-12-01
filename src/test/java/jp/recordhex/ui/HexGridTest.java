@@ -7,6 +7,7 @@ import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputMethodEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.font.TextHitInfo;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -536,6 +537,195 @@ class HexGridTest {
     private static Color background(HexGrid grid, int row, int col) {
         Component component = grid.prepareRenderer(grid.getCellRenderer(row, col), row, col);
         return component.getBackground();
+    }
+
+    @Test void wheelInsideAFittingFileMovesTheViewportByOneRow() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            EditSession session = new EditSession(ByteSource.of(new byte[64]), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 8, () -> {});
+            JScrollPane pane = show(grid, 320, grid.getRowHeight() * 3 + 80);
+            int stride = grid.getRowHeight();
+            int y = pane.getViewport().getViewPosition().y;
+            wheel(grid, 1);
+            assertEquals(y + stride, pane.getViewport().getViewPosition().y);
+            assertEquals(0, grid.indexAt(0, 0));
+            wheel(grid, -1);
+            assertEquals(y, pane.getViewport().getViewPosition().y);
+            assertEquals(0, grid.selectedIndex());
+            grid.dispatchEvent(new MouseWheelEvent(grid, MouseWheelEvent.MOUSE_WHEEL, System.currentTimeMillis(),
+                    java.awt.event.InputEvent.SHIFT_DOWN_MASK, 4, 4, 4, 4, 0, false,
+                    MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 1));
+            assertEquals(0, grid.indexAt(0, 0));
+            assertEquals(y, pane.getViewport().getViewPosition().y);
+        });
+    }
+
+    @Test void emptyFileIgnoresWheelAndScrollbar() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            HexGrid grid = new HexGrid(new EditSession(ByteSource.of(new byte[0]), new Clipboard("test")), 1, () -> {});
+            JScrollPane pane = show(grid, 200, 160);
+            wheel(grid, 1);
+            pane.getVerticalScrollBar().setValue(100);
+            assertEquals(0, grid.getRowCount());
+            assertEquals(-1, grid.selectedIndex());
+        });
+    }
+
+    @Test void wheelScrollbarAndKeysCrossThePixelBoundaryWithoutSkippingRows() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (int width : new int[]{1, 3000, 10001}) {
+                for (int stride : new int[]{20_000, 56_000}) crossBoundary(width, stride);
+            }
+        });
+    }
+
+    private static void crossBoundary(int width, int stride) {
+        int cap = Integer.MAX_VALUE / stride;
+        long fileRows = cap + 30L;
+        int tail = width == 1 ? width : Math.min(17, width - 1);
+        long length = (fileRows - 1) * width + tail;
+        long past = (long) cap * width;
+        Clipboard clipboard = new Clipboard("test");
+        EditSession session = new EditSession(new ByteSource() {
+            public long size() { return length; }
+            public byte get(long index) { return index == past ? (byte) 0x41 : 0; }
+        }, clipboard);
+        HexGrid grid = new HexGrid(session, width, () -> {});
+        grid.setRowHeight(stride);
+        JScrollPane pane = show(grid, 420, stride * 3 + 120);
+        assertEquals(cap, grid.getRowCount());
+        assertTrue(grid.getPreferredSize().height > 0);
+        assertEquals((long) grid.getRowCount() * grid.getRowHeight(), grid.getPreferredSize().height);
+        assertTrue((long) grid.getRowCount() * grid.getRowHeight() <= Integer.MAX_VALUE);
+
+        long rowStart = past - width;
+        grid.reveal(rowStart);
+        assertEquals(rowStart, grid.selectedIndex());
+        assertEquals(0, grid.indexAt(0, 0));
+        press(grid, KeyStroke.getKeyStroke("DOWN"));
+        assertEquals(past, grid.selectedIndex());
+        assertEquals(width, grid.indexAt(0, 0));
+        assertEquals(past, grid.indexAt(grid.getRowCount() - 1, 0));
+        assertEquals(grid.indexAt(0, 0) + width, grid.indexAt(1, 0));
+        press(grid, KeyStroke.getKeyStroke("DOWN"));
+        assertEquals(past + width, grid.selectedIndex());
+        press(grid, KeyStroke.getKeyStroke("UP"));
+        press(grid, KeyStroke.getKeyStroke("UP"));
+        assertEquals(rowStart, grid.selectedIndex());
+        assertEquals(2L * width, grid.indexAt(0, 0));
+        assertEquals(grid.indexAt(0, 0) + width, grid.indexAt(1, 0));
+
+        long last = length - 1;
+        grid.reveal(last);
+        assertEquals(last, grid.selectedIndex());
+        assertEquals(last, grid.indexAt(grid.getSelectedRow(), tail - 1));
+        if (tail < width) assertEquals(-1, grid.indexAt(grid.getSelectedRow(), tail));
+        grid.reveal(rowStart);
+
+        int row = grid.getSelectedRow();
+        grid.changeSelection(row, width - 1, false, false);
+        assertEquals(rowStart + width - 1, grid.selectedIndex());
+        grid.changeSelection(row, 0, false, false);
+        assertEquals(rowStart, grid.selectedIndex());
+
+        grid.reveal(0);
+        int visible = Math.max(1, pane.getViewport().getExtentSize().height / grid.getRowHeight());
+        press(grid, KeyStroke.getKeyStroke("PAGE_DOWN"));
+        assertEquals((long) visible * width, grid.selectedIndex());
+        press(grid, KeyStroke.getKeyStroke("PAGE_UP"));
+        assertEquals(0, grid.selectedIndex());
+
+        JScrollBar bar = pane.getVerticalScrollBar();
+        bar.setValue(0);
+        int limit = bar.getMaximum() - bar.getModel().getExtent();
+        int y = pane.getViewport().getViewPosition().y;
+        wheel(grid, 1);
+        assertEquals(0, grid.indexAt(0, 0));
+        assertEquals(y + stride, pane.getViewport().getViewPosition().y);
+        bar.setValue(limit);
+        assertEquals(0, grid.indexAt(0, 0));
+        long shown = shownRow(grid, pane, width);
+        arrow(bar, 1);
+        arrow(bar, -1);
+        assertEquals(shown, shownRow(grid, pane, width));
+        for (int guard = 0; grid.indexAt(0, 0) > 0; guard++) {
+            assertTrue(guard < 5);
+            bar.setValue(0);
+            assertTrue(bar.getUnitIncrement(-1) > 0);
+            long origin = grid.indexAt(0, 0);
+            arrow(bar, -1);
+            assertTrue(grid.indexAt(0, 0) < origin);
+        }
+        bar.setValue(0);
+        arrow(bar, -1);
+        assertEquals(0, grid.indexAt(0, 0));
+
+        bar.setValue(limit);
+        long top = grid.indexAt(0, 0);
+        wheel(grid, 1);
+        assertEquals(top + width, grid.indexAt(0, 0));
+        bar.setValue(0);
+        assertEquals(top + width, grid.indexAt(0, 0));
+        wheel(grid, -1);
+        assertEquals(top, grid.indexAt(0, 0));
+        bar.setValue(limit);
+        var block = new MouseWheelEvent(grid, MouseWheelEvent.MOUSE_WHEEL, System.currentTimeMillis(),
+                0, 4, 4, 4, 4, 0, false, MouseWheelEvent.WHEEL_BLOCK_SCROLL, 1, 1);
+        grid.dispatchEvent(block);
+        assertEquals(top + (long) visible * width, grid.indexAt(0, 0));
+        bar.setValue(0);
+        block = new MouseWheelEvent(grid, MouseWheelEvent.MOUSE_WHEEL, System.currentTimeMillis(),
+                0, 4, 4, 4, 4, 0, false, MouseWheelEvent.WHEEL_BLOCK_SCROLL, 1, -1);
+        grid.dispatchEvent(block);
+        assertEquals(top, grid.indexAt(0, 0));
+
+        grid.reveal(past);
+        assertEquals("A", grid.previewAt(grid.getSelectedRow(), grid.getSelectedColumn()));
+        assertEquals("41", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
+        press(grid, KeyStroke.getKeyStroke('F'));
+        press(grid, KeyStroke.getKeyStroke('F'));
+        assertEquals(past + 1, grid.selectedIndex());
+        assertEquals((byte) 0xFF, session.get(past));
+        assertEquals(0, session.get(past + 1));
+        grid.history(false);
+        assertEquals(past, grid.selectedIndex());
+        assertEquals((byte) 0x41, session.get(past));
+        clipboard.setContents(new StringSelection("AB"), null);
+        grid.paste();
+        assertEquals((byte) 0xAB, session.get(past));
+        assertEquals(past, grid.selectedIndex());
+        assertEquals(0, session.get(Math.min(length - 1, past + 1)));
+        grid.history(false);
+        assertEquals((byte) 0x41, session.get(past));
+
+        grid.setCharset(StandardCharsets.UTF_8);
+        assertEquals(past, grid.selectedIndex());
+        grid.setRowHeight(stride + 8);
+        assertEquals(past, grid.selectedIndex());
+        grid.rewrap(width == 1 ? 8 : 4);
+        assertEquals(past, grid.selectedIndex());
+    }
+
+    private static JScrollPane show(HexGrid grid, int width, int height) {
+        JScrollPane pane = new JScrollPane(grid);
+        pane.setSize(width, height);
+        pane.doLayout();
+        return pane;
+    }
+
+    private static long shownRow(HexGrid grid, JScrollPane pane, int width) {
+        int y = pane.getViewport().getViewPosition().y;
+        return grid.indexAt(0, 0) / width + (long) y / grid.getRowHeight();
+    }
+
+    /** Scrollbar arrow: positive direction is down, matching {@link JScrollBar#getUnitIncrement(int)}. */
+    private static void arrow(JScrollBar bar, int direction) {
+        bar.setValue(bar.getValue() + direction * bar.getUnitIncrement(direction));
+    }
+
+    private static void wheel(HexGrid grid, int rotation) {
+        grid.dispatchEvent(new MouseWheelEvent(grid, MouseWheelEvent.MOUSE_WHEEL, System.currentTimeMillis(),
+                0, 4, 4, 4, 4, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, rotation));
     }
 
     private static void commitIme(HexGrid grid, String text) {

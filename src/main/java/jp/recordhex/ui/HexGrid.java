@@ -9,14 +9,18 @@ import jp.recordhex.core.WrapLayout;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.InputMethodEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.font.TextHitInfo;
 import java.awt.im.InputContext;
 import java.awt.im.InputMethodRequests;
@@ -47,6 +51,10 @@ final class HexGrid extends JTable {
     private String[] cachedPreview = new String[0];
     private Consumer<PasteResult> notice = result -> {};
     private final InputMethodRequests inputMethodRequests = new CharacterInput();
+    private boolean rebuilding;
+    private boolean scrolling;
+    private long offscreenRow = -1;
+    private int offscreenColumn;
 
     HexGrid(EditSession session, int width, Runnable onChange) {
         this(session, width, charset("MS932"), onChange);
@@ -68,8 +76,14 @@ final class HexGrid extends JTable {
         getTableHeader().setReorderingAllowed(false);
         setDefaultRenderer(Object.class, new CellRenderer());
         rewrap(width);
-        getSelectionModel().addListSelectionListener(e -> cancelIfMoved());
-        getColumnModel().getSelectionModel().addListSelectionListener(e -> cancelIfMoved());
+        getSelectionModel().addListSelectionListener(e -> {
+            if (getSelectedRow() >= 0 && getSelectedColumn() >= 0) offscreenRow = -1;
+            cancelIfMoved();
+        });
+        getColumnModel().getSelectionModel().addListSelectionListener(e -> {
+            if (getSelectedRow() >= 0 && getSelectedColumn() >= 0) offscreenRow = -1;
+            cancelIfMoved();
+        });
         addFocusListener(new FocusAdapter() {
             public void focusLost(FocusEvent e) { cancelInput(); }
         });
@@ -79,10 +93,41 @@ final class HexGrid extends JTable {
         bind(KeyStroke.getKeyStroke("ESCAPE"), "cancel-hex", this::cancelInput);
         bind(KeyStroke.getKeyStroke("DOWN"), "next-record", () -> moveRow(1));
         bind(KeyStroke.getKeyStroke("UP"), "previous-record", () -> moveRow(-1));
+        bind(KeyStroke.getKeyStroke("PAGE_DOWN"), "page-next", () -> moveRow(pageRows()));
+        bind(KeyStroke.getKeyStroke("PAGE_UP"), "page-previous", () -> moveRow(-pageRows()));
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK), "copy-region", this::copy);
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.CTRL_DOWN_MASK), "paste-region", this::paste);
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.META_DOWN_MASK), "copy-region-meta", this::copy);
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.META_DOWN_MASK), "paste-region-meta", this::paste);
+        addMouseWheelListener(this::scrollWheel);
+        addHierarchyListener(event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.PARENT_CHANGED) != 0) installBoundaryScroll();
+        });
+    }
+
+    @Override public void setRowHeight(int rowHeight) {
+        super.setRowHeight(rowHeight);
+        if (rebuilding || window == null || layout == null) return;
+        long anchor = selectedIndex();
+        long origin = window.first();
+        window = new RowWindow(layout.rows(session.size()), getRowHeight());
+        if (origin > 0) window.scrollBy(origin);
+        ((AbstractTableModel) getModel()).fireTableDataChanged();
+        if (anchor >= 0) reveal(anchor);
+    }
+
+    @Override protected void configureEnclosingScrollPane() {
+        super.configureEnclosingScrollPane();
+        installBoundaryScroll();
+    }
+
+    @Override protected void unconfigureEnclosingScrollPane() {
+        JScrollPane pane = enclosingScrollPane();
+        if (pane != null && pane.getVerticalScrollBar().getModel() instanceof BoundaryModel model) {
+            pane.getVerticalScrollBar().setModel(new DefaultBoundedRangeModel(
+                    model.getValue(), model.getExtent(), model.getMinimum(), model.getMaximum()));
+        }
+        super.unconfigureEnclosingScrollPane();
     }
 
     void setNotice(Consumer<PasteResult> notice) {
@@ -144,41 +189,47 @@ final class HexGrid extends JTable {
     void rewrap(int width) {
         long anchor = layout == null ? 0 : Math.max(0, selectedIndex());
         cancelInput();
-        layout = new WrapLayout(width);
-        FontMetrics metrics = getFontMetrics(getFont());
-        int digitWidth = "0123456789ABCDEF_".chars().map(metrics::charWidth).max().orElseThrow();
-        JTableHeader header = getTableHeader();
-        int headingWidth = header.getFontMetrics(header.getFont()).stringWidth(Integer.toString(width));
-        int side = Math.max(Math.max(2 * digitWidth, metrics.getHeight()), headingWidth) + 10;
-        setRowHeight(metrics.getHeight() * 2 + 8);
-        window = new RowWindow(layout.rows(session.size()), getRowHeight());
-        setModel(new AbstractTableModel() {
-            public int getRowCount() { return window.size(); }
-            public int getColumnCount() { return layout.width(); }
-            public String getColumnName(int col) { return Integer.toString(col + 1); }
-            public Object getValueAt(int row, int col) {
-                long index = indexAt(row, col);
-                if (index < 0) return "";
-                if (index == pendingIndex) return Integer.toHexString(high).toUpperCase(java.util.Locale.ROOT) + "_";
-                try {
-                    return HexFormat.of().withUpperCase().toHexDigits(session.get(index));
-                } catch (UncheckedIOException e) {
-                    return "!";
+        offscreenRow = -1;
+        rebuilding = true;
+        try {
+            layout = new WrapLayout(width);
+            FontMetrics metrics = getFontMetrics(getFont());
+            int digitWidth = "0123456789ABCDEF_".chars().map(metrics::charWidth).max().orElseThrow();
+            JTableHeader header = getTableHeader();
+            int headingWidth = header.getFontMetrics(header.getFont()).stringWidth(Integer.toString(width));
+            int side = Math.max(Math.max(2 * digitWidth, metrics.getHeight()), headingWidth) + 10;
+            setRowHeight(metrics.getHeight() * 2 + 8);
+            window = new RowWindow(layout.rows(session.size()), getRowHeight());
+            setModel(new AbstractTableModel() {
+                public int getRowCount() { return window.size(); }
+                public int getColumnCount() { return layout.width(); }
+                public String getColumnName(int col) { return Integer.toString(col + 1); }
+                public Object getValueAt(int row, int col) {
+                    long index = indexAt(row, col);
+                    if (index < 0) return "";
+                    if (index == pendingIndex) return Integer.toHexString(high).toUpperCase(java.util.Locale.ROOT) + "_";
+                    try {
+                        return HexFormat.of().withUpperCase().toHexDigits(session.get(index));
+                    } catch (UncheckedIOException e) {
+                        return "!";
+                    }
                 }
+            });
+            for (int i = 0; i < width; i++) {
+                TableColumn column = getColumnModel().getColumn(i);
+                column.setMinWidth(side);
+                column.setMaxWidth(side);
+                column.setPreferredWidth(side);
+                column.setWidth(side);
             }
-        });
-        for (int i = 0; i < width; i++) {
-            TableColumn column = getColumnModel().getColumn(i);
-            column.setMinWidth(side);
-            column.setMaxWidth(side);
-            column.setPreferredWidth(side);
-            column.setWidth(side);
+            setCellSelectionEnabled(true);
+            setSelectionMode(ListSelectionModel.SINGLE_INTERVAL_SELECTION);
+            invalidatePreview();
+            laidOutBytes = session.size();
+            if (session.size() > 0) reveal(anchor);
+        } finally {
+            rebuilding = false;
         }
-        setCellSelectionEnabled(true);
-        setSelectionMode(ListSelectionModel.SINGLE_INTERVAL_SELECTION);
-        invalidatePreview();
-        laidOutBytes = session.size();
-        if (session.size() > 0) reveal(anchor);
     }
 
     long indexAt(int row, int col) {
@@ -186,7 +237,13 @@ final class HexGrid extends JTable {
         return layout.index(window.logical(row), col, session.size());
     }
 
-    long selectedIndex() { return indexAt(getSelectedRow(), getSelectedColumn()); }
+    long selectedIndex() {
+        int row = getSelectedRow();
+        int col = getSelectedColumn();
+        if (row >= 0 && col >= 0) return indexAt(row, col);
+        if (offscreenRow < 0 || layout == null) return -1;
+        return layout.index(offscreenRow, offscreenColumn, session.size());
+    }
 
     void reveal(long index) {
         if (index < 0 || index >= session.size()) return;
@@ -197,16 +254,241 @@ final class HexGrid extends JTable {
             ((AbstractTableModel) getModel()).fireTableDataChanged();
         }
         int col = layout.column(index);
+        offscreenRow = -1;
         changeSelection(row, col, false, false);
         scrollRectToVisible(getCellRect(row, col, true));
     }
 
     private void moveRow(int direction) {
-        int row = getSelectedRow();
-        if (row < 0) return;
-        long nextRow = window.logical(row) + direction;
+        long logicalRow;
+        int column;
+        if (getSelectedRow() >= 0) {
+            logicalRow = window.logical(getSelectedRow());
+            column = Math.max(0, getSelectedColumn());
+        } else if (offscreenRow >= 0) {
+            logicalRow = offscreenRow;
+            column = offscreenColumn;
+        } else {
+            return;
+        }
+        if (session.size() == 0) return;
+        long lastRow = layout.row(session.size() - 1);
+        long nextRow = Math.max(0, Math.min(lastRow, logicalRow + direction));
         long firstByte = layout.index(nextRow, 0, session.size());
-        if (firstByte >= 0) reveal(firstByte + Math.min(getSelectedColumn(), session.size() - firstByte - 1));
+        if (firstByte >= 0) reveal(firstByte + Math.min(column, session.size() - firstByte - 1));
+    }
+
+    /** Wheel and scrollbar requests past the int-sized view slide the logical origin by whole rows. */
+    private void scrollWheel(MouseWheelEvent event) {
+        if (event.isShiftDown()) {
+            forwardWheel(event);
+            return;
+        }
+        int rows = event.getScrollType() == MouseWheelEvent.WHEEL_BLOCK_SCROLL
+                ? event.getWheelRotation() * pageRows()
+                : event.getUnitsToScroll();
+        scrollRows(rows);
+        event.consume();
+    }
+
+    private void forwardWheel(MouseWheelEvent event) {
+        JScrollPane pane = enclosingScrollPane();
+        if (pane == null) return;
+        pane.dispatchEvent(new MouseWheelEvent(pane, event.getID(), event.getWhen(), event.getModifiersEx(),
+                event.getX(), event.getY(), event.getXOnScreen(), event.getYOnScreen(), event.getClickCount(),
+                event.isPopupTrigger(), event.getScrollType(), event.getScrollAmount(),
+                event.getWheelRotation(), event.getPreciseWheelRotation()));
+    }
+
+    private void scrollRows(int rows) {
+        if (scrolling || rows == 0 || window == null || window.size() == 0) return;
+        scrolling = true;
+        try {
+            installBoundaryScroll();
+            int stride = Math.max(1, getRowHeight());
+            JViewport viewport = enclosingViewport();
+            int leftover = rows;
+            if (viewport != null) {
+                int y = viewport.getViewPosition().y;
+                int maxY = Math.max(0, getPreferredSize().height - viewport.getExtentSize().height);
+                int room = rows > 0 ? Math.max(0, maxY - y) : Math.max(0, y);
+                int absorbed = rows > 0
+                        ? Math.min(rows, room / stride)
+                        : -Math.min(-rows, room / stride);
+                if (absorbed != 0) {
+                    Point pos = viewport.getViewPosition();
+                    pos.y = y + absorbed * stride;
+                    viewport.setViewPosition(pos);
+                }
+                leftover = rows - absorbed;
+            }
+            if (leftover != 0) slide(leftover);
+        } finally {
+            scrolling = false;
+        }
+    }
+
+    /** Keeps the caret on the same logical byte while the display range moves by {@code rows}. */
+    private void slide(long rows) {
+        long logicalRow;
+        int column;
+        if (getSelectedRow() >= 0) {
+            logicalRow = window.logical(getSelectedRow());
+            column = Math.max(0, getSelectedColumn());
+        } else if (offscreenRow >= 0) {
+            logicalRow = offscreenRow;
+            column = offscreenColumn;
+        } else {
+            logicalRow = -1;
+            column = 0;
+        }
+        if (window.scrollBy(rows) == 0) return;
+        boolean auto = getAutoscrolls();
+        setAutoscrolls(false);
+        try {
+            if (logicalRow >= 0) placeCaret(logicalRow, column);
+            repaint();
+        } finally {
+            setAutoscrolls(auto);
+        }
+    }
+
+    private void placeCaret(long logicalRow, int column) {
+        column = Math.min(Math.max(0, column), layout.width() - 1);
+        if (logicalRow < window.first() || logicalRow >= window.first() + window.size()) {
+            offscreenRow = logicalRow;
+            offscreenColumn = column;
+            clearSelection();
+            return;
+        }
+        offscreenRow = -1;
+        changeSelection((int) (logicalRow - window.first()), column, false, false);
+    }
+
+    private int pageRows() {
+        JViewport viewport = enclosingViewport();
+        int height = viewport == null ? getHeight() : viewport.getExtentSize().height;
+        int stride = Math.max(1, getRowHeight());
+        return height <= 0 ? 1 : Math.max(1, height / stride);
+    }
+
+    private void installBoundaryScroll() {
+        JScrollPane pane = enclosingScrollPane();
+        if (pane == null) return;
+        JScrollBar bar = pane.getVerticalScrollBar();
+        if (!(bar.getModel() instanceof BoundaryModel)) bar.setModel(new BoundaryModel(bar.getModel()));
+    }
+
+    private JScrollPane enclosingScrollPane() {
+        Container parent = SwingUtilities.getAncestorOfClass(JScrollPane.class, this);
+        return parent instanceof JScrollPane pane ? pane : null;
+    }
+
+    private JViewport enclosingViewport() {
+        Container parent = getParent();
+        return parent instanceof JViewport viewport ? viewport : null;
+    }
+
+    /**
+     * At the top of the pixel view there is no previous row, so Swing reports a zero unit increment
+     * and never asks to scroll. One row remains available when the logical window starts later in the file.
+     */
+    @Override public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+        int increment = super.getScrollableUnitIncrement(visibleRect, orientation, direction);
+        if (orientation == SwingConstants.VERTICAL && direction < 0 && increment <= 0
+                && visibleRect != null && visibleRect.y <= 0 && window != null && window.first() > 0) {
+            return Math.max(1, getRowHeight());
+        }
+        return increment;
+    }
+
+    /**
+     * The scroll pane's model is pixel based and capped by the int view height.
+     * A request past either end continues by that many pixels, sliding whole rows only as the
+     * viewport wraps. A shortfall smaller than a row is not rounded up to a row.
+     */
+    private final class BoundaryModel extends DefaultBoundedRangeModel {
+        BoundaryModel(BoundedRangeModel source) {
+            super(source.getValue(), source.getExtent(), source.getMinimum(), source.getMaximum());
+        }
+
+        @Override public void setValue(int value) {
+            if (scrolling) {
+                super.setValue(value);
+                return;
+            }
+            int limit = Math.max(getMinimum(), getMaximum() - getExtent());
+            int current = getValue();
+            if (value > limit && current >= limit) {
+                moveByPixels(value - current);
+                return;
+            }
+            if (value < getMinimum() && current <= getMinimum()) {
+                moveByPixels(value - current);
+                return;
+            }
+            super.setValue(value);
+        }
+    }
+
+    /** Applies a pixel delta that does not fit in the current view, wrapping rows into the viewport. */
+    private void moveByPixels(int delta) {
+        if (delta == 0 || window == null || window.size() == 0) return;
+        int stride = Math.max(1, getRowHeight());
+        JViewport viewport = enclosingViewport();
+        int y = viewport == null ? 0 : viewport.getViewPosition().y;
+        int maxY = viewport == null ? 0 : Math.max(0, getPreferredSize().height - viewport.getExtentSize().height);
+        long rows;
+        int newY;
+        if (delta > 0) {
+            long target = (long) y + delta;
+            if (target <= maxY) {
+                rows = 0;
+                newY = (int) target;
+            } else {
+                long excess = target - maxY;
+                rows = excess / stride;
+                long rem = excess % stride;
+                if (rem != 0) {
+                    rows++;
+                    newY = maxY - (int) (stride - rem);
+                } else {
+                    newY = maxY;
+                }
+            }
+        } else {
+            long target = (long) y + delta;
+            if (target >= 0) {
+                rows = 0;
+                newY = (int) target;
+            } else {
+                long excess = -target;
+                rows = -(excess / stride);
+                long rem = excess % stride;
+                if (rem != 0) {
+                    rows--;
+                    newY = (int) (stride - rem);
+                } else {
+                    newY = 0;
+                }
+            }
+        }
+        newY = Math.max(0, Math.min(maxY, newY));
+        scrolling = true;
+        try {
+            long before = window.first();
+            if (rows != 0) slide(rows);
+            long applied = window.first() - before;
+            if (applied == 0) return;
+            int wrapped = applied == rows ? newY : (applied > 0 ? maxY : 0);
+            if (viewport != null && wrapped != viewport.getViewPosition().y) {
+                Point pos = viewport.getViewPosition();
+                pos.y = wrapped;
+                viewport.setViewPosition(pos);
+            }
+        } finally {
+            scrolling = false;
+        }
     }
 
     private void cancelIfMoved() {
@@ -261,7 +543,11 @@ final class HexGrid extends JTable {
     void copy() {
         int[] rows = getSelectedRows();
         int[] cols = getSelectedColumns();
-        if (rows.length == 0 || cols.length == 0) return;
+        if (rows.length == 0 || cols.length == 0) {
+            if (offscreenRow < 0) return;
+            session.copyRegion(offscreenRow, offscreenColumn, 1, 1, layout.width());
+            return;
+        }
         session.copyRegion(window.logical(rows[0]), cols[0],
                 rows[rows.length - 1] - rows[0] + 1,
                 cols[cols.length - 1] - cols[0] + 1,
@@ -272,9 +558,18 @@ final class HexGrid extends JTable {
     void paste() {
         int[] rows = getSelectedRows();
         int[] cols = getSelectedColumns();
-        if (rows.length == 0 || cols.length == 0) return;
+        long originRow;
+        int originColumn;
+        if (rows.length == 0 || cols.length == 0) {
+            if (offscreenRow < 0) return;
+            originRow = offscreenRow;
+            originColumn = offscreenColumn;
+        } else {
+            originRow = window.logical(rows[0]);
+            originColumn = cols[0];
+        }
         cancelInput();
-        PasteResult result = session.paste(window.logical(rows[0]), cols[0], layout.width());
+        PasteResult result = session.paste(originRow, originColumn, layout.width());
         invalidatePreview();
         repaint();
         onChange.run();
