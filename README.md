@@ -10,6 +10,8 @@
 2. [実装計画と操作レビュー（Issue #1）](https://github.com/hk-pG/record-hex-editor/issues/1)から担当Issueを開き、前提と完了条件を確認します。
 3. [アーキテクチャ](docs/architecture.md)で変更先と代表テストを特定します。作業時の共通方針は[AGENTS.md](AGENTS.md)にあります。
 
+ブランチ名、PRの分け方、レビューとマージの基準は[コントリビューションガイド](CONTRIBUTING.md)を参照してください。
+
 ## ビルドと起動
 
 JDK 21・Maven 3.9系を使います。閉域内では、このPOMが使うMavenプラグイン、JUnit Jupiter 5.14.1、Surefireのプロバイダーを含む推移依存をローカルリポジトリに用意してください。持ち込み用キャッシュは同じPOMで一度 `mvn package` を実行し、空のビルド出力からオフラインで検証できます。
