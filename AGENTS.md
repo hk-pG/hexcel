@@ -1,5 +1,7 @@
 # 開発時の入口
 
+担当Issueの前提と完了条件を確認してから、[初版の仕様](docs/design.md)と[現行実装の責務・拡張例](docs/architecture.md)を参照する。開発順とGUIレビューの節目は[親Issue #1](https://github.com/hk-pG/record-hex-editor/issues/1)で追う。
+
 - Java 21、Swing、標準API。実行時依存はJDKのみ。JUnit Jupiter 5.14.1はtestスコープ。ビルドとテストはリポジトリ直下で `mvn -o test` / `mvn -o package`。IDEやMCPから独立した同一の検証経路を保つ。
 - 論理バイト位置はlong。バイトとレコード行・列の変換はWrapLayoutが担当する。RowWindowはJTableの行と論理行だけを対応付ける。UIで行番号と幅を掛け直さない。LayoutTestで境界、HexGridTestで実際に編集されるバイトを検証する。
 - 読み取り元のByteSourceと編集後の値を分離する。UIから編集するときはEditSessionに意図を渡す。データ変更・Undo・RedoはEditCommandを通す。確定前の半バイトはUIの一時状態で、移動やフォーカス離脱で消える。
