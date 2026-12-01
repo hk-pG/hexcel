@@ -164,15 +164,21 @@ public final class ReviewApp {
      * at the ends. F3 and Esc follow the visible tab so a hidden tab does not consume them.
      */
     private void bindWindowKeys() {
-        InputMap map = tabs.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+        InputMap window = tabs.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+        InputMap inside = tabs.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
         ActionMap actions = tabs.getActionMap();
-        bind(map, actions, KeyStroke.getKeyStroke(KeyEvent.VK_TAB, InputEvent.CTRL_DOWN_MASK),
-                "next-tab", () -> cycle(1));
-        bind(map, actions, KeyStroke.getKeyStroke(KeyEvent.VK_TAB, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK),
-                "previous-tab", () -> cycle(-1));
-        bind(map, actions, KeyStroke.getKeyStroke("F3"), "find-next", () -> { if (current != null) current.grid.findNext(); });
-        bind(map, actions, KeyStroke.getKeyStroke("shift F3"), "find-previous", () -> { if (current != null) current.grid.findPrevious(); });
-        bind(map, actions, KeyStroke.getKeyStroke("ESCAPE"), "escape-tab", () -> { if (current != null) current.grid.escape(); });
+        KeyStroke next = KeyStroke.getKeyStroke(KeyEvent.VK_TAB, InputEvent.CTRL_DOWN_MASK);
+        KeyStroke previous = KeyStroke.getKeyStroke(KeyEvent.VK_TAB,
+                InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
+        bind(window, actions, next, "next-tab", () -> cycle(1));
+        bind(window, actions, previous, "previous-tab", () -> cycle(-1));
+        // A focused grid is inside the tab. Its JTable traversal keys are cleared, then this map
+        // receives Ctrl+Tab. The window map still covers the search field, which is not a descendant.
+        inside.put(next, "next-tab");
+        inside.put(previous, "previous-tab");
+        bind(window, actions, KeyStroke.getKeyStroke("F3"), "find-next", () -> { if (current != null) current.grid.findNext(); });
+        bind(window, actions, KeyStroke.getKeyStroke("shift F3"), "find-previous", () -> { if (current != null) current.grid.findPrevious(); });
+        bind(window, actions, KeyStroke.getKeyStroke("ESCAPE"), "escape-tab", () -> { if (current != null) current.grid.escape(); });
         reserveCtrlTab(tabs);
     }
 
@@ -271,6 +277,8 @@ public final class ReviewApp {
         EditSession session = new EditSession(source, clipboard);
         session.bind(path);
         HexGrid grid = new HexGrid(session, width, charset, () -> refresh(session));
+        // JTable keeps Ctrl+Tab as its own traversal keys and would consume them before tab order.
+        reserveCtrlTab(grid);
         grid.setNotice(this::showPasteNotice);
         Doc doc = new Doc(session, grid, new JScrollPane(grid), label);
         docs.add(doc);

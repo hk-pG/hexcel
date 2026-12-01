@@ -82,6 +82,49 @@ class ReviewAppTest {
         closeQuietly(alone[0], aloneDialogs);
     }
 
+    @Test void ctrlTabOnTheFocusedGridFollowsDisplayOrder() throws Exception {
+        Path[] files = new Path[4];
+        for (int i = 0; i < files.length; i++) {
+            files[i] = dir.resolve("grid-" + (char) ('a' + i) + ".bin");
+            Files.write(files[i], new byte[] {1, 2, 3, 4});
+        }
+        ScriptDialogs dialogs = new ScriptDialogs();
+        JPanel host = new JPanel();
+        ReviewApp[] holder = new ReviewApp[1];
+        SwingUtilities.invokeAndWait(() -> {
+            ReviewApp app = new ReviewApp(host, dialogs, new Clipboard("tabs"));
+            holder[0] = app;
+            try {
+                for (Path file : files) app.openPath(file);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            host.addNotify();
+            app.select(0);
+            app.select(3);
+            app.select(1);
+            HexGrid grid = app.grid();
+            assertFalse(grid.getFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS)
+                    .contains(AWTKeyStroke.getAWTKeyStroke(KeyEvent.VK_TAB, InputEvent.CTRL_DOWN_MASK)));
+            assertFalse(grid.getFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS)
+                    .contains(AWTKeyStroke.getAWTKeyStroke(KeyEvent.VK_TAB,
+                            InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK)));
+            grid.reveal(0);
+            press(grid, KeyStroke.getKeyStroke('4'));
+            assertEquals("4_", grid.getValueAt(0, 0));
+            dispatchCtrlTab(grid, false);
+            assertEquals(2, app.selectedIndex());
+            assertNotEquals("4_", grid.getValueAt(0, 0));
+            assertFalse(app.sessionAt(1).dirty());
+            app.select(3);
+            dispatchCtrlTab(app.grid(), false);
+            assertEquals(0, app.selectedIndex());
+            dispatchCtrlTab(app.grid(), true);
+            assertEquals(3, app.selectedIndex());
+        });
+        closeQuietly(holder[0], dialogs);
+    }
+
     @Test void switchingTabsRestoresPlaceSearchAndDropsTheNibble() throws Exception {
         byte[] data = new byte[800];
         data[20] = 0x11;
@@ -579,6 +622,14 @@ class ReviewAppTest {
             dialogs.close = CloseChoice.DISCARD;
             app.closeAll();
         });
+    }
+
+    private static void dispatchCtrlTab(JComponent component, boolean shift) {
+        int modifiers = InputEvent.CTRL_DOWN_MASK | (shift ? InputEvent.SHIFT_DOWN_MASK : 0);
+        KeyEvent event = new KeyEvent(component, KeyEvent.KEY_PRESSED, System.currentTimeMillis(),
+                modifiers, KeyEvent.VK_TAB, KeyEvent.CHAR_UNDEFINED);
+        component.dispatchEvent(event);
+        assertTrue(event.isConsumed(), "Ctrl+Tab was not handled");
     }
 
     private static void fire(ReviewApp app, String name) {
