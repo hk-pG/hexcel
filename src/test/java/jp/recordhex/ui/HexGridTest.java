@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.AttributedString;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.*;
 import jp.recordhex.core.*;
 import org.junit.jupiter.api.Test;
@@ -704,6 +705,337 @@ class HexGridTest {
         assertEquals(past, grid.selectedIndex());
         grid.rewrap(width == 1 ? 8 : 4);
         assertEquals(past, grid.selectedIndex());
+    }
+
+    @Test void backgroundPriorityFollowsTheAgreedOrder() {
+        Color plain = Color.WHITE;
+        for (int mask = 0; mask < 128; mask++) {
+            boolean input = (mask & 1) != 0;
+            boolean selected = (mask & 2) != 0;
+            boolean empty = (mask & 4) != 0;
+            boolean current = (mask & 8) != 0;
+            boolean hit = (mask & 16) != 0;
+            boolean changed = (mask & 32) != 0;
+            boolean ff = (mask & 64) != 0;
+            Color expected = plain;
+            if (ff) expected = HexGrid.FF_BG;
+            if (changed) expected = HexGrid.CHANGED_BG;
+            if (hit) expected = HexGrid.HIT_BG;
+            if (current) expected = HexGrid.CURRENT_HIT_BG;
+            if (empty) expected = HexGrid.EMPTY_BG;
+            if (selected) expected = HexGrid.SELECT_BG;
+            if (input) expected = HexGrid.INPUT_BG;
+            assertEquals(expected, HexGrid.background(plain, input, selected, empty, current, hit, changed, ff),
+                    Integer.toBinaryString(mask));
+        }
+        assertEquals(HexGrid.ZERO_INK, HexGrid.hexInk("00", Color.BLACK));
+        assertEquals(Color.BLACK, HexGrid.hexInk("4_", Color.BLACK));
+        assertEquals(Color.BLACK, HexGrid.hexInk("FF", Color.BLACK));
+    }
+
+    @Test void rendererPaintsSearchHitsUnderTheHigherColors() throws Exception {
+        byte[] source = {0x00, 0x00, (byte) 0xFF, 0x00, 0x00, 0x11};
+        try (EditSession session = new EditSession(ByteSource.of(source), new Clipboard("test"))) {
+            session.overwrite(0, (byte) 0xAA);
+            session.overwrite(1, (byte) 0xBB);
+            session.overwrite(4, (byte) 0xFF);
+            HexGrid[] box = new HexGrid[1];
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = new HexGrid(session, 4, () -> {});
+                box[0] = grid;
+                grid.setSearch("AA BB", true);
+                grid.findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = box[0];
+                assertEquals(0, grid.selectedIndex());
+                assertEquals(HexGrid.SELECT_BG, paint(grid, 0, 0));
+                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 1));
+                assertEquals(HexGrid.FF_BG, paint(grid, 0, 2));
+                assertEquals(grid.getBackground(), paint(grid, 0, 3));
+                assertEquals(HexGrid.ZERO_INK, HexGrid.hexInk(grid.getValueAt(0, 3).toString(), Color.BLACK));
+                grid.changeSelection(1, 3, false, false);
+                assertEquals(HexGrid.SELECT_BG, paint(grid, 1, 3));
+                assertEquals(HexGrid.EMPTY_BG, paint(grid, 1, 2));
+                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 0));
+                grid.changeSelection(0, 2, false, false);
+                assertEquals(HexGrid.SELECT_BG, paint(grid, 0, 2));
+                press(grid, KeyStroke.getKeyStroke('4'));
+                assertEquals(HexGrid.INPUT_BG, paint(grid, 0, 2));
+                press(grid, KeyStroke.getKeyStroke("ESCAPE"));
+                grid.setSearch("FF", true);
+                grid.findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = box[0];
+                assertEquals(2, grid.selectedIndex());
+                grid.changeSelection(1, 3, false, false);
+                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 2));
+                assertEquals(HexGrid.HIT_BG, paint(grid, 1, 0));
+                assertNotEquals(HexGrid.FF_BG, paint(grid, 1, 0));
+                assertNotEquals(HexGrid.CHANGED_BG, paint(grid, 1, 0));
+                grid.setSearch("00", true);
+                grid.changeSelection(1, 3, false, false);
+                grid.findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = box[0];
+                grid.changeSelection(1, 3, false, false);
+                assertEquals(3, grid.currentHit());
+                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 3));
+                var component = grid.prepareRenderer(grid.getCellRenderer(0, 3), 0, 3);
+                assertEquals(HexGrid.ZERO_INK, HexGrid.hexInk(grid.getValueAt(0, 3).toString(), component.getForeground()));
+                assertNotEquals(HexGrid.ZERO_INK, component.getForeground());
+            });
+        }
+    }
+
+    @Test void searchCyclesInsideOneRecordAndDropsARejectedQuery() throws Exception {
+        byte[] data = {0x01, 0x02, 0x01, 0x02, 0x09, 0x09, 0x09, 0x09};
+        try (EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"))) {
+            HexGrid[] box = new HexGrid[1];
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = new HexGrid(session, 4, () -> {});
+                box[0] = grid;
+                grid.reveal(3);
+                grid.setSearch("01 02", true);
+                grid.findNext();
+            });
+            finishSearch(box[0]);
+            assertEquals(0, onEdt(box[0], HexGrid::selectedIndex));
+            SwingUtilities.invokeAndWait(() -> box[0].findNext());
+            finishSearch(box[0]);
+            assertEquals(2, onEdt(box[0], HexGrid::selectedIndex));
+            SwingUtilities.invokeAndWait(() -> press(box[0], KeyStroke.getKeyStroke("F3")));
+            finishSearch(box[0]);
+            assertEquals(0, onEdt(box[0], HexGrid::selectedIndex));
+            SwingUtilities.invokeAndWait(() -> press(box[0], KeyStroke.getKeyStroke("shift F3")));
+            finishSearch(box[0]);
+            assertEquals(2, onEdt(box[0], HexGrid::selectedIndex));
+            SwingUtilities.invokeAndWait(() -> press(box[0], KeyStroke.getKeyStroke("ENTER")));
+            finishSearch(box[0]);
+            assertEquals(0, onEdt(box[0], HexGrid::selectedIndex));
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = box[0];
+                grid.reveal(2);
+                grid.setSearch("GG", true);
+                grid.findNext();
+                grid.setSearch("4", true);
+                press(grid, KeyStroke.getKeyStroke('4'));
+                grid.setSearch("0102", true);
+                grid.findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = box[0];
+                assertEquals(2, grid.selectedIndex());
+                assertNotEquals("4_", grid.getValueAt(0, 2));
+                assertEquals(0x01, session.get(2));
+                assertEquals(-1, session.undo());
+                assertEquals(1, grid.retainedHitCount());
+                grid.rewrap(8);
+                assertEquals(-1, grid.currentHit());
+                grid.changeSelection(0, 0, false, false);
+                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 1));
+            });
+        }
+    }
+
+    @Test void stringSearchStopsAtTheRecordAndFollowsTheCharset() throws Exception {
+        byte[] data = {(byte) 0x82, (byte) 0xA0, (byte) 0x82, (byte) 0xA0};
+        Charset ms932 = Charset.forName("MS932");
+        try (EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"))) {
+            HexGrid[] box = new HexGrid[1];
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = new HexGrid(session, 2, ms932, () -> {});
+                box[0] = grid;
+                grid.setSearch("あ", false);
+                grid.changeSelection(0, 1, false, false);
+                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 0));
+                assertEquals(HexGrid.SELECT_BG, paint(grid, 0, 1));
+                grid.setCharset(StandardCharsets.UTF_8);
+                assertEquals(-1, grid.currentHit());
+                assertEquals(grid.getBackground(), paint(grid, 0, 0));
+                grid.setCharset(ms932);
+                grid.setSearch("あ", false);
+                grid.rewrap(1);
+                grid.clearSelection();
+                assertEquals(grid.getBackground(), paint(grid, 0, 0));
+                grid.reveal(0);
+                grid.setSearch(new String(Character.toChars(0x1F600)), false);
+                grid.findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> assertEquals(0, box[0].selectedIndex()));
+        }
+    }
+
+    @Test void visibleHitsArePaintedWithoutStoringEveryMatch() throws Exception {
+        int width = 32;
+        int size = width * 400;
+        AtomicInteger reads = new AtomicInteger();
+        try (EditSession session = new EditSession(new ByteSource() {
+            public long size() { return size; }
+            public byte get(long index) {
+                reads.incrementAndGet();
+                return 0x11;
+            }
+        }, new Clipboard("test"))) {
+            HexGrid[] box = new HexGrid[1];
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = new HexGrid(session, width, () -> {});
+                box[0] = grid;
+                grid.setSearch("11", true);
+                reads.set(0);
+                for (int col = 0; col < width; col++) grid.prepareRenderer(grid.getCellRenderer(0, col), 0, col);
+                assertTrue(reads.get() > 0 && reads.get() < width * 8);
+                assertTrue(grid.searchPaintSpan() > 0 && grid.searchPaintSpan() <= width);
+                assertEquals(0, grid.retainedHitCount());
+                grid.findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(0, box[0].selectedIndex());
+                assertEquals(1, box[0].retainedHitCount());
+                box[0].findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(1, box[0].selectedIndex());
+                assertEquals(1, box[0].retainedHitCount());
+                assertTrue(box[0].searchPaintSpan() <= width);
+            });
+        }
+    }
+
+    @Test void editedBytesAreSearchedAgainInsteadOfAStoredHit() throws Exception {
+        try (EditSession session = new EditSession(ByteSource.of(new byte[] {0x0A, 0x00, 0x0A, 0x00}), new Clipboard("test"))) {
+            HexGrid[] box = new HexGrid[1];
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = new HexGrid(session, 4, () -> {});
+                box[0] = grid;
+                grid.setSearch("0A", true);
+                grid.findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = box[0];
+                grid.changeSelection(0, 1, false, false);
+                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 0));
+                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 2));
+                session.overwrite(0, (byte) 0x00);
+                assertEquals(HexGrid.CHANGED_BG, paint(grid, 0, 0));
+                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 2));
+            });
+        }
+    }
+
+    @Test void escapeAndAChangedSessionDoNotApplyTheOldSearch() throws Exception {
+        long size = 80_000;
+        AtomicInteger reads = new AtomicInteger();
+        try (EditSession session = new EditSession(new ByteSource() {
+            public long size() { return size; }
+            public byte get(long index) {
+                if (index < 0 || index >= size) throw new IndexOutOfBoundsException();
+                reads.incrementAndGet();
+                return index == size - 1 ? (byte) 0x5A : 0;
+            }
+        }, new Clipboard("test"))) {
+            HexGrid[] box = new HexGrid[1];
+            AtomicInteger chunks = new AtomicInteger();
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = new HexGrid(session, 64, () -> {});
+                box[0] = grid;
+                grid.searchBudget(500);
+                grid.reveal(0);
+                grid.setSearch("5A", true);
+                reads.set(0);
+                grid.onSearchChunk(() -> {
+                    if (chunks.incrementAndGet() == 2) press(grid, KeyStroke.getKeyStroke("ESCAPE"));
+                });
+                grid.findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(0, box[0].selectedIndex());
+                assertTrue(reads.get() < 5_000, "reads=" + reads.get());
+                box[0].onSearchChunk(null);
+                box[0].searchBudget((int) size);
+                box[0].findNext();
+            });
+            finishSearch(box[0]);
+            assertEquals(size - 1, onEdt(box[0], HexGrid::selectedIndex));
+
+            chunks.set(0);
+            SwingUtilities.invokeAndWait(() -> {
+                box[0].reveal(0);
+                box[0].searchBudget(500);
+                box[0].onSearchChunk(() -> {
+                    if (chunks.incrementAndGet() == 2) session.overwrite(0, (byte) 0x01);
+                });
+                box[0].findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(0, box[0].selectedIndex());
+                box[0].setSearch("00", true);
+                box[0].setSearch("5A", true);
+                box[0].reveal(0);
+                chunks.set(0);
+                box[0].onSearchChunk(() -> {
+                    if (chunks.incrementAndGet() == 2) box[0].setSearch("FF", true);
+                });
+                box[0].findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(0, box[0].selectedIndex());
+                assertEquals(-1, box[0].currentHit());
+                box[0].onSearchChunk(null);
+                box[0].searchBudget((int) size);
+                box[0].setSearch("5A", true);
+                box[0].reveal(0);
+                box[0].beforeSearchMatch(() -> session.overwrite(1, (byte) 0x02));
+                box[0].findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(0, box[0].selectedIndex());
+                assertNotEquals(size - 1, box[0].currentHit());
+                assertEquals(0x02, session.get(1));
+                box[0].beforeSearchMatch(null);
+                chunks.set(0);
+                box[0].onSearchChunk(() -> {
+                    if (chunks.incrementAndGet() == 2) box[0].rewrap(32);
+                });
+                box[0].setSearch("00", true);
+                box[0].setSearch("5A", true);
+                box[0].reveal(0);
+                box[0].searchBudget(500);
+                box[0].findNext();
+            });
+            finishSearch(box[0]);
+            SwingUtilities.invokeAndWait(() -> assertEquals(0, box[0].selectedIndex()));
+        }
+    }
+
+    private static Color paint(HexGrid grid, int row, int col) {
+        return grid.prepareRenderer(grid.getCellRenderer(row, col), row, col).getBackground();
+    }
+
+    private static long onEdt(HexGrid grid, java.util.function.ToLongFunction<HexGrid> read) throws Exception {
+        long[] value = new long[1];
+        SwingUtilities.invokeAndWait(() -> value[0] = read.applyAsLong(grid));
+        return value[0];
+    }
+
+    private static void finishSearch(HexGrid grid) throws Exception {
+        for (int i = 0; i < 100_000 && grid.searchRunning(); i++) SwingUtilities.invokeAndWait(() -> {});
+        assertFalse(grid.searchRunning(), "search still running");
+        if (grid.searchFailure() != null) throw new AssertionError(grid.searchFailure());
     }
 
     private static JScrollPane show(HexGrid grid, int width, int height) {

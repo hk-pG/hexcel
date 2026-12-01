@@ -50,6 +50,12 @@
 
 Hex の 0-9 と A-F は従来どおり半端な 1 桁で、文字としては書かない。文字の上書きは IME の確定文字列だけで、[EditSession.commitText](../src/main/java/jp/recordhex/core/EditSession.java) が受け取る。先に全体を符号化し、現在のレコードの残りとファイル末尾の両方に収まるときだけ、そのバイト列を 1 回の `edit` にする。符号化できない文字が 1 つでもある、行末を越える、ファイル末尾を越える、のいずれでも 1 バイトも書かず、履歴と Redo は変えない。同じバイトになる確定も履歴を変えない。収まった確定のあと、キャレットは符号化したバイト数だけ進む。未確定の変換文字と半端な Hex 1 桁はグリッドの一時状態で、移動、Esc、フォーカス離脱では破棄する。候補ウィンドウの位置は選択セルの上段を返す。実機での見え方は自動テストと分けて確認する。
 
+## レコード内の検索
+
+[#8](https://github.com/hk-pG/record-hex-editor/issues/8) の検索は編集ではない。Undo には載せず、[EditSession](../src/main/java/jp/recordhex/core/EditSession.java) の現在値だけを読む。ヒット位置は全件を溜めない。クエリは Hex（空白・タブ・改行を除いた偶数桁）か、現在の文字コードで [RecordText](../src/main/java/jp/recordhex/core/RecordText.java) が符号化したバイト列で、どちらもそのレコードの中だけで次の開始位置を探す。幅をまたぐ並びは不一致にする。
+
+次・前は Enter / F3 と Shift+F3 で、ファイルの端では反対側へ一周する。遠い探索は予算ごとにイベントキューへ戻り、Esc、クエリ、文字コード、レコード長、または内容の世代が変わった回は移動しない。見えている行は描画のたびに照合し、今の一致とそれ以外を塗り分ける。背景の順は入力中、選択、空き、現在のヒット、その他のヒット、変更済み、FF。`00` の Hex は灰色の文字のまま。
+
 ## 変更を確かめる場所
 
 | 何を変えたか | 出発点となるテスト |
@@ -59,5 +65,6 @@ Hex の 0-9 と A-F は従来どおり半端な 1 桁で、文字としては書
 | 位置・折り返し・行高の上限 | [LayoutTest](../src/test/java/jp/recordhex/core/LayoutTest.java)。巨大ファイルを作らず、境界の前後を試せる。 |
 | キー、選択、描画、Undo後の移動 | [HexGridTest](../src/test/java/jp/recordhex/ui/HexGridTest.java)。EDT上の実際のJTableで、選択したセルと編集対象を照合する。 |
 | 文字の区切りと IME 上書き | [RecordTextTest](../src/test/java/jp/recordhex/core/RecordTextTest.java) と [EditSessionTest](../src/test/java/jp/recordhex/core/EditSessionTest.java)。表示・確定・取消は HexGridTest。 |
+| 検索の境界・中断・色 | [RecordSearchTest](../src/test/java/jp/recordhex/core/RecordSearchTest.java) と [HexGridTest](../src/test/java/jp/recordhex/ui/HexGridTest.java)。全件リストを作らず、表示中の行だけを塗る。 |
 
 オフラインのビルド手順とレビュー用サンプルは[README](../README.md)を参照する。画面の変更は、操作手順と期待する結果を添えてmacOSでレビューし、節目に業務用Windowsで確認する。IME・表計算ソフト・保存ダイアログの実機結果は、自動テストの結果と分けて記録する。

@@ -13,12 +13,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
 public final class ReviewApp {
     private final JFrame frame = new JFrame();
     private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
     private final JTextField width = new JTextField("16", 6);
     private final JComboBox<String> encoding = new JComboBox<>(new String[] {"MS932", "UTF-8"});
+    private final JTextField searchBox = new JTextField(12);
+    private final JComboBox<String> searchMode = new JComboBox<>(new String[] {"文字列", "Hex"});
     private final JScrollPane scroll = new JScrollPane();
     private EditSession session;
     private HexGrid grid;
@@ -73,6 +77,25 @@ public final class ReviewApp {
             grid.setCharset(selectedCharset());
             grid.requestFocusInWindow();
         });
+        controls.add(new JLabel("検索"));
+        controls.add(searchBox);
+        controls.add(searchMode);
+        searchBox.setToolTipText("Enter か F3 で次、Shift+F3 で前。Esc で探索を中断");
+        searchBox.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { pushSearch(); }
+            public void removeUpdate(DocumentEvent e) { pushSearch(); }
+            public void changedUpdate(DocumentEvent e) { pushSearch(); }
+        });
+        searchBox.addActionListener(e -> {
+            pushSearch();
+            if (grid == null) return;
+            grid.findNext();
+            grid.requestFocusInWindow();
+        });
+        searchMode.addActionListener(e -> {
+            pushSearch();
+            if (grid != null) grid.requestFocusInWindow();
+        });
         frame.add(controls, BorderLayout.NORTH);
         frame.add(scroll, BorderLayout.CENTER);
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -92,7 +115,7 @@ public final class ReviewApp {
                 replace(ByteSource.of(in.readAllBytes()), null, "MS932 サンプル", 16);
             }
         }
-        frame.setSize(880, 400);
+        frame.setSize(1080, 400);
         frame.setLocationByPlatform(true);
         frame.setVisible(true);
         grid.requestFocusInWindow();
@@ -183,6 +206,7 @@ public final class ReviewApp {
         name = label;
         grid = new HexGrid(session, recordWidth, selectedCharset(), this::title);
         grid.setNotice(this::showPasteNotice);
+        pushSearch();
         width.setText(Integer.toString(recordWidth));
         scroll.setViewportView(grid);
         title();
@@ -199,6 +223,10 @@ public final class ReviewApp {
 
     private Charset selectedCharset() {
         return Charset.forName(encoding.getSelectedItem().toString());
+    }
+
+    private void pushSearch() {
+        if (grid != null) grid.setSearch(searchBox.getText(), "Hex".equals(searchMode.getSelectedItem()));
     }
 
     private void title() {
