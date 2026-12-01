@@ -9,10 +9,10 @@ JDK 21・Maven 3.9系を使います。閉域内では、このPOMが使うMaven
 ```sh
 mvn -o test
 mvn -o package
-java -jar target/record-hex-editor-0.1.0.jar
+java -jar target/record-hex-editor-0.1.1.jar
 ```
 
-JAR単体をダウンロードした場合は、保存先で `java -jar record-hex-editor-0.1.0.jar` を実行します。ファイルパスを引数に渡すと80バイト幅で開きます。Eclipse 2025-12では「Existing Maven Projects」から取り込めます。
+JAR単体をダウンロードした場合は、保存先で `java -jar record-hex-editor-0.1.1.jar` を実行します。ファイルパスを引数に渡すと80バイト幅で開きます。Eclipse 2025-12では「Existing Maven Projects」から取り込めます。
 
 ## 1回目のGUIレビュー
 

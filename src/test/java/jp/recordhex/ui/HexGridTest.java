@@ -13,6 +13,35 @@ class HexGridTest {
         grid.getActionMap().get(binding).actionPerformed(new ActionEvent(grid, 0, ""));
     }
 
+    @Test void squareCellsKeepGridLinesAcrossSelectionInputAndRewrap() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            EditSession session = new EditSession(ByteSource.of(new byte[8]), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            assertEquals(new JTable().getFont(), grid.getFont());
+            for (int width : new int[]{4, 3}) {
+                grid.rewrap(width);
+                grid.setSize(grid.getPreferredSize());
+                grid.doLayout();
+                for (int col = 0; col < width; col++) {
+                    assertEquals(grid.getRowHeight(), grid.getCellRect(0, col, true).width);
+                }
+                grid.reveal(0);
+                press(grid, KeyStroke.getKeyStroke('4'));
+                var image = new java.awt.image.BufferedImage(grid.getWidth(), grid.getHeight(),
+                        java.awt.image.BufferedImage.TYPE_INT_RGB);
+                var graphics = image.createGraphics();
+                try {
+                    grid.paint(graphics);
+                } finally {
+                    graphics.dispose();
+                }
+                var cell = grid.getCellRect(0, 0, true);
+                assertEquals(grid.getGridColor().getRGB(), image.getRGB(cell.width - 1, cell.height / 2));
+                assertEquals(grid.getGridColor().getRGB(), image.getRGB(cell.width / 2, cell.height - 1));
+            }
+        });
+    }
+
     @Test void twoDigitsCommitAndAdvanceAcrossRecordBoundary() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             EditSession session = new EditSession(ByteSource.of(new byte[5]), new Clipboard("test"));

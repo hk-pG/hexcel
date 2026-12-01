@@ -6,7 +6,8 @@ import jp.recordhex.core.WrapLayout;
 
 import java.awt.Color;
 import java.awt.Component;
-import java.awt.Font;
+import java.awt.Dimension;
+import java.awt.FontMetrics;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.io.UncheckedIOException;
@@ -28,8 +29,10 @@ final class HexGrid extends JTable {
         setAutoResizeMode(AUTO_RESIZE_OFF);
         setCellSelectionEnabled(true);
         setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        setFont(new Font(Font.MONOSPACED, Font.PLAIN, 15));
-        setRowHeight(28);
+        setShowGrid(true);
+        setIntercellSpacing(new Dimension(1, 1));
+        setGridColor(new Color(139, 144, 150));
+        getTableHeader().setResizingAllowed(false);
         getTableHeader().setReorderingAllowed(false);
         setDefaultRenderer(Object.class, new CellRenderer());
         rewrap(width);
@@ -57,6 +60,12 @@ final class HexGrid extends JTable {
         long anchor = layout == null ? 0 : Math.max(0, selectedIndex());
         cancelInput();
         layout = new WrapLayout(width);
+        FontMetrics metrics = getFontMetrics(getFont());
+        int digitWidth = "0123456789ABCDEF_".chars().map(metrics::charWidth).max().orElseThrow();
+        JTableHeader header = getTableHeader();
+        int headingWidth = header.getFontMetrics(header.getFont()).stringWidth(Integer.toString(width));
+        int side = Math.max(Math.max(2 * digitWidth, metrics.getHeight()), headingWidth) + 10;
+        setRowHeight(side);
         window = new RowWindow(layout.rows(session.size()), getRowHeight());
         setModel(new AbstractTableModel() {
             public int getRowCount() { return window.size(); }
@@ -75,8 +84,10 @@ final class HexGrid extends JTable {
         });
         for (int i = 0; i < width; i++) {
             TableColumn column = getColumnModel().getColumn(i);
-            column.setPreferredWidth(42);
-            column.setWidth(42);
+            column.setMinWidth(side);
+            column.setMaxWidth(side);
+            column.setPreferredWidth(side);
+            column.setWidth(side);
         }
         if (session.size() > 0) reveal(anchor);
     }
