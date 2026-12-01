@@ -65,6 +65,21 @@ class HexGridTest {
         });
     }
 
+    @Test void saveDiscardsUncommittedHexDigit() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            EditSession session = new EditSession(ByteSource.of(new byte[] {0, 1}), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 2, () -> {});
+            grid.reveal(0);
+            press(grid, KeyStroke.getKeyStroke('4'));
+            assertEquals("4_", grid.getValueAt(0, 0));
+            grid.prepareSave();
+            assertEquals("00", grid.getValueAt(0, 0));
+            assertEquals(0, session.get(0));
+            assertFalse(session.dirty());
+            assertEquals(-1L, session.undo());
+        });
+    }
+
     @Test void twoDigitsCommitAndAdvanceAcrossRecordBoundary() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             EditSession session = new EditSession(ByteSource.of(new byte[5]), new Clipboard("test"));

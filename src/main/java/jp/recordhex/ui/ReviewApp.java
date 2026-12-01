@@ -1,5 +1,6 @@
 package jp.recordhex.ui;
 
+import jp.recordhex.core.AtomicReplaceException;
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.EditSession;
 import jp.recordhex.core.PasteResult;
@@ -8,6 +9,7 @@ import java.awt.*;
 import java.awt.event.*;
 import java.io.*;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import javax.swing.*;
@@ -20,6 +22,7 @@ public final class ReviewApp {
     private final JScrollPane scroll = new JScrollPane();
     private EditSession session;
     private HexGrid grid;
+    private Path file;
     private String name;
 
     public static void main(String[] args) {
@@ -39,6 +42,8 @@ public final class ReviewApp {
         JMenu edit = new JMenu("編集");
         int shortcut = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
         action(file, "開く…", KeyEvent.VK_O, shortcut, this::open);
+        action(file, "上書き保存", KeyEvent.VK_S, shortcut, this::save);
+        action(file, "別名保存…", KeyEvent.VK_S, shortcut | InputEvent.SHIFT_DOWN_MASK, this::saveAs);
         action(edit, "元に戻す", KeyEvent.VK_Z, shortcut, () -> grid.history(false));
         action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, () -> grid.history(true));
         action(edit, "コピー", KeyEvent.VK_C, shortcut, () -> grid.copy());
@@ -81,10 +86,10 @@ public final class ReviewApp {
         });
         if (args.length > 0) {
             Path path = Path.of(args[0]);
-            replace(ByteSource.open(path), path.getFileName().toString(), 80);
+            replace(ByteSource.open(path), path, path.getFileName().toString(), 80);
         } else {
             try (InputStream in = Objects.requireNonNull(getClass().getResourceAsStream("/samples/ms932.bin"))) {
-                replace(ByteSource.of(in.readAllBytes()), "MS932 サンプル", 16);
+                replace(ByteSource.of(in.readAllBytes()), null, "MS932 サンプル", 16);
             }
         }
         frame.setSize(880, 400);
@@ -106,7 +111,7 @@ public final class ReviewApp {
         dialog.dispose();
         if (files.length == 0 || !allowDiscard()) return;
         try {
-            replace(ByteSource.open(files[0].toPath()), files[0].getName(), grid.getColumnCount());
+            replace(ByteSource.open(files[0].toPath()), files[0].toPath(), files[0].getName(), grid.getColumnCount());
         } catch (IOException ex) {
             JOptionPane.showMessageDialog(frame, ex.toString(), "読み込みエラー", JOptionPane.ERROR_MESSAGE);
         }
@@ -118,9 +123,63 @@ public final class ReviewApp {
                 JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION;
     }
 
-    private void replace(ByteSource source, String label, int recordWidth) {
+    private void save() {
+        if (file == null) {
+            saveAs();
+            return;
+        }
+        writeTo(file);
+    }
+
+    private void saveAs() {
+        FileDialog dialog = new FileDialog(frame, "別名で保存", FileDialog.SAVE);
+        if (file != null) {
+            Path parent = file.getParent();
+            if (parent != null) dialog.setDirectory(parent.toString());
+            dialog.setFile(file.getFileName().toString());
+        }
+        dialog.setVisible(true);
+        File[] files = dialog.getFiles();
+        dialog.dispose();
+        if (files.length == 0) return;
+        Path target = files[0].toPath();
+        if (Files.exists(target) && !confirmOverwrite(target)) return;
+        writeTo(target);
+    }
+
+    private boolean confirmOverwrite(Path target) {
+        return JOptionPane.showConfirmDialog(frame,
+                target.getFileName() + " は既にあります。上書きしますか？",
+                "上書きの確認", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION;
+    }
+
+    private void writeTo(Path target) {
+        grid.prepareSave();
+        try {
+            session.save(target);
+            file = session.file();
+            name = target.getFileName().toString();
+        } catch (AtomicReplaceException ex) {
+            if (offerSaveAs()) saveAs();
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(frame, ex.toString(), "保存エラー", JOptionPane.ERROR_MESSAGE);
+        } finally {
+            grid.repaint();
+            title();
+        }
+    }
+
+    private boolean offerSaveAs() {
+        return JOptionPane.showConfirmDialog(frame,
+                "この場所ではファイルを原子的に置き換えられません。元のファイルと編集内容はそのままです。別名で保存しますか？",
+                "保存できません", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION;
+    }
+
+    private void replace(ByteSource source, Path path, String label, int recordWidth) {
         closeSession();
         session = new EditSession(source, Toolkit.getDefaultToolkit().getSystemClipboard());
+        session.bind(path);
+        file = session.file();
         name = label;
         grid = new HexGrid(session, recordWidth, selectedCharset(), this::title);
         grid.setNotice(this::showPasteNotice);
