@@ -5,6 +5,8 @@ import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -351,6 +353,94 @@ class EditSessionTest {
 
     private static String text(Clipboard clipboard) throws Exception {
         return (String) clipboard.getData(DataFlavor.stringFlavor);
+    }
+
+    @Test void textCommitIsOneUndoAndRejectsTheWholeString() throws Exception {
+        Charset ms932 = Charset.forName("MS932");
+        byte[] initial = {0, 1, 2, 3, 4, 5, 6, 7};
+        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"))) {
+            TextCommit written = session.commitText(0, 4, ms932, "あ");
+            assertEquals(TextCommit.Status.APPLIED, written.status());
+            assertEquals(2, written.byteLength());
+            assertEquals((byte) 0x82, session.get(0));
+            assertEquals((byte) 0xA0, session.get(1));
+            assertEquals(2, session.get(2));
+            assertTrue(session.changed(0));
+            assertTrue(session.changed(1));
+            assertFalse(session.changed(2));
+            assertEquals(0L, session.undo());
+            assertArrayEquals(initial, bytes(session));
+            assertFalse(session.dirty());
+            assertEquals(-1L, session.undo());
+
+            TextCommit pair = session.commitText(0, 8, ms932, "あい");
+            assertEquals(TextCommit.Status.APPLIED, pair.status());
+            assertEquals(4, pair.byteLength());
+            assertEquals((byte) 0x82, session.get(0));
+            assertEquals((byte) 0x82, session.get(2));
+            assertEquals(0L, session.undo());
+            assertArrayEquals(initial, bytes(session));
+            assertEquals(-1L, session.undo());
+
+            session.overwrite(0, (byte) 9);
+            assertEquals(0L, session.undo());
+            assertEquals(TextCommit.Status.REJECTED, session.commitText(3, 4, ms932, "あ").status());
+            assertEquals(TextCommit.Status.REJECTED,
+                    session.commitText(0, 8, ms932, "あ" + new String(Character.toChars(0x1F600))).status());
+            assertEquals(TextCommit.Status.REJECTED, session.commitText(-1, 4, ms932, "A").status());
+            assertEquals(TextCommit.Status.REJECTED, session.commitText(8, 4, ms932, "A").status());
+            assertArrayEquals(initial, bytes(session));
+            assertFalse(session.dirty());
+            assertEquals(TextCommit.Status.UNCHANGED, session.commitText(1, 4, ms932, "").status());
+            assertEquals(TextCommit.Status.UNCHANGED, session.commitText(1, 4, ms932, "\u0001").status());
+            assertArrayEquals(initial, bytes(session));
+            assertEquals(0L, session.redo());
+            assertEquals(9, session.get(0));
+            assertEquals(0L, session.undo());
+            assertEquals(0, session.get(0));
+        }
+    }
+
+    @Test void textCommitStopsAtEndOfFileAndAcceptsUtf8AsOneStep() throws Exception {
+        Charset ms932 = Charset.forName("MS932");
+        try (var session = new EditSession(ByteSource.of(new byte[] {0, 1, 2, 3, 4}), new Clipboard("test"))) {
+            assertEquals(TextCommit.Status.REJECTED, session.commitText(4, 8, ms932, "あ").status());
+            assertArrayEquals(new byte[] {0, 1, 2, 3, 4}, bytes(session));
+            assertEquals(TextCommit.Status.APPLIED, session.commitText(3, 8, ms932, "あ").status());
+            assertEquals((byte) 0x82, session.get(3));
+            assertEquals((byte) 0xA0, session.get(4));
+            assertEquals(3L, session.undo());
+            assertArrayEquals(new byte[] {0, 1, 2, 3, 4}, bytes(session));
+        }
+        String ext = new String(Character.toChars(0x20BB7));
+        try (var session = new EditSession(ByteSource.of(new byte[8]), new Clipboard("test"))) {
+            assertEquals(TextCommit.Status.REJECTED, session.commitText(5, 8, StandardCharsets.UTF_8, ext).status());
+            assertFalse(session.dirty());
+            TextCommit written = session.commitText(4, 8, StandardCharsets.UTF_8, ext);
+            assertEquals(TextCommit.Status.APPLIED, written.status());
+            assertEquals(4, written.byteLength());
+            assertEquals((byte) 0xF0, session.get(4));
+            assertEquals((byte) 0xA0, session.get(5));
+            assertEquals((byte) 0xAE, session.get(6));
+            assertEquals((byte) 0xB7, session.get(7));
+            assertEquals(4L, session.undo());
+            assertArrayEquals(new byte[8], bytes(session));
+            assertEquals(-1L, session.undo());
+        }
+        ByteSource huge = new ByteSource() {
+            public long size() { return Long.MAX_VALUE; }
+            public byte get(long index) { return 0; }
+        };
+        try (var session = new EditSession(huge, new Clipboard("test"))) {
+            assertEquals(TextCommit.Status.REJECTED,
+                    session.commitText(Long.MAX_VALUE - 1, 4, ms932, "あ").status());
+            assertFalse(session.dirty());
+            assertEquals(TextCommit.Status.APPLIED,
+                    session.commitText(Long.MAX_VALUE - 1, 8, ms932, "A").status());
+            assertEquals((byte) 'A', session.get(Long.MAX_VALUE - 1));
+            assertEquals(Long.MAX_VALUE - 1, session.undo());
+            assertFalse(session.dirty());
+        }
     }
 
     private static byte[] bytes(EditSession session) {

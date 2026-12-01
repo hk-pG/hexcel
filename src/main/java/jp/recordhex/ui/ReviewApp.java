@@ -7,6 +7,7 @@ import jp.recordhex.core.PasteResult;
 import java.awt.*;
 import java.awt.event.*;
 import java.io.*;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.Objects;
 import javax.swing.*;
@@ -15,6 +16,7 @@ public final class ReviewApp {
     private final JFrame frame = new JFrame();
     private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
     private final JTextField width = new JTextField("16", 6);
+    private final JComboBox<String> encoding = new JComboBox<>(new String[] {"MS932", "UTF-8"});
     private final JScrollPane scroll = new JScrollPane();
     private EditSession session;
     private HexGrid grid;
@@ -56,6 +58,13 @@ public final class ReviewApp {
                 JOptionPane.showMessageDialog(frame, "1〜16384 の整数を入力してください。");
             }
             width.setText(Integer.toString(grid.getColumnCount()));
+        });
+        controls.add(new JLabel("文字コード"));
+        controls.add(encoding);
+        encoding.addActionListener(e -> {
+            if (grid == null) return;
+            grid.setCharset(selectedCharset());
+            grid.requestFocusInWindow();
         });
         frame.add(controls, BorderLayout.NORTH);
         frame.add(scroll, BorderLayout.CENTER);
@@ -111,7 +120,7 @@ public final class ReviewApp {
         closeSession();
         session = new EditSession(source, Toolkit.getDefaultToolkit().getSystemClipboard());
         name = label;
-        grid = new HexGrid(session, recordWidth, this::title);
+        grid = new HexGrid(session, recordWidth, selectedCharset(), this::title);
         grid.setNotice(this::showPasteNotice);
         width.setText(Integer.toString(recordWidth));
         scroll.setViewportView(grid);
@@ -125,6 +134,10 @@ public final class ReviewApp {
         int type = result.kind() == PasteResult.Kind.APPLIED
                 ? JOptionPane.WARNING_MESSAGE : JOptionPane.ERROR_MESSAGE;
         JOptionPane.showMessageDialog(frame, message, "貼り付け", type);
+    }
+
+    private Charset selectedCharset() {
+        return Charset.forName(encoding.getSelectedItem().toString());
     }
 
     private void title() {
