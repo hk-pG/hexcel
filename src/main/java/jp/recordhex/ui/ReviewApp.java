@@ -2,6 +2,7 @@ package jp.recordhex.ui;
 
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.EditSession;
+import jp.recordhex.core.PasteResult;
 
 import java.awt.*;
 import java.awt.event.*;
@@ -39,6 +40,7 @@ public final class ReviewApp {
         action(edit, "元に戻す", KeyEvent.VK_Z, shortcut, () -> grid.history(false));
         action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, () -> grid.history(true));
         action(edit, "コピー", KeyEvent.VK_C, shortcut, () -> grid.copy());
+        action(edit, "貼り付け", KeyEvent.VK_V, shortcut, () -> grid.paste());
         bar.add(file);
         bar.add(edit);
         frame.setJMenuBar(bar);
@@ -110,10 +112,19 @@ public final class ReviewApp {
         session = new EditSession(source, Toolkit.getDefaultToolkit().getSystemClipboard());
         name = label;
         grid = new HexGrid(session, recordWidth, this::title);
+        grid.setNotice(this::showPasteNotice);
         width.setText(Integer.toString(recordWidth));
         scroll.setViewportView(grid);
         title();
         grid.requestFocusInWindow();
+    }
+
+    private void showPasteNotice(PasteResult result) {
+        String message = result.message();
+        if (message == null) return;
+        int type = result.kind() == PasteResult.Kind.APPLIED
+                ? JOptionPane.WARNING_MESSAGE : JOptionPane.ERROR_MESSAGE;
+        JOptionPane.showMessageDialog(frame, message, "貼り付け", type);
     }
 
     private void title() {
