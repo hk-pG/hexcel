@@ -49,4 +49,9 @@ class SaveIo {
             throw new AtomicReplaceException(e);
         }
     }
+
+    /** Opens the file that {@link #replace} just installed. Tests can fail this independently of the move. */
+    ByteSource open(Path path) throws IOException {
+        return ByteSource.open(path);
+    }
 }

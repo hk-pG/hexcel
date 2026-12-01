@@ -125,9 +125,16 @@ final class EditCommand {
                     sourceGap = bytes.dropSourceGap(at, count);
                 }
             } else if (forward) {
-                appliedSplit = bytes.splitsSpan(at);
-                appliedSplitKnown = true;
-                bytes.insertGap(at, count, appliedSplit);
+                LogicalBytes.SourceGap hole = bytes.matchingBaselineHole(at, count);
+                if (hole != null) {
+                    bytes.restoreSourceGap(at, hole);
+                    baked = true;
+                    sourceGap = hole;
+                } else {
+                    appliedSplit = bytes.splitsSpan(at);
+                    appliedSplitKnown = true;
+                    bytes.insertGap(at, count, appliedSplit);
+                }
             } else {
                 if (!appliedSplitKnown) throw new IllegalStateException("挿入の分割位置が未適用です");
                 bytes.removeGap(at, count, appliedSplit);

@@ -85,29 +85,34 @@ public final class EditSession implements AutoCloseable {
     void save(Path target, SaveIo io) throws IOException {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(io, "io");
-        Path absolute = target.toAbsolutePath().normalize();
-        Path dir = absolute.getParent();
+        Path userPath = target.toAbsolutePath().normalize();
+        if (Files.isDirectory(userPath)) throw new IOException("保存先がディレクトリです");
+        // A symlink is the name the user opened. The bytes live in the file it points at.
+        Path replaced = Files.isSymbolicLink(userPath) ? userPath.toRealPath() : userPath;
+        Path dir = replaced.getParent();
         if (dir == null) throw new IOException("保存先のディレクトリがありません");
-        if (Files.isDirectory(absolute)) throw new IOException("保存先がディレクトリです");
         Path temp = Files.createTempFile(dir, ".record-hex-", ".tmp");
         boolean moved = false;
         boolean closed = false;
-        ByteSource fresh = null;
+        ByteSource previous = source;
         try {
             io.write(temp, bytes);
-            if (overwritesOpenFile(absolute)) {
+            try {
+                io.replace(temp, replaced);
+                moved = true;
+            } catch (AtomicReplaceException e) {
+                throw e;
+            } catch (IOException e) {
+                if (!overwritesOpenFile(replaced)) throw e;
+                // The open channel can block a replace. Close it and try the same atomic move once.
                 closed = true;
                 source.close();
+                io.replace(temp, replaced);
+                moved = true;
             }
-            io.replace(temp, absolute);
-            moved = true;
-            fresh = ByteSource.open(absolute);
-            if (!closed) source.close();
-            rebase(fresh);
-            boundPath = absolute;
-            fresh = null;
+            adoptSaved(io, replaced, userPath);
+            closePrevious(previous);
         } catch (Exception e) {
-            if (fresh != null) closeQuietly(fresh, e);
             if (!moved) deleteTemp(temp, e);
             if (closed && !moved) reopenBound(e);
             if (e instanceof IOException ioException) throw ioException;
@@ -428,6 +433,35 @@ public final class EditSession implements AutoCloseable {
             return Files.isSameFile(boundPath, target);
         } catch (IOException e) {
             return false;
+        }
+    }
+
+    /**
+     * The replace has already succeeded, so this save is committed even if a later close fails.
+     * Opening the saved file is retried because that is what installs the new baseline.
+     */
+    private void adoptSaved(SaveIo io, Path replaced, Path userPath) throws IOException {
+        IOException last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                ByteSource fresh = io.open(replaced);
+                rebase(fresh);
+                boundPath = userPath;
+                return;
+            } catch (IOException e) {
+                last = e;
+            }
+        }
+        throw new IOException("保存したファイルを開き直せません", last);
+    }
+
+    /** Drop the channel that this save replaced. A close error cannot roll back the new baseline. */
+    private void closePrevious(ByteSource previous) {
+        if (previous == source) return;
+        try {
+            previous.close();
+        } catch (IOException ignored) {
+            // The saved file is already the baseline.
         }
     }
 

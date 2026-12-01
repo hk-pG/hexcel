@@ -338,6 +338,113 @@ class SaveTest {
         }
     }
 
+    @Test void saveThroughASymbolicLinkReplacesTheTarget(@TempDir Path temp) throws Exception {
+        Path real = Files.write(temp.resolve("real.bin"), new byte[] {1, 2, 3, 4});
+        Path linkDir = Files.createDirectory(temp.resolve("links"));
+        Path link = linkDir.resolve("link.bin");
+        Files.createSymbolicLink(link, real);
+        try (var session = open(link)) {
+            session.overwrite(0, (byte) 9);
+            session.save(link);
+            assertTrue(Files.isSymbolicLink(link));
+            assertArrayEquals(new byte[] {9, 2, 3, 4}, Files.readAllBytes(real));
+            assertArrayEquals(new byte[] {9, 2, 3, 4}, bytes(session));
+            assertFalse(session.dirty());
+            assertFalse(session.changed(0));
+            assertEquals(link.toAbsolutePath().normalize(), session.file());
+        }
+        assertNoTemps(temp);
+        assertNoTemps(linkDir);
+    }
+
+    @Test void reopenFailureAfterReplaceStillInstallsTheBaseline(@TempDir Path temp) throws Exception {
+        Path path = Files.write(temp.resolve("a.bin"), new byte[] {1, 2, 3, 4});
+        try (var session = open(path)) {
+            session.overwrite(0, (byte) 9);
+            session.save(path, new SaveIo() {
+                private int opens;
+
+                @Override ByteSource open(Path file) throws IOException {
+                    if (opens++ == 0) throw new IOException("開き直し");
+                    return super.open(file);
+                }
+            });
+            assertArrayEquals(new byte[] {9, 2, 3, 4}, Files.readAllBytes(path));
+            assertEquals(9, session.get(0));
+            assertFalse(session.dirty());
+        }
+    }
+
+    @Test void closingThePreviousSourceDoesNotUndoAFinishedReplace(@TempDir Path temp) throws Exception {
+        byte[] original = {1, 2, 3, 4};
+        Path source = Files.write(temp.resolve("a.bin"), original);
+        Path other = temp.resolve("b.bin");
+        ByteSource raw = ByteSource.open(source);
+        ByteSource closing = new ByteSource() {
+            public long size() { return raw.size(); }
+            public byte get(long index) { return raw.get(index); }
+            public void close() throws IOException { throw new IOException("close"); }
+        };
+        try (var session = new EditSession(closing, new java.awt.datatransfer.Clipboard("test"))) {
+            session.bind(source);
+            session.overwrite(0, (byte) 9);
+            session.save(other);
+            assertArrayEquals(original, Files.readAllBytes(source));
+            assertArrayEquals(new byte[] {9, 2, 3, 4}, Files.readAllBytes(other));
+            assertEquals(9, session.get(0));
+            assertFalse(session.dirty());
+            assertEquals(other.toAbsolutePath().normalize(), session.file());
+        } finally {
+            raw.close();
+        }
+    }
+
+    @Test void repeatingASavedInsertClearsTheUnsavedMark(@TempDir Path temp) throws Exception {
+        byte[] initial = {1, 2, 3, 4, 5, 6, 7, 8};
+        Path path = Files.write(temp.resolve("a.bin"), initial);
+        try (var session = open(path)) {
+            session.insertRecord(0, 4);
+            byte[] saved = bytes(session);
+            session.save(path);
+            session.undo();
+            assertArrayEquals(initial, bytes(session));
+            assertTrue(session.dirty());
+            session.insertRecord(0, 4);
+            assertArrayEquals(saved, bytes(session));
+            assertFalse(session.dirty());
+            for (int i = 0; i < saved.length; i++) assertFalse(session.changed(i), Integer.toString(i));
+            session.undo();
+            assertArrayEquals(initial, bytes(session));
+            assertTrue(session.dirty());
+            session.redo();
+            assertArrayEquals(saved, bytes(session));
+            assertFalse(session.dirty());
+
+            session.undo();
+            session.insertRecord(1, 4);
+            assertTrue(session.dirty());
+            assertEquals(0x20, session.get(8));
+            assertTrue(session.changed(8));
+            assertFalse(session.changed(0));
+        }
+    }
+
+    @Test void repeatingAnEditedInsertDoesNotMatchTheSavedBytes(@TempDir Path temp) throws Exception {
+        Path path = Files.write(temp.resolve("a.bin"), new byte[] {1, 2, 3, 4});
+        try (var session = open(path)) {
+            session.insertRecord(0, 4);
+            session.overwrite(4, (byte) 0x41);
+            session.save(path);
+            session.undo();
+            session.undo();
+            session.insertRecord(0, 4);
+            assertEquals(0x20, session.get(4));
+            assertTrue(session.changed(4));
+            assertTrue(session.dirty());
+            assertFalse(session.changed(0));
+        }
+    }
+
     private static EditSession open(Path path) throws IOException {
         var session = new EditSession(ByteSource.open(path), new java.awt.datatransfer.Clipboard("test"));
         session.bind(path);

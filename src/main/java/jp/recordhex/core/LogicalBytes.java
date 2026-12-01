@@ -74,6 +74,44 @@ final class LogicalBytes {
         return override != null ? override : baseline(index);
     }
 
+    /**
+     * A source hole at {@code at} whose saved bytes are exactly {@code count} bytes of 0x20.
+     * Filling it puts the saved insert back, so the document matches the baseline again.
+     * Returns null when the hole is a different size or the saved bytes are not all 0x20.
+     */
+    SourceGap matchingBaselineHole(long at, int count) {
+        if (count < 1 || at < 0 || at > size) return null;
+        long holeStart;
+        long holeEnd;
+        if (spans.isEmpty()) {
+            if (at != 0) return null;
+            holeStart = 0;
+            holeEnd = source.size();
+        } else if (at == size) {
+            Span last = spans.get(spans.size() - 1);
+            if (last.inserted()) return null;
+            holeStart = last.sourceStart + last.length;
+            holeEnd = source.size();
+        } else {
+            int index = find(at);
+            Span span = spans.get(index);
+            if (span.logicalStart != at || span.inserted()) return null;
+            if (index == 0) {
+                holeStart = 0;
+            } else {
+                Span previous = spans.get(index - 1);
+                if (previous.inserted()) return null;
+                holeStart = previous.sourceStart + previous.length;
+            }
+            holeEnd = span.sourceStart;
+        }
+        if (holeStart < 0 || holeEnd - holeStart != count) return null;
+        for (long i = 0; i < count; i++) {
+            if (source.get(holeStart + i) != INSERTED) return null;
+        }
+        return new SourceGap(new long[] {holeStart, count}, new long[0], new byte[0]);
+    }
+
     /** The value this logical byte has when it is not an override. */
     byte baseline(long index) {
         Span span = spanAt(index);
