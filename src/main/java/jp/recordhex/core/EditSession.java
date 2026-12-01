@@ -47,6 +47,7 @@ public final class EditSession implements AutoCloseable {
     private final long memoryBudget;
     private final int inlineLimit;
     private long inlineBytes;
+    private long revision;
 
     public EditSession(ByteSource source, Clipboard clipboard) {
         this(source, clipboard, MEMORY_BUDGET, INLINE_LIMIT, null);
@@ -73,6 +74,9 @@ public final class EditSession implements AutoCloseable {
     public void bind(Path path) {
         boundPath = path == null ? null : path.toAbsolutePath().normalize();
     }
+
+    /** Increases only when stored bytes change, so a search can drop a stale hit. */
+    public long revision() { return revision; }
 
     /**
      * Writes the current bytes over {@code target}. The path and the comparison baseline change
@@ -190,6 +194,7 @@ public final class EditSession implements AutoCloseable {
         EditCommand stored = reserve(incoming);
         incoming.apply(bytes, true, spill);
         push(stored);
+        revision++;
     }
 
     /**
@@ -223,6 +228,7 @@ public final class EditSession implements AutoCloseable {
         incoming.apply(bytes, true, spill);
         stored.takeRuntimeFrom(incoming);
         push(stored);
+        revision++;
         return caret;
     }
 
@@ -232,6 +238,7 @@ public final class EditSession implements AutoCloseable {
         command.apply(bytes, false, spill);
         undo.removeFirst();
         redo.addFirst(command);
+        revision++;
         return placed(command.anchor());
     }
 
@@ -241,6 +248,7 @@ public final class EditSession implements AutoCloseable {
         command.apply(bytes, true, spill);
         redo.removeFirst();
         undo.addFirst(command);
+        revision++;
         return placed(command.anchor());
     }
 

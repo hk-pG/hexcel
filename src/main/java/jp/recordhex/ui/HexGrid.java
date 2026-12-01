@@ -2,6 +2,7 @@ package jp.recordhex.ui;
 
 import jp.recordhex.core.EditSession;
 import jp.recordhex.core.PasteResult;
+import jp.recordhex.core.RecordSearch;
 import jp.recordhex.core.RecordText;
 import jp.recordhex.core.RowWindow;
 import jp.recordhex.core.TextCommit;
@@ -55,6 +56,32 @@ final class HexGrid extends JTable {
     private boolean scrolling;
     private long offscreenRow = -1;
     private int offscreenColumn;
+    private String query = "";
+    private boolean textMode = true;
+    private byte[] needle;
+    private long currentHit = -1;
+    private long runId;
+    private boolean searching;
+    private int budget = 32 * 1024;
+    private Runnable chunkHook = () -> {};
+    private Runnable beforeFound = () -> {};
+    private RuntimeException searchFailure;
+    private long hitRow = Long.MIN_VALUE;
+    private long hitRevision = -1;
+    private byte[] hitNeedle;
+    private int hitWidth;
+    private boolean[] hitCovered = new boolean[0];
+
+    /** Background order is input, selection, padding, current hit, other hit, modified, then FF. */
+    static final Color INPUT_BG = new Color(255, 227, 151);
+    static final Color SELECT_BG = new Color(181, 215, 247);
+    static final Color EMPTY_BG = new Color(230, 232, 235);
+    static final Color CURRENT_HIT_BG = new Color(255, 148, 48);
+    static final Color HIT_BG = new Color(214, 196, 247);
+    static final Color CHANGED_BG = new Color(198, 237, 212);
+    static final Color FF_BG = new Color(246, 218, 231);
+    static final Color ZERO_INK = new Color(112, 118, 125);
+    private static final Color INK = new Color(27, 34, 40);
 
     HexGrid(EditSession session, int width, Runnable onChange) {
         this(session, width, charset("MS932"), onChange);
@@ -90,7 +117,14 @@ final class HexGrid extends JTable {
         for (char digit : "0123456789abcdefABCDEF".toCharArray()) {
             bind(KeyStroke.getKeyStroke(digit), "hex-" + digit, () -> input(Character.digit(digit, 16)));
         }
-        bind(KeyStroke.getKeyStroke("ESCAPE"), "cancel-hex", this::cancelInput);
+        bind(KeyStroke.getKeyStroke("ESCAPE"), "cancel-hex", this::escapePressed);
+        bind(KeyStroke.getKeyStroke("ENTER"), "find-next-enter", this::findNext);
+        bind(KeyStroke.getKeyStroke("F3"), "find-next", this::findNext);
+        bind(KeyStroke.getKeyStroke("shift F3"), "find-previous", this::findPrevious);
+        InputMap window = getInputMap(WHEN_IN_FOCUSED_WINDOW);
+        window.put(KeyStroke.getKeyStroke("F3"), "find-next");
+        window.put(KeyStroke.getKeyStroke("shift F3"), "find-previous");
+        window.put(KeyStroke.getKeyStroke("ESCAPE"), "cancel-hex");
         bind(KeyStroke.getKeyStroke("DOWN"), "next-record", () -> moveRow(1));
         bind(KeyStroke.getKeyStroke("UP"), "previous-record", () -> moveRow(-1));
         bind(KeyStroke.getKeyStroke("PAGE_DOWN"), "page-next", () -> moveRow(pageRows()));
@@ -140,6 +174,7 @@ final class HexGrid extends JTable {
         this.charset = Objects.requireNonNull(charset);
         clearComposition();
         invalidatePreview();
+        if (textMode) setSearch(query, false);
         repaint();
     }
 
@@ -187,6 +222,8 @@ final class HexGrid extends JTable {
     }
 
     void rewrap(int width) {
+        abortSearch();
+        currentHit = -1;
         long anchor = layout == null ? 0 : Math.max(0, selectedIndex());
         cancelInput();
         offscreenRow = -1;
@@ -591,6 +628,9 @@ final class HexGrid extends JTable {
             afterRow = window.logical(row);
         }
         long caret = session.insertRecord(afterRow, layout.width());
+        currentHit = -1;
+        hitRow = Long.MIN_VALUE;
+        abortSearch();
         adoptSize();
         reveal(caret);
         onChange.run();
@@ -605,10 +645,306 @@ final class HexGrid extends JTable {
         ((AbstractTableModel) getModel()).fireTableDataChanged();
     }
 
+    /**
+     * Installs the needle and drops an in-flight search when the bytes or the mode change.
+     * Equal bytes keep the current hit. An empty or rejected query clears it.
+     */
+    void setSearch(String text, boolean hex) {
+        String nextQuery = text == null ? "" : text;
+        boolean nextText = !hex;
+        byte[] next = compile(nextQuery, hex);
+        if (nextText == textMode && java.util.Arrays.equals(next, needle)) {
+            query = nextQuery;
+            return;
+        }
+        query = nextQuery;
+        textMode = nextText;
+        needle = next;
+        currentHit = -1;
+        hitRow = Long.MIN_VALUE;
+        abortSearch();
+        repaint();
+    }
+
+    void findNext() { find(true); }
+
+    void findPrevious() { find(false); }
+
+    void searchBudget(int budget) { this.budget = Math.max(1, budget); }
+
+    void onSearchChunk(Runnable hook) { chunkHook = hook == null ? () -> {} : hook; }
+
+    void beforeSearchMatch(Runnable hook) { beforeFound = hook == null ? () -> {} : hook; }
+
+    boolean searchRunning() { return searching; }
+
+    RuntimeException searchFailure() { return searchFailure; }
+
+    long currentHit() { return currentHit; }
+
+    /** One current hit, never a file-sized list. The paint cache is a single visible row. */
+    int retainedHitCount() { return currentHit < 0 ? 0 : 1; }
+
+    int searchPaintSpan() { return hitCovered.length; }
+
+    static Color background(Color plain, boolean input, boolean selected, boolean empty,
+                            boolean currentHit, boolean hit, boolean changed, boolean ff) {
+        if (input) return INPUT_BG;
+        if (selected) return SELECT_BG;
+        if (empty) return EMPTY_BG;
+        if (currentHit) return CURRENT_HIT_BG;
+        if (hit) return HIT_BG;
+        if (changed) return CHANGED_BG;
+        if (ff) return FF_BG;
+        return plain;
+    }
+
+    static Color hexInk(String hex, Color foreground) {
+        return "00".equals(hex) ? ZERO_INK : foreground;
+    }
+
+    private byte[] compile(String text, boolean hex) {
+        if (hex) return RecordSearch.parseHex(text);
+        if (text.isEmpty()) return null;
+        byte[] encoded = RecordText.encode(text, charset);
+        return encoded == null || encoded.length == 0 ? null : encoded;
+    }
+
+    private void escapePressed() {
+        cancelInput();
+        abortSearch();
+    }
+
+    private void abortSearch() {
+        runId++;
+        searching = false;
+    }
+
+    private void find(boolean forward) {
+        if (needle == null || needle.length == 0 || layout == null || session.size() == 0) return;
+        cancelInput();
+        searchFailure = null;
+        long origin = forward ? forwardOrigin() : backwardOrigin();
+        Run run = new Run(forward, origin);
+        searching = true;
+        SwingUtilities.invokeLater(() -> step(run));
+    }
+
+    /** Forward includes the caret unless it is already the active hit, which then starts on the next byte. */
+    private long forwardOrigin() {
+        long anchor = selectedIndex();
+        if (anchor < 0) return 0;
+        if (anchor != currentHit) return anchor;
+        return anchor == Long.MAX_VALUE ? anchor : anchor + 1;
+    }
+
+    /** Backward includes the caret unless it is already the active hit. No caret starts at the last byte. */
+    private long backwardOrigin() {
+        long anchor = selectedIndex();
+        if (anchor < 0) return session.size() - 1;
+        if (anchor == currentHit) return anchor - 1;
+        return anchor;
+    }
+
+    private boolean same(Run run) {
+        return run.id == runId
+                && run.revision == session.revision()
+                && run.width == layout.width()
+                && run.needle == needle
+                && run.text == textMode;
+    }
+
+    private void step(Run run) {
+        try {
+            if (!same(run)) {
+                retire(run);
+                return;
+            }
+            chunkHook.run();
+            if (!same(run)) {
+                retire(run);
+                return;
+            }
+            if (run.forward) stepForward(run);
+            else stepBackward(run);
+        } catch (RuntimeException e) {
+            retire(run);
+            searchFailure = e;
+            throw e;
+        }
+    }
+
+    private void stepForward(Run run) {
+        long size = session.size();
+        long end = run.wrapping ? Math.min(Math.max(run.origin, 0), size) : size;
+        if (run.cursor < end) {
+            var scanned = RecordSearch.forward(session, run.width, run.needle, run.cursor, end, budget,
+                    beforeFound, () -> !same(run));
+            if (stop(run, scanned)) return;
+            if (scanned.status() == RecordSearch.Status.FOUND) {
+                apply(run, scanned.match());
+                return;
+            }
+            if (scanned.status() == RecordSearch.Status.MORE) {
+                run.cursor = scanned.resume();
+                SwingUtilities.invokeLater(() -> step(run));
+                return;
+            }
+        }
+        if (!run.wrapping && run.origin > 0) {
+            run.wrapping = true;
+            run.cursor = 0;
+            SwingUtilities.invokeLater(() -> step(run));
+            return;
+        }
+        miss(run);
+    }
+
+    private void stepBackward(Run run) {
+        long size = session.size();
+        if (!run.wrapping) {
+            if (run.cursor >= 0) {
+                var scanned = RecordSearch.backward(session, run.width, run.needle, run.cursor, 0, budget,
+                        beforeFound, () -> !same(run));
+                if (stop(run, scanned)) return;
+                if (scanned.status() == RecordSearch.Status.FOUND) {
+                    apply(run, scanned.match());
+                    return;
+                }
+                if (scanned.status() == RecordSearch.Status.MORE) {
+                    run.cursor = scanned.resume();
+                    SwingUtilities.invokeLater(() -> step(run));
+                    return;
+                }
+            }
+            if (size > 0 && run.origin < size - 1) {
+                run.wrapping = true;
+                run.cursor = size - 1;
+                SwingUtilities.invokeLater(() -> step(run));
+                return;
+            }
+            miss(run);
+            return;
+        }
+        long low = run.origin + 1;
+        if (run.cursor >= low) {
+            var scanned = RecordSearch.backward(session, run.width, run.needle, run.cursor, low, budget,
+                    beforeFound, () -> !same(run));
+            if (stop(run, scanned)) return;
+            if (scanned.status() == RecordSearch.Status.FOUND) {
+                apply(run, scanned.match());
+                return;
+            }
+            if (scanned.status() == RecordSearch.Status.MORE) {
+                run.cursor = scanned.resume();
+                SwingUtilities.invokeLater(() -> step(run));
+                return;
+            }
+        }
+        miss(run);
+    }
+
+    private boolean stop(Run run, RecordSearch.Step step) {
+        if (same(run) && step.status() != RecordSearch.Status.CANCELLED) return false;
+        retire(run);
+        return true;
+    }
+
+    private void apply(Run run, long match) {
+        if (!same(run)) {
+            retire(run);
+            return;
+        }
+        currentHit = match;
+        retire(run);
+        reveal(match);
+        repaint();
+    }
+
+    private void miss(Run run) {
+        if (!same(run)) {
+            retire(run);
+            return;
+        }
+        currentHit = -1;
+        retire(run);
+        repaint();
+    }
+
+    private void retire(Run run) {
+        if (run.id == runId) searching = false;
+    }
+
+    private boolean coversCurrent(long index) {
+        if (index < 0 || currentHit < 0 || needle == null || needle.length == 0) return false;
+        if (index < currentHit || index >= currentHit + needle.length) return false;
+        if (layout.row(index) != layout.row(currentHit)) return false;
+        try {
+            return RecordSearch.startsAt(session, layout.width(), needle, currentHit);
+        } catch (UncheckedIOException e) {
+            return false;
+        }
+    }
+
+    private boolean coversAny(long index) {
+        if (index < 0 || needle == null || needle.length == 0) return false;
+        long row = layout.row(index);
+        if (hitRow != row || hitRevision != session.revision() || hitNeedle != needle || hitWidth != layout.width()) {
+            fillHits(row);
+        }
+        int column = layout.column(index);
+        return column < hitCovered.length && hitCovered[column];
+    }
+
+    private void fillHits(long row) {
+        hitRow = row;
+        hitRevision = session.revision();
+        hitNeedle = needle;
+        hitWidth = layout.width();
+        long start = layout.index(row, 0, session.size());
+        if (start < 0 || needle == null || needle.length == 0) {
+            hitCovered = new boolean[0];
+            return;
+        }
+        int length = (int) Math.min(layout.width(), session.size() - start);
+        boolean[] covered = new boolean[length];
+        int n = needle.length;
+        if (n <= length) {
+            for (int column = 0; column <= length - n; column++) {
+                boolean same;
+                try {
+                    same = RecordSearch.startsAt(session, layout.width(), needle, start + column);
+                } catch (UncheckedIOException e) {
+                    same = false;
+                }
+                if (!same) continue;
+                for (int i = 0; i < n; i++) covered[column + i] = true;
+            }
+        }
+        hitCovered = covered;
+    }
+
+    private final class Run {
+        final long id = ++runId;
+        final byte[] needle = HexGrid.this.needle;
+        final int width = layout.width();
+        final long revision = session.revision();
+        final boolean text = textMode;
+        final boolean forward;
+        final long origin;
+        long cursor;
+        boolean wrapping;
+
+        Run(boolean forward, long origin) {
+            this.forward = forward;
+            this.origin = origin;
+            this.cursor = origin;
+        }
+    }
+
     private final class CellRenderer extends DefaultTableCellRenderer {
         private String characterText = "";
         private String hexText = "";
-        private boolean grayHex;
 
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                                                        boolean focus, int row, int col) {
@@ -616,17 +952,15 @@ final class HexGrid extends JTable {
             setHorizontalAlignment(CENTER);
             long index = indexAt(row, col);
             boolean composing = index >= 0 && index == compositionIndex && !composition.isEmpty();
-            Color background = table.getBackground();
-            if (index >= 0 && (index == pendingIndex || composing)) background = new Color(255, 227, 151);
-            else if (selected) background = new Color(181, 215, 247);
-            else if (index < 0) background = new Color(230, 232, 235);
-            else if (session.changed(index)) background = new Color(198, 237, 212);
-            else if ("FF".equals(value)) background = new Color(246, 218, 231);
+            boolean input = index >= 0 && (index == pendingIndex || composing);
+            boolean current = coversCurrent(index);
+            String shown = value == null ? "" : value.toString();
+            Color background = background(table.getBackground(), input, selected, index < 0, current,
+                    !current && coversAny(index), index >= 0 && session.changed(index), "FF".equals(shown));
             setBackground(background);
-            setForeground(background.equals(table.getBackground()) ? table.getForeground() : new Color(27, 34, 40));
+            setForeground(background.equals(table.getBackground()) ? table.getForeground() : INK);
             setToolTipText("!".equals(value) ? "ファイルを読み取れません" : null);
-            hexText = value == null ? "" : value.toString();
-            grayHex = "00".equals(hexText);
+            hexText = shown;
             characterText = "";
             if (index >= 0 && index == selectedIndex() && !composition.isEmpty()) characterText = composition;
             else if (index >= 0) characterText = previewAt(row, col);
@@ -639,8 +973,7 @@ final class HexGrid extends JTable {
             FontMetrics fm = g.getFontMetrics();
             int pad = 3;
             drawCentered(g, characterText, pad + fm.getAscent(), getForeground());
-            drawCentered(g, hexText, pad + fm.getHeight() + fm.getAscent(),
-                    grayHex ? new Color(112, 118, 125) : getForeground());
+            drawCentered(g, hexText, pad + fm.getHeight() + fm.getAscent(), hexInk(hexText, getForeground()));
         }
 
         private void drawCentered(java.awt.Graphics g, String text, int baseline, Color color) {
