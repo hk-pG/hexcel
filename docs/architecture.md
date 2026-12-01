@@ -16,7 +16,7 @@
 | JTableの表示行（int）とファイルの論理行（long） | [RowWindow](../src/main/java/jp/recordhex/core/RowWindow.java) | 1画面に割り当てる範囲や行高が変わっても、同じ論理行を参照できる。 |
 | 論理行・列とバイト位置（long） | [WrapLayout](../src/main/java/jp/recordhex/core/WrapLayout.java) | タブのWがレコードの定義。末尾の空きは `index` が `-1` を返すので、表示・編集で同じ境界判定を使える。 |
 
-現在のグリッドでは `indexAt` がこの順に変換し、`reveal` が逆方向をたどる。巨大な論理位置を指定するテストはある。ホイール・スクロールバーで全域を連続移動できるかは [#7](https://github.com/hk-pG/record-hex-editor/issues/7) の検証対象になる。
+現在のグリッドでは `indexAt` がこの順に変換し、`reveal` が逆方向をたどる。表示範囲の行数は、行高を掛けても int に収まる長さで打ち切る。範囲の内側は JTable のスクロールのままで、ホイール、スクロールバー、キー移動が端を超えるときは論理行を要求した行数だけずらす。隣の行を飛ばしたり、同じ行を二つの表示行に割り当てたりしない。
 
 ## 矩形貼り付けの実装例
 
