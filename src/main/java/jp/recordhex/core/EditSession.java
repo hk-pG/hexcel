@@ -7,6 +7,7 @@ import java.awt.datatransfer.UnsupportedFlavorException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -25,14 +26,21 @@ import java.util.Objects;
  * history has no count limit and lasts until {@link #close()}. If that directory cannot be
  * allocated, the edit is refused: content, the unsaved flag, and redo stay as they were. An edit
  * whose values already match is ignored the same way.
+ * <p>
+ * {@link #save} writes the current bytes to a temp file in the target directory, then replaces the
+ * target atomically. Only after that replacement does the saved file become the comparison baseline.
+ * History stays until {@link #close()}. A failure leaves the target, the edits, and the history as
+ * they were. An atomic replace that the platform cannot do throws {@link AtomicReplaceException}
+ * and does not fall back to a non-atomic overwrite.
  */
 public final class EditSession implements AutoCloseable {
     static final int MEMORY_BUDGET = 1024 * 1024;
     static final int INLINE_LIMIT = 64 * 1024;
 
-    private final ByteSource source;
+    private ByteSource source;
+    private Path boundPath;
     private final Clipboard clipboard;
-    private final LogicalBytes bytes;
+    private LogicalBytes bytes;
     private final ArrayDeque<EditCommand> undo = new ArrayDeque<>();
     private final ArrayDeque<EditCommand> redo = new ArrayDeque<>();
     private final HistorySpill spill;
@@ -58,6 +66,55 @@ public final class EditSession implements AutoCloseable {
     public long size() { return bytes.size(); }
     public boolean dirty() { return bytes.dirty(); }
     public boolean changed(long index) { return bytes.changed(index); }
+    /** File this session last opened or successfully saved, or null when the bytes have no path. */
+    public Path file() { return boundPath; }
+
+    /** Records the file {@code source} reads. Null clears it. */
+    public void bind(Path path) {
+        boundPath = path == null ? null : path.toAbsolutePath().normalize();
+    }
+
+    /**
+     * Writes the current bytes over {@code target}. The path and the comparison baseline change
+     * only after the temp file has been atomically renamed into place.
+     */
+    public void save(Path target) throws IOException {
+        save(target, SaveIo.STANDARD);
+    }
+
+    void save(Path target, SaveIo io) throws IOException {
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(io, "io");
+        Path absolute = target.toAbsolutePath().normalize();
+        Path dir = absolute.getParent();
+        if (dir == null) throw new IOException("保存先のディレクトリがありません");
+        if (Files.isDirectory(absolute)) throw new IOException("保存先がディレクトリです");
+        Path temp = Files.createTempFile(dir, ".record-hex-", ".tmp");
+        boolean moved = false;
+        boolean closed = false;
+        ByteSource fresh = null;
+        try {
+            io.write(temp, bytes);
+            if (overwritesOpenFile(absolute)) {
+                closed = true;
+                source.close();
+            }
+            io.replace(temp, absolute);
+            moved = true;
+            fresh = ByteSource.open(absolute);
+            if (!closed) source.close();
+            rebase(fresh);
+            boundPath = absolute;
+            fresh = null;
+        } catch (Exception e) {
+            if (fresh != null) closeQuietly(fresh, e);
+            if (!moved) deleteTemp(temp, e);
+            if (closed && !moved) reopenBound(e);
+            if (e instanceof IOException ioException) throw ioException;
+            if (e instanceof RuntimeException runtime) throw runtime;
+            throw new IllegalStateException(e);
+        }
+    }
 
     public byte get(long index) { return bytes.get(index); }
 
@@ -159,6 +216,7 @@ public final class EditSession implements AutoCloseable {
         EditCommand incoming = EditCommand.insertion(caret, at, count, bytes.splitsSpan(at));
         EditCommand stored = reserve(incoming);
         incoming.apply(bytes, true, spill);
+        stored.takeRuntimeFrom(incoming);
         push(stored);
         return caret;
     }
@@ -362,6 +420,48 @@ public final class EditSession implements AutoCloseable {
         for (EditCommand command : stack) rebuilt.addLast(swapped.getOrDefault(command, command));
         stack.clear();
         stack.addAll(rebuilt);
+    }
+
+    private boolean overwritesOpenFile(Path target) {
+        if (boundPath == null) return false;
+        try {
+            return Files.isSameFile(boundPath, target);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** The saved file is the new baseline. Applied inserts are part of it; undone inserts are not. */
+    private void rebase(ByteSource fresh) {
+        source = fresh;
+        bytes = new LogicalBytes(fresh);
+        for (EditCommand command : undo) command.acceptSavedInsert();
+        for (EditCommand command : redo) command.releaseSavedInsert();
+    }
+
+    private static void closeQuietly(ByteSource source, Exception failure) {
+        try {
+            source.close();
+        } catch (IOException e) {
+            failure.addSuppressed(e);
+        }
+    }
+
+    private static void deleteTemp(Path temp, Exception failure) {
+        try {
+            Files.deleteIfExists(temp);
+        } catch (IOException e) {
+            failure.addSuppressed(e);
+        }
+    }
+
+    private void reopenBound(Exception failure) {
+        try {
+            source = ByteSource.open(boundPath);
+            bytes.rebind(source);
+        } catch (IOException e) {
+            failure.addSuppressed(e);
+        }
     }
 
     public void close() throws IOException {

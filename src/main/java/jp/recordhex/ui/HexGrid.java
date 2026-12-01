@@ -221,6 +221,11 @@ final class HexGrid extends JTable {
         repaint();
     }
 
+    /** Drops an uncommitted hex digit and IME composition before a save writes the session. */
+    void prepareSave() {
+        cancelInput();
+    }
+
     /** Synthesizes a focus loss. Headless tests cannot deliver a real {@code FocusEvent}. */
     void lostFocus() {
         processFocusEvent(new FocusEvent(this, FocusEvent.FOCUS_LOST));

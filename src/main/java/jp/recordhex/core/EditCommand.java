@@ -12,6 +12,11 @@ import java.nio.ByteBuffer;
  * and records only the splice point, the length, and whether the splice divided a span. The bytes
  * that slide forward are not copied into the command; {@link LogicalBytes} keeps their source
  * offsets, which is what stops a move from counting as a change.
+ * <p>
+ * The baseline byte stored in a value payload is the baseline at the time of the edit. Apply does
+ * not read it: {@link LogicalBytes#setValue} compares against the live baseline, so a later save
+ * can retarget the source without rewriting spilled payloads. An insert that was part of a save
+ * is marked {@link #baked} on the command object, not in the payload, for the same reason.
  */
 final class EditCommand {
     /** Distinguishes an insertion payload from a value payload, whose count is never negative. */
@@ -20,11 +25,19 @@ final class EditCommand {
     private final long anchor;
     private final byte[] payload;
     private final long token;
+    private final boolean insertion;
+    /** True when this insert's bytes are in the saved baseline and undo removes that source range. */
+    private boolean baked;
+    /** Split actually used the last time this unsaved insert was applied. The payload copy can be stale. */
+    private boolean appliedSplit;
+    private boolean appliedSplitKnown;
+    private LogicalBytes.SourceGap sourceGap;
 
-    private EditCommand(long anchor, byte[] payload, long token) {
+    private EditCommand(long anchor, byte[] payload, long token, boolean insertion) {
         this.anchor = anchor;
         this.payload = payload;
         this.token = token;
+        this.insertion = insertion;
     }
 
     /** Big-endian payload: int count, then count times (long index, byte original, byte before, byte after). */
@@ -45,7 +58,7 @@ final class EditCommand {
             buf.put(before[i]);
             buf.put(after[i]);
         }
-        return new EditCommand(anchor, buf.array(), -1);
+        return new EditCommand(anchor, buf.array(), -1, false);
     }
 
     /** {@code anchor} is the first byte of the new row and may fall past the end once undone. */
@@ -56,11 +69,38 @@ final class EditCommand {
         buf.putLong(at);
         buf.putInt(count);
         buf.put((byte) (split ? 1 : 0));
-        return new EditCommand(anchor, buf.array(), -1);
+        return new EditCommand(anchor, buf.array(), -1, true);
     }
 
     EditCommand spilled(long token) {
-        return new EditCommand(anchor, null, token);
+        var copy = new EditCommand(anchor, null, token, insertion);
+        copy.baked = baked;
+        copy.appliedSplit = appliedSplit;
+        copy.appliedSplitKnown = appliedSplitKnown;
+        copy.sourceGap = sourceGap;
+        return copy;
+    }
+
+    /** This applied insert is now part of the saved file. */
+    void acceptSavedInsert() {
+        if (!insertion) return;
+        baked = true;
+        sourceGap = null;
+    }
+
+    /** Copies apply-time state onto the instance that was spilled before {@link #apply}. */
+    void takeRuntimeFrom(EditCommand applied) {
+        baked = applied.baked;
+        appliedSplit = applied.appliedSplit;
+        appliedSplitKnown = applied.appliedSplitKnown;
+        sourceGap = applied.sourceGap;
+    }
+
+    /** This insert was undone at save time, so redo is a new 0x20 splice against the saved file. */
+    void releaseSavedInsert() {
+        if (!insertion) return;
+        baked = false;
+        sourceGap = null;
     }
 
     long anchor() { return anchor; }
@@ -76,25 +116,37 @@ final class EditCommand {
             if (head != INSERT_MARK) throw new IllegalStateException("未知の履歴です");
             long at = buf.getLong();
             int count = buf.getInt();
-            boolean split = buf.get() != 0;
-            if (forward) bytes.insertGap(at, count, split);
-            else bytes.removeGap(at, count, split);
+            buf.get(); // split at edit time; a later save reapplies against the live spans
+            if (baked) {
+                if (forward) {
+                    if (sourceGap == null) throw new IllegalStateException("保存済みの挿入を復元する情報がありません");
+                    bytes.restoreSourceGap(at, sourceGap);
+                } else {
+                    sourceGap = bytes.dropSourceGap(at, count);
+                }
+            } else if (forward) {
+                appliedSplit = bytes.splitsSpan(at);
+                appliedSplitKnown = true;
+                bytes.insertGap(at, count, appliedSplit);
+            } else {
+                if (!appliedSplitKnown) throw new IllegalStateException("挿入の分割位置が未適用です");
+                bytes.removeGap(at, count, appliedSplit);
+            }
             return;
         }
         var indexes = new long[head];
-        var original = new byte[head];
         var before = new byte[head];
         var after = new byte[head];
         for (int i = 0; i < head; i++) {
             indexes[i] = buf.getLong();
-            original[i] = buf.get();
+            buf.get(); // baseline captured with the edit; the live baseline decides the override
             before[i] = buf.get();
             after[i] = buf.get();
         }
         if (forward) {
-            for (int i = 0; i < head; i++) bytes.setValue(indexes[i], original[i], after[i]);
+            for (int i = 0; i < head; i++) bytes.setValue(indexes[i], after[i]);
         } else {
-            for (int i = head - 1; i >= 0; i--) bytes.setValue(indexes[i], original[i], before[i]);
+            for (int i = head - 1; i >= 0; i--) bytes.setValue(indexes[i], before[i]);
         }
     }
 

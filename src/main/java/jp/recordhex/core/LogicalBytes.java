@@ -13,11 +13,34 @@ import java.util.HashMap;
  * new content: they stay changed until the insert is undone, even while the value remains 0x20.
  * A value edit is an override at a logical index and is dropped when the value returns to that
  * byte's own baseline (the source byte, or 0x20 for an inserted byte).
+ * <p>
+ * After a successful save the source is the saved file and every span covers it. Undoing a saved
+ * insert removes that source range, so the tail keeps its source offsets and is not an override.
+ * The document is dirty while any source byte is uncovered, even if no displayed byte is an override.
  */
 final class LogicalBytes {
     static final byte INSERTED = 0x20;
 
-    private final ByteSource source;
+    /** Source ranges and overrides removed with a saved insert, so redo can put the same bytes back. */
+    static final class SourceGap {
+        final long[] pieces;
+        final long[] offsets;
+        final byte[] values;
+
+        SourceGap(long[] pieces, long[] offsets, byte[] values) {
+            this.pieces = pieces;
+            this.offsets = offsets;
+            this.values = values;
+        }
+
+        int byteCount() {
+            int count = 0;
+            for (int i = 0; i < pieces.length; i += 2) count = Math.addExact(count, Math.toIntExact(pieces[i + 1]));
+            return count;
+        }
+    }
+
+    private ByteSource source;
     private final ArrayList<Span> spans = new ArrayList<>();
     private final HashMap<Long, Byte> overrides = new HashMap<>();
     private long size;
@@ -31,7 +54,15 @@ final class LogicalBytes {
 
     long size() { return size; }
 
-    boolean dirty() { return inserted > 0 || !overrides.isEmpty(); }
+    boolean dirty() {
+        return inserted > 0 || !overrides.isEmpty() || sourceCoverage() != source.size();
+    }
+
+    /** Swaps the channel after a failed replace. The bytes on disk are still this baseline. */
+    void rebind(ByteSource source) {
+        if (source.size() != this.source.size()) throw new IllegalStateException("読み直したファイル長が一致しません");
+        this.source = source;
+    }
 
     boolean changed(long index) {
         if (index < 0 || index >= size) return false;
@@ -50,8 +81,13 @@ final class LogicalBytes {
         return source.get(span.sourceStart + (index - span.logicalStart));
     }
 
-    void setValue(long index, byte baseline, byte value) {
-        if (value == baseline) overrides.remove(index);
+    /**
+     * Stores {@code value} unless it already equals this byte's live baseline.
+     * The baseline is read now, not the one captured when the command was created, so a save can
+     * retarget the source and the same command still clears the override when the saved byte returns.
+     */
+    void setValue(long index, byte value) {
+        if (value == baseline(index)) overrides.remove(index);
         else overrides.put(index, value);
     }
 
@@ -91,6 +127,98 @@ final class LogicalBytes {
         retarget(from);
     }
 
+    /**
+     * Removes a saved insert's logical range and remembers the source pieces that filled it.
+     * Overrides inside the range are parked with the gap; they belong to edits undone before this
+     * insert and must reappear on redo, ahead of those edits being redone.
+     */
+    SourceGap dropSourceGap(long at, int count) {
+        if (count < 1 || at < 0 || (long) count > size - at) throw new IndexOutOfBoundsException();
+        long end = at + count;
+        var rebuilt = new ArrayList<Span>();
+        var pieceList = new ArrayList<Long>();
+        for (Span span : spans) {
+            long spanEnd = span.logicalStart + span.length;
+            if (spanEnd <= at || span.logicalStart >= end) {
+                rebuilt.add(span);
+                continue;
+            }
+            if (span.inserted()) throw new IllegalStateException("保存済みの挿入範囲に未保存の挿入が残っています");
+            if (span.logicalStart < at) {
+                rebuilt.add(new Span(span.logicalStart, span.sourceStart, at - span.logicalStart));
+            }
+            long overlapStart = Math.max(span.logicalStart, at);
+            long overlapEnd = Math.min(spanEnd, end);
+            pieceList.add(span.sourceStart + (overlapStart - span.logicalStart));
+            pieceList.add(overlapEnd - overlapStart);
+            if (spanEnd > end) {
+                long suffix = end - span.logicalStart;
+                rebuilt.add(new Span(end, span.sourceStart + suffix, spanEnd - end));
+            }
+        }
+        long covered = 0;
+        var pieces = new long[pieceList.size()];
+        for (int i = 0; i < pieceList.size(); i++) {
+            pieces[i] = pieceList.get(i);
+            if ((i & 1) == 1) covered += pieceList.get(i);
+        }
+        if (covered != count) throw new IllegalStateException("保存済みの挿入範囲が基準と一致しません");
+
+        var kept = new HashMap<Long, Byte>();
+        var offsets = new ArrayList<Long>();
+        var values = new ArrayList<Byte>();
+        for (var entry : overrides.entrySet()) {
+            long key = entry.getKey();
+            if (key >= at && key < end) {
+                offsets.add(key - at);
+                values.add(entry.getValue());
+            } else if (key >= end) {
+                kept.put(key - count, entry.getValue());
+            } else {
+                kept.put(key, entry.getValue());
+            }
+        }
+        spans.clear();
+        spans.addAll(rebuilt);
+        overrides.clear();
+        overrides.putAll(kept);
+        size -= count;
+        retarget(0);
+        var offsetArray = new long[offsets.size()];
+        var valueArray = new byte[values.size()];
+        for (int i = 0; i < offsets.size(); i++) {
+            offsetArray[i] = offsets.get(i);
+            valueArray[i] = values.get(i);
+        }
+        return new SourceGap(pieces, offsetArray, valueArray);
+    }
+
+    /** Puts back the source bytes removed by {@link #dropSourceGap}. */
+    void restoreSourceGap(long at, SourceGap gap) {
+        int count = gap.byteCount();
+        if (count < 1 || at < 0 || at > size) throw new IndexOutOfBoundsException();
+        shiftOverrides(at, count);
+        int index;
+        if (at == size) {
+            index = spans.size();
+        } else {
+            index = find(at);
+            Span span = spans.get(index);
+            long offset = at - span.logicalStart;
+            if (offset > 0) {
+                if (span.inserted()) throw new IllegalStateException("基準の復元が未保存の挿入と重なります");
+                spans.add(index + 1, span.suffix(offset));
+                index++;
+            }
+        }
+        for (int p = 0; p < gap.pieces.length; p += 2) {
+            spans.add(index + p / 2, new Span(at, gap.pieces[p], gap.pieces[p + 1]));
+        }
+        size += count;
+        for (int i = 0; i < gap.offsets.length; i++) overrides.put(at + gap.offsets[i], gap.values[i]);
+        retarget(0);
+    }
+
     /** Removes an insertion previously made at {@code at}. Joins a span that this insert divided. */
     void removeGap(long at, int count, boolean split) {
         if (count < 1 || at < 0 || at > size - count) throw new IndexOutOfBoundsException();
@@ -125,6 +253,12 @@ final class LogicalBytes {
         }
         first.length += second.length;
         spans.remove(left + 1);
+    }
+
+    private long sourceCoverage() {
+        long covered = 0;
+        for (Span span : spans) if (!span.inserted()) covered += span.length;
+        return covered;
     }
 
     private void shiftOverrides(long from, long delta) {
