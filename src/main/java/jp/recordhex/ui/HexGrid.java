@@ -1,0 +1,167 @@
+package jp.recordhex.ui;
+
+import jp.recordhex.core.EditSession;
+import jp.recordhex.core.RowWindow;
+import jp.recordhex.core.WrapLayout;
+
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Font;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.io.UncheckedIOException;
+import java.util.HexFormat;
+import javax.swing.*;
+import javax.swing.table.*;
+
+final class HexGrid extends JTable {
+    private final EditSession session;
+    private final Runnable onChange;
+    private WrapLayout layout;
+    private RowWindow window;
+    private long pendingIndex = -1;
+    private int high;
+
+    HexGrid(EditSession session, int width, Runnable onChange) {
+        this.session = session;
+        this.onChange = onChange;
+        setAutoResizeMode(AUTO_RESIZE_OFF);
+        setCellSelectionEnabled(true);
+        setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        setFont(new Font(Font.MONOSPACED, Font.PLAIN, 15));
+        setRowHeight(28);
+        getTableHeader().setReorderingAllowed(false);
+        setDefaultRenderer(Object.class, new CellRenderer());
+        rewrap(width);
+        getSelectionModel().addListSelectionListener(e -> cancelIfMoved());
+        getColumnModel().getSelectionModel().addListSelectionListener(e -> cancelIfMoved());
+        addFocusListener(new FocusAdapter() {
+            public void focusLost(FocusEvent e) { cancelInput(); }
+        });
+        for (char digit : "0123456789abcdefABCDEF".toCharArray()) {
+            bind(KeyStroke.getKeyStroke(digit), "hex-" + digit, () -> input(Character.digit(digit, 16)));
+        }
+        bind(KeyStroke.getKeyStroke("ESCAPE"), "cancel-hex", this::cancelInput);
+        bind(KeyStroke.getKeyStroke("DOWN"), "next-record", () -> moveRow(1));
+        bind(KeyStroke.getKeyStroke("UP"), "previous-record", () -> moveRow(-1));
+    }
+
+    private void bind(KeyStroke key, String name, Runnable action) {
+        getInputMap().put(key, name);
+        getActionMap().put(name, new AbstractAction() {
+            public void actionPerformed(java.awt.event.ActionEvent e) { action.run(); }
+        });
+    }
+
+    void rewrap(int width) {
+        long anchor = layout == null ? 0 : Math.max(0, selectedIndex());
+        cancelInput();
+        layout = new WrapLayout(width);
+        window = new RowWindow(layout.rows(session.size()), getRowHeight());
+        setModel(new AbstractTableModel() {
+            public int getRowCount() { return window.size(); }
+            public int getColumnCount() { return layout.width(); }
+            public String getColumnName(int col) { return Integer.toString(col + 1); }
+            public Object getValueAt(int row, int col) {
+                long index = indexAt(row, col);
+                if (index < 0) return "";
+                if (index == pendingIndex) return Integer.toHexString(high).toUpperCase(java.util.Locale.ROOT) + "_";
+                try {
+                    return HexFormat.of().withUpperCase().toHexDigits(session.get(index));
+                } catch (UncheckedIOException e) {
+                    return "!";
+                }
+            }
+        });
+        for (int i = 0; i < width; i++) {
+            TableColumn column = getColumnModel().getColumn(i);
+            column.setPreferredWidth(42);
+            column.setWidth(42);
+        }
+        if (session.size() > 0) reveal(anchor);
+    }
+
+    long indexAt(int row, int col) {
+        if (row < 0 || col < 0) return -1;
+        return layout.index(window.logical(row), col, session.size());
+    }
+
+    long selectedIndex() { return indexAt(getSelectedRow(), getSelectedColumn()); }
+
+    void reveal(long index) {
+        if (index < 0 || index >= session.size()) return;
+        long first = window.first();
+        int row = window.reveal(layout.row(index));
+        if (window.first() != first) {
+            cancelInput();
+            ((AbstractTableModel) getModel()).fireTableDataChanged();
+        }
+        int col = layout.column(index);
+        changeSelection(row, col, false, false);
+        scrollRectToVisible(getCellRect(row, col, true));
+    }
+
+    private void moveRow(int direction) {
+        int row = getSelectedRow();
+        if (row < 0) return;
+        long nextRow = window.logical(row) + direction;
+        long firstByte = layout.index(nextRow, 0, session.size());
+        if (firstByte >= 0) reveal(firstByte + Math.min(getSelectedColumn(), session.size() - firstByte - 1));
+    }
+
+    private void cancelIfMoved() {
+        if (pendingIndex >= 0 && selectedIndex() != pendingIndex) cancelInput();
+    }
+
+    void cancelInput() {
+        pendingIndex = -1;
+        repaint();
+    }
+
+    void input(int digit) {
+        long index = selectedIndex();
+        if (index < 0) return;
+        if (pendingIndex != index) {
+            pendingIndex = index;
+            high = digit;
+        } else {
+            cancelInput();
+            session.overwrite(index, (byte) ((high << 4) | digit));
+            if (index < session.size() - 1) reveal(index + 1);
+            onChange.run();
+        }
+        repaint();
+    }
+
+    void history(boolean forward) {
+        cancelInput();
+        reveal(forward ? session.redo() : session.undo());
+        repaint();
+        onChange.run();
+    }
+
+    void copy() {
+        long index = selectedIndex();
+        if (index >= 0) session.copyByte(index);
+    }
+
+    private final class CellRenderer extends DefaultTableCellRenderer {
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
+                                                       boolean focus, int row, int col) {
+            super.getTableCellRendererComponent(table, value, selected, focus, row, col);
+            setHorizontalAlignment(CENTER);
+            long index = indexAt(row, col);
+            Color background = table.getBackground();
+            if (index >= 0 && index == pendingIndex) background = new Color(255, 227, 151);
+            else if (selected) background = new Color(181, 215, 247);
+            else if (index < 0) background = new Color(230, 232, 235);
+            else if (session.changed(index)) background = new Color(198, 237, 212);
+            else if ("FF".equals(value)) background = new Color(246, 218, 231);
+            setBackground(background);
+            setForeground("00".equals(value) ? new Color(112, 118, 125) :
+                    background.equals(table.getBackground()) ? table.getForeground() : new Color(27, 34, 40));
+            setToolTipText("!".equals(value) ? "ファイルを読み取れません" : null);
+            return this;
+        }
+    }
+}
