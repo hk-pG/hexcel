@@ -6,6 +6,7 @@ import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.UnsupportedFlavorException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -63,6 +64,38 @@ public final class EditSession implements AutoCloseable {
 
     public void overwrite(long index, byte value) {
         edit(new long[] {index}, new byte[] {value});
+    }
+
+    /**
+     * Overwrites the bytes at {@code index} with {@code text} in {@code charset}, as one undo step.
+     * The whole string is encoded and checked before any byte changes. Unmappable text, a write that
+     * would leave the current record, or a write past the end of the file is rejected. A rejection,
+     * or an encoding that already matches, leaves content, the unsaved flag, and redo unchanged.
+     */
+    public TextCommit commitText(long index, int recordWidth, Charset charset, String text) {
+        byte[] encoded = RecordText.encode(text, charset);
+        if (encoded == null || index < 0 || index >= size()) return TextCommit.rejected();
+        if (encoded.length > 0 && !fitsInRecord(index, encoded.length, recordWidth)) return TextCommit.rejected();
+        for (int i = 0; i < encoded.length; i++) {
+            if (get(index + i) != encoded[i]) {
+                var indexes = new long[encoded.length];
+                for (int n = 0; n < encoded.length; n++) indexes[n] = index + n;
+                edit(indexes, encoded);
+                return TextCommit.applied(encoded.length);
+            }
+        }
+        return TextCommit.unchanged(encoded.length);
+    }
+
+    /** The encoded run must stay on this record and inside the file. */
+    private boolean fitsInRecord(long index, int length, int recordWidth) {
+        WrapLayout layout = new WrapLayout(recordWidth);
+        if ((long) layout.column(index) + length > layout.width()) return false;
+        try {
+            return Math.addExact(index, length) <= size();
+        } catch (ArithmeticException e) {
+            return false;
+        }
     }
 
     /**

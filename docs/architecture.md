@@ -22,7 +22,15 @@
 
 [#3](https://github.com/hk-pG/record-hex-editor/issues/3) の前提は、[#2](https://github.com/hk-pG/record-hex-editor/issues/2) で複数箇所を1回で確定・Undoできるようにすること。GUIは選択の左上（論理行と列）とレコード長を渡し、[EditSession.paste](../src/main/java/jp/recordhex/core/EditSession.java) がクリップボードのTSV全体を検証する。行・列からバイト位置への変換は WrapLayout に任せる。たとえば残り2セルに `41・42・GG` を貼ると、貼り付け元の3列目のエラーを返し、先頭2セルも履歴も元のままになる。`41・42・43` なら入る2セルを1回の `edit` で反映し、超えた分の切り捨てを通知する。セルごとの `overwrite` を繰り返すと、操作1回と履歴1件の対応が崩れる。
 
-現在のコマンドは1バイト分のrecordで、差分と履歴はメモリ内にある。行挿入を扱う [#5](https://github.com/hk-pG/record-hex-editor/issues/5) では、後続バイトの位置移動と値変更を区別する必要がある。保存を扱う [#6](https://github.com/hk-pG/record-hex-editor/issues/6) では、保存成功後に比較基準を更新し、それ以前の操作にもUndoできるようにする。履歴の退避形式や挿入を表すデータ構造は担当Issueで選べる。採用した理由と保証する動作を実装とテストに残す。
+複数バイトの確定は1件のコマンドになり、大きい差分は一時領域へ退避する。行挿入を扱う [#5](https://github.com/hk-pG/record-hex-editor/issues/5) では、後続バイトの位置移動と値変更を区別する必要がある。保存を扱う [#6](https://github.com/hk-pG/record-hex-editor/issues/6) では、保存成功後に比較基準を更新し、それ以前の操作にもUndoできるようにする。履歴の退避形式や挿入を表すデータ構造は担当Issueで選べる。採用した理由と保証する動作を実装とテストに残す。
+
+## 文字プレビューと IME 上書き
+
+[#4](https://github.com/hk-pG/record-hex-editor/issues/4) の文字コードは表示設定で、MS932 と UTF-8 を切り替えてもバイト位置は動かない。JTable の 1 行はこれまでどおり 1 レコードで、セルの上段に文字、下段に Hex を描く。表示行を 2 倍にすると [RowWindow](../src/main/java/jp/recordhex/core/RowWindow.java) と論理行の対応が崩れるため、2 段はセルの中に置く。列幅は Hex 2 桁が収まる幅のままで、行高だけ文字と Hex の 2 行分にする。
+
+[RecordText](../src/main/java/jp/recordhex/core/RecordText.java) は渡された 1 レコードだけを復号する。W の隣の行とは結合しない。復号できた文字は先頭バイトに置き、続くバイトの上段は空欄にする。復号できないバイトは、その列ごとに置換文字 U+FFFD を置く。途中で切れた多バイト列も各バイトが U+FFFD になる。継続位置は空欄だがバイトそのものなので、そこを選んで Hex 入力や IME 確定の起点にできる。
+
+Hex の 0-9 と A-F は従来どおり半端な 1 桁で、文字としては書かない。文字の上書きは IME の確定文字列だけで、[EditSession.commitText](../src/main/java/jp/recordhex/core/EditSession.java) が受け取る。先に全体を符号化し、現在のレコードの残りとファイル末尾の両方に収まるときだけ、そのバイト列を 1 回の `edit` にする。符号化できない文字が 1 つでもある、行末を越える、ファイル末尾を越える、のいずれでも 1 バイトも書かず、履歴と Redo は変えない。同じバイトになる確定も履歴を変えない。収まった確定のあと、キャレットは符号化したバイト数だけ進む。未確定の変換文字と半端な Hex 1 桁はグリッドの一時状態で、移動、Esc、フォーカス離脱では破棄する。候補ウィンドウの位置は選択セルの上段を返す。実機での見え方は自動テストと分けて確認する。
 
 ## 変更を確かめる場所
 
@@ -31,5 +39,6 @@
 | 入力の確定・履歴・変更状態 | [EditSessionTest](../src/test/java/jp/recordhex/core/EditSessionTest.java)。操作ごとに単純な参照モデルの全バイトと照合する。 |
 | 位置・折り返し・行高の上限 | [LayoutTest](../src/test/java/jp/recordhex/core/LayoutTest.java)。巨大ファイルを作らず、境界の前後を試せる。 |
 | キー、選択、描画、Undo後の移動 | [HexGridTest](../src/test/java/jp/recordhex/ui/HexGridTest.java)。EDT上の実際のJTableで、選択したセルと編集対象を照合する。 |
+| 文字の区切りと IME 上書き | [RecordTextTest](../src/test/java/jp/recordhex/core/RecordTextTest.java) と [EditSessionTest](../src/test/java/jp/recordhex/core/EditSessionTest.java)。表示・確定・取消は HexGridTest。 |
 
 オフラインのビルド手順とレビュー用サンプルは[README](../README.md)を参照する。画面の変更は、操作手順と期待する結果を添えてmacOSでレビューし、節目に業務用Windowsで確認する。IME・表計算ソフト・保存ダイアログの実機結果は、自動テストの結果と分けて記録する。

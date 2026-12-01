@@ -4,6 +4,11 @@ import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
+import java.awt.event.InputMethodEvent;
+import java.awt.font.TextHitInfo;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.text.AttributedString;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import javax.swing.*;
@@ -25,17 +30,21 @@ class HexGridTest {
         fail("unbound " + key);
     }
 
-    @Test void squareCellsKeepGridLinesAcrossSelectionInputAndRewrap() throws Exception {
+    @Test void twoLineCellsKeepGridLinesAcrossSelectionInputAndRewrap() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             EditSession session = new EditSession(ByteSource.of(new byte[8]), new Clipboard("test"));
             HexGrid grid = new HexGrid(session, 4, () -> {});
             assertEquals(new JTable().getFont(), grid.getFont());
+            var metrics = grid.getFontMetrics(grid.getFont());
             for (int width : new int[]{4, 3}) {
                 grid.rewrap(width);
                 grid.setSize(grid.getPreferredSize());
                 grid.doLayout();
+                assertTrue(grid.getRowHeight() >= metrics.getHeight() * 2);
+                int column = grid.getCellRect(0, 0, true).width;
                 for (int col = 0; col < width; col++) {
-                    assertEquals(grid.getRowHeight(), grid.getCellRect(0, col, true).width);
+                    assertEquals(column, grid.getCellRect(0, col, true).width);
+                    assertTrue(grid.getRowHeight() > grid.getCellRect(0, col, true).width);
                 }
                 grid.reveal(0);
                 press(grid, KeyStroke.getKeyStroke('4'));
@@ -198,6 +207,210 @@ class HexGridTest {
             assertEquals((byte) 3, session.get(3));
             assertEquals(-1L, session.undo());
         });
+    }
+
+    @Test void previewShowsLeadCharacterBlankContinuationAndStopsAtRecordEnd() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Charset ms932 = Charset.forName("MS932");
+            byte[] split = {0x41, 0x41, 0x41, (byte) 0x82, (byte) 0xA0, 0x42, 0x00};
+            EditSession session = new EditSession(ByteSource.of(split), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, ms932, () -> {});
+            assertEquals(ms932, grid.charset());
+            assertEquals("A", grid.previewAt(0, 0));
+            assertEquals("\uFFFD", grid.previewAt(0, 3));
+            assertEquals("82", grid.getValueAt(0, 3));
+            assertEquals("\uFFFD", grid.previewAt(1, 0));
+            assertEquals("A0", grid.getValueAt(1, 0));
+            assertEquals("B", grid.previewAt(1, 1));
+            assertEquals("\u0000", grid.previewAt(1, 2));
+            assertEquals("", grid.previewAt(1, 3));
+            assertEquals("", grid.getValueAt(1, 3));
+
+            grid.rewrap(8);
+            assertEquals("あ", grid.previewAt(0, 3));
+            assertEquals("", grid.previewAt(0, 4));
+            assertEquals("B", grid.previewAt(0, 5));
+        });
+    }
+
+    @Test void utf8FourByteCharacterAndIsolatedByteStayOnTheirColumns() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] data = {
+                    (byte) 0xF0, (byte) 0xA0, (byte) 0xAE, (byte) 0xB7,
+                    0x41, (byte) 0x80, 0x42, 0x20
+            };
+            EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 8, StandardCharsets.UTF_8, () -> {});
+            String ext = new String(Character.toChars(0x20BB7));
+            assertEquals(ext, grid.previewAt(0, 0));
+            assertEquals("", grid.previewAt(0, 1));
+            assertEquals("", grid.previewAt(0, 2));
+            assertEquals("", grid.previewAt(0, 3));
+            assertEquals("A", grid.previewAt(0, 4));
+            assertEquals("\uFFFD", grid.previewAt(0, 5));
+            assertEquals("80", grid.getValueAt(0, 5));
+            assertEquals("B", grid.previewAt(0, 6));
+            assertEquals(" ", grid.previewAt(0, 7));
+
+            grid.reveal(1);
+            press(grid, KeyStroke.getKeyStroke('F'));
+            press(grid, KeyStroke.getKeyStroke('F'));
+            assertEquals((byte) 0xFF, session.get(1));
+            assertEquals((byte) 0xF0, session.get(0));
+            assertEquals("\uFFFD", grid.previewAt(0, 0));
+            assertEquals("FF", grid.getValueAt(0, 1));
+            grid.history(false);
+            assertEquals(ext, grid.previewAt(0, 0));
+            assertEquals("", grid.previewAt(0, 1));
+        });
+    }
+
+    @Test void imeCommitOverwritesInOneStepAndStopsAtRecordOrFileEnd() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] data = {0, 1, 2, 3, 4, 5, 6, 7};
+            EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
+            int[] changes = {0};
+            HexGrid grid = new HexGrid(session, 4, () -> changes[0]++);
+            grid.reveal(0);
+            press(grid, KeyStroke.getKeyStroke('4'));
+            assertEquals("4_", grid.getValueAt(0, 0));
+            commitIme(grid, "あ");
+            assertNotEquals("4_", grid.getValueAt(0, 0));
+            assertEquals((byte) 0x82, session.get(0));
+            assertEquals((byte) 0xA0, session.get(1));
+            assertEquals(2, session.get(2));
+            assertEquals(2, grid.selectedIndex());
+            assertEquals(1, changes[0]);
+            grid.history(false);
+            assertArrayEquals(data, bytes(session));
+            assertEquals(0, grid.selectedIndex());
+            assertEquals(-1L, session.undo());
+
+            grid.reveal(3);
+            commitIme(grid, "あ");
+            assertArrayEquals(data, bytes(session));
+            assertFalse(session.dirty());
+            assertEquals(3, grid.selectedIndex());
+            assertEquals(-1L, session.undo());
+
+            grid.reveal(0);
+            commitIme(grid, "あ" + new String(Character.toChars(0x1F600)));
+            assertArrayEquals(data, bytes(session));
+            assertEquals(-1L, session.undo());
+
+            grid.setCharset(StandardCharsets.UTF_8);
+            assertEquals(0, grid.selectedIndex());
+            commitIme(grid, new String(Character.toChars(0x20BB7)));
+            assertEquals(4, grid.selectedIndex());
+            assertEquals((byte) 0xF0, session.get(0));
+            assertEquals((byte) 0xB7, session.get(3));
+            assertEquals(4, session.get(4));
+            grid.history(false);
+            assertArrayEquals(data, bytes(session));
+            assertEquals(-1L, session.undo());
+
+            byte[] tail = {0, 1, 2, 3, 4};
+            EditSession shortFile = new EditSession(ByteSource.of(tail), new Clipboard("test"));
+            HexGrid tailGrid = new HexGrid(shortFile, 8, () -> {});
+            tailGrid.reveal(4);
+            commitIme(tailGrid, "あ");
+            assertArrayEquals(tail, bytes(shortFile));
+            assertEquals(4, tailGrid.selectedIndex());
+            tailGrid.reveal(3);
+            commitIme(tailGrid, "あ");
+            assertEquals((byte) 0x82, shortFile.get(3));
+            assertEquals((byte) 0xA0, shortFile.get(4));
+            assertEquals(4, tailGrid.selectedIndex());
+        });
+    }
+
+    @Test void imeCompositionCancelsWithoutACommandAndCharsetKeepsTheByte() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] data = {0, 1, 2, 3, 4, 5, 6, 7};
+            EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            grid.reveal(5);
+            press(grid, KeyStroke.getKeyStroke('4'));
+            composeIme(grid, "あ");
+            assertEquals("あ", grid.composition());
+            assertEquals("05", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
+            assertFalse(session.dirty());
+            var caret = grid.characterCaret();
+            var cell = grid.getCellRect(grid.getSelectedRow(), grid.getSelectedColumn(), false);
+            assertEquals(cell.y, caret.y);
+            assertTrue(caret.x >= cell.x);
+            assertTrue(caret.height <= Math.max(1, cell.height / 2));
+            assertEquals(caret, grid.getInputMethodRequests().getTextLocation(null));
+
+            press(grid, KeyStroke.getKeyStroke("ESCAPE"));
+            assertEquals("", grid.composition());
+            assertArrayEquals(data, bytes(session));
+            assertNotEquals("4_", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
+            assertEquals(-1L, session.undo());
+
+            grid.reveal(1);
+            composeIme(grid, "あ");
+            press(grid, KeyStroke.getKeyStroke("DOWN"));
+            assertEquals("", grid.composition());
+            assertArrayEquals(data, bytes(session));
+
+            grid.reveal(2);
+            composeIme(grid, "い");
+            grid.lostFocus();
+            assertEquals("", grid.composition());
+            assertEquals(2, session.get(2));
+
+            grid.reveal(2);
+            composeIme(grid, "う");
+            press(grid, KeyStroke.getKeyStroke('4'));
+            assertEquals("", grid.composition());
+            assertEquals("4_", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
+            assertFalse(session.dirty());
+            press(grid, KeyStroke.getKeyStroke("ESCAPE"));
+
+            grid.reveal(6);
+            long index = grid.selectedIndex();
+            grid.setCharset(StandardCharsets.UTF_8);
+            assertEquals(index, grid.selectedIndex());
+            assertEquals(StandardCharsets.UTF_8, grid.charset());
+            assertFalse(session.dirty());
+            grid.setCharset(Charset.forName("MS932"));
+            assertEquals(index, grid.selectedIndex());
+            press(grid, KeyStroke.getKeyStroke('A'));
+            grid.setCharset(StandardCharsets.UTF_8);
+            assertEquals("A_", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
+            assertEquals(index, grid.selectedIndex());
+            assertFalse(session.dirty());
+        });
+    }
+
+    @Test void identicalImeCommitAdvancesWithoutHistory() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] data = {(byte) 0x82, (byte) 0xA0, 0x41, 0x00};
+            EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.reveal(0);
+            commitIme(grid, "あ");
+            assertFalse(session.dirty());
+            assertEquals(2, grid.selectedIndex());
+            assertEquals(-1L, session.undo());
+            assertEquals("A", grid.previewAt(0, 2));
+        });
+    }
+
+    private static void commitIme(HexGrid grid, String text) {
+        var event = new InputMethodEvent(grid, InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
+                new AttributedString(text).getIterator(), text.length(), null, null);
+        grid.dispatchEvent(event);
+    }
+
+    private static void composeIme(HexGrid grid, String text) {
+        var event = new InputMethodEvent(grid, InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
+                new AttributedString(text).getIterator(), 0,
+                TextHitInfo.leading(text.length()), TextHitInfo.leading(0));
+        grid.dispatchEvent(event);
     }
 
     private static String text(Clipboard clipboard) {
