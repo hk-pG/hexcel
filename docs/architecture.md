@@ -56,6 +56,14 @@ Hex の 0-9 と A-F は従来どおり半端な 1 桁で、文字としては書
 
 次・前は Enter / F3 と Shift+F3 で、ファイルの端では反対側へ一周する。遠い探索は予算ごとにイベントキューへ戻り、Esc、クエリ、文字コード、レコード長、または内容の世代が変わった回は移動しない。見えている行は描画のたびに照合し、今の一致とそれ以外を塗り分ける。背景の順は入力中、選択、空き、現在のヒット、その他のヒット、変更済み、FF。`00` の Hex は灰色の文字のまま。
 
+## ファイルごとのタブ
+
+[#9](https://github.com/hk-pG/record-hex-editor/issues/9) のタブは、表示順の1枚が1つの [EditSession](../src/main/java/jp/recordhex/core/EditSession.java)、[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java)、スクロールペインである。切り替えは部品を作り直さない。カーソル、矩形、縦横のスクロール、検索、Undo はそのタブに残る。W と文字コードは表示設定で、バイト列も履歴も変えない。ファイルを開く最初のタブは 80 と MS932、その次のタブは開いた時点のタブの W と文字コードを引き継ぐ。引数なしのサンプルだけは従来どおり 16 である。同じ正規化パスは読み直さず、そのタブを選ぶ。
+
+Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、端で巡回する。クリックした順には進まない。タブを離れるとき、未確定の Hex 1桁と変換中の文字は破棄する。検索の F3 と Esc は見えているタブだけが受け取る。開く、保存、コピー、貼り付け、Undo、閉じるは OS のメニュー修飾キーに付ける。タブの移動は Ctrl+Tab のままである。
+
+未保存のタブを閉じるときは保存、破棄、キャンセルを選ぶ。保存に失敗したときとキャンセルしたときは、そのタブと元ファイルと履歴を残す。保存できたときと破棄したときは、そのタブだけを閉じる。ウィンドウを閉じるときは、選択中のタブから同じ確認を繰り返し、キャンセルか保存失敗で残りのタブを残す。確認ダイアログは差し替えられるので、ヘッドレスのテストは本番の [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) を使う。
+
 ## 変更を確かめる場所
 
 | 何を変えたか | 出発点となるテスト |
@@ -66,5 +74,6 @@ Hex の 0-9 と A-F は従来どおり半端な 1 桁で、文字としては書
 | キー、選択、描画、Undo後の移動 | [HexGridTest](../src/test/java/jp/recordhex/ui/HexGridTest.java)。EDT上の実際のJTableで、選択したセルと編集対象を照合する。 |
 | 文字の区切りと IME 上書き | [RecordTextTest](../src/test/java/jp/recordhex/core/RecordTextTest.java) と [EditSessionTest](../src/test/java/jp/recordhex/core/EditSessionTest.java)。表示・確定・取消は HexGridTest。 |
 | 検索の境界・中断・色 | [RecordSearchTest](../src/test/java/jp/recordhex/core/RecordSearchTest.java) と [HexGridTest](../src/test/java/jp/recordhex/ui/HexGridTest.java)。全件リストを作らず、表示中の行だけを塗る。 |
+| タブの位置・履歴・閉じる | [ReviewAppTest](../src/test/java/jp/recordhex/ui/ReviewAppTest.java)。表示順の Ctrl+Tab、同じパス、保存失敗とキャンセルをヘッドレスで確認する。 |
 
 オフラインのビルド手順とレビュー用サンプルは[README](../README.md)を参照する。画面の変更は、操作手順と期待する結果を添えてmacOSでレビューし、節目に業務用Windowsで確認する。IME・表計算ソフト・保存ダイアログの実機結果は、自動テストの結果と分けて記録する。

@@ -117,14 +117,10 @@ final class HexGrid extends JTable {
         for (char digit : "0123456789abcdefABCDEF".toCharArray()) {
             bind(KeyStroke.getKeyStroke(digit), "hex-" + digit, () -> input(Character.digit(digit, 16)));
         }
-        bind(KeyStroke.getKeyStroke("ESCAPE"), "cancel-hex", this::escapePressed);
+        bind(KeyStroke.getKeyStroke("ESCAPE"), "cancel-hex", this::escape);
         bind(KeyStroke.getKeyStroke("ENTER"), "find-next-enter", this::findNext);
         bind(KeyStroke.getKeyStroke("F3"), "find-next", this::findNext);
         bind(KeyStroke.getKeyStroke("shift F3"), "find-previous", this::findPrevious);
-        InputMap window = getInputMap(WHEN_IN_FOCUSED_WINDOW);
-        window.put(KeyStroke.getKeyStroke("F3"), "find-next");
-        window.put(KeyStroke.getKeyStroke("shift F3"), "find-previous");
-        window.put(KeyStroke.getKeyStroke("ESCAPE"), "cancel-hex");
         bind(KeyStroke.getKeyStroke("DOWN"), "next-record", () -> moveRow(1));
         bind(KeyStroke.getKeyStroke("UP"), "previous-record", () -> moveRow(-1));
         bind(KeyStroke.getKeyStroke("PAGE_DOWN"), "page-next", () -> moveRow(pageRows()));
@@ -649,6 +645,10 @@ final class HexGrid extends JTable {
      * Installs the needle and drops an in-flight search when the bytes or the mode change.
      * Equal bytes keep the current hit. An empty or rejected query clears it.
      */
+    String searchQuery() { return query; }
+
+    boolean hexSearch() { return !textMode; }
+
     void setSearch(String text, boolean hex) {
         String nextQuery = text == null ? "" : text;
         boolean nextText = !hex;
@@ -710,7 +710,8 @@ final class HexGrid extends JTable {
         return encoded == null || encoded.length == 0 ? null : encoded;
     }
 
-    private void escapePressed() {
+    /** Drops an uncommitted nibble and any search still walking this grid. */
+    void escape() {
         cancelInput();
         abortSearch();
     }
