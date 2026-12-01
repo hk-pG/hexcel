@@ -3,13 +3,20 @@ package jp.recordhex.core;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
-import java.util.Map;
 
 /**
- * One confirmed edit of one or more bytes.
+ * One confirmed edit: either overwritten bytes, or one row insertion.
  * The payload stays on the heap until {@link EditSession} spills it into a temp file.
+ * <p>
+ * A value payload starts with a non-negative count. An insertion starts with {@link #INSERT_MARK}
+ * and records only the splice point, the length, and whether the splice divided a span. The bytes
+ * that slide forward are not copied into the command; {@link LogicalBytes} keeps their source
+ * offsets, which is what stops a move from counting as a change.
  */
 final class EditCommand {
+    /** Distinguishes an insertion payload from a value payload, whose count is never negative. */
+    private static final int INSERT_MARK = -1;
+
     private final long anchor;
     private final byte[] payload;
     private final long token;
@@ -41,6 +48,17 @@ final class EditCommand {
         return new EditCommand(anchor, buf.array(), -1);
     }
 
+    /** {@code anchor} is the first byte of the new row and may fall past the end once undone. */
+    static EditCommand insertion(long anchor, long at, int count, boolean split) {
+        if (at < 0 || count < 1) throw new IllegalArgumentException();
+        ByteBuffer buf = ByteBuffer.allocate(Integer.BYTES + Long.BYTES + Integer.BYTES + 1);
+        buf.putInt(INSERT_MARK);
+        buf.putLong(at);
+        buf.putInt(count);
+        buf.put((byte) (split ? 1 : 0));
+        return new EditCommand(anchor, buf.array(), -1);
+    }
+
     EditCommand spilled(long token) {
         return new EditCommand(anchor, null, token);
     }
@@ -51,23 +69,32 @@ final class EditCommand {
 
     byte[] payload() { return payload; }
 
-    void apply(Map<Long, Byte> changes, boolean forward, HistorySpill spill) {
-        ByteBuffer buf = ByteBuffer.wrap(bytes(spill));
-        int count = buf.getInt();
-        var indexes = new long[count];
-        var original = new byte[count];
-        var before = new byte[count];
-        var after = new byte[count];
-        for (int i = 0; i < count; i++) {
+    void apply(LogicalBytes bytes, boolean forward, HistorySpill spill) {
+        ByteBuffer buf = ByteBuffer.wrap(this.bytes(spill));
+        int head = buf.getInt();
+        if (head < 0) {
+            if (head != INSERT_MARK) throw new IllegalStateException("未知の履歴です");
+            long at = buf.getLong();
+            int count = buf.getInt();
+            boolean split = buf.get() != 0;
+            if (forward) bytes.insertGap(at, count, split);
+            else bytes.removeGap(at, count, split);
+            return;
+        }
+        var indexes = new long[head];
+        var original = new byte[head];
+        var before = new byte[head];
+        var after = new byte[head];
+        for (int i = 0; i < head; i++) {
             indexes[i] = buf.getLong();
             original[i] = buf.get();
             before[i] = buf.get();
             after[i] = buf.get();
         }
         if (forward) {
-            for (int i = 0; i < count; i++) put(changes, indexes[i], original[i], after[i]);
+            for (int i = 0; i < head; i++) bytes.setValue(indexes[i], original[i], after[i]);
         } else {
-            for (int i = count - 1; i >= 0; i--) put(changes, indexes[i], original[i], before[i]);
+            for (int i = head - 1; i >= 0; i--) bytes.setValue(indexes[i], original[i], before[i]);
         }
     }
 
@@ -90,8 +117,4 @@ final class EditCommand {
         }
     }
 
-    private static void put(Map<Long, Byte> changes, long index, byte original, byte value) {
-        if (value == original) changes.remove(index);
-        else changes.put(index, value);
-    }
 }
