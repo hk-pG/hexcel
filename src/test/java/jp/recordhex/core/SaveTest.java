@@ -14,7 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SaveTest {
-    @Test void savesPreserveDestinationOrInheritSourceMode(@TempDir Path dir) throws Exception {
+    @Test void savedFileInheritsOriginalMode(@TempDir Path dir) throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
         Path original = Files.write(dir.resolve("original"), new byte[]{1});
         Path copy = dir.resolve("copy");
@@ -31,7 +31,15 @@ class SaveTest {
         }
         assertEquals(originalMode, Files.getPosixFilePermissions(original));
         assertEquals(originalMode, Files.getPosixFilePermissions(copy));
-        assertEquals(destinationMode, Files.getPosixFilePermissions(existing));
+        assertEquals(originalMode, Files.getPosixFilePermissions(existing));
+
+        Path loose = Files.createFile(dir.resolve("loose"));
+        Files.setPosixFilePermissions(loose, destinationMode);
+        try (var session = new EditSession(ByteSource.of(new byte[] {1}), new java.awt.datatransfer.Clipboard("test"))) {
+            session.overwrite(0, (byte) 2);
+            session.save(loose);
+        }
+        assertEquals(destinationMode, Files.getPosixFilePermissions(loose));
     }
 
     @Test void saveUpdatesBaselineAndKeepsUndo(@TempDir Path temp) throws Exception {

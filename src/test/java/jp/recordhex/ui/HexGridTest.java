@@ -482,6 +482,50 @@ class HexGridTest {
         });
     }
 
+    @Test void insertedRowMatchesOtherRowsAndShowsTheCharacterLine() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {0x41, 0x42, 0x43, 0x44, 0x45, 0x46};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            int height = grid.getRowHeight();
+            var metrics = grid.getFontMetrics(grid.getFont());
+            assertTrue(height >= metrics.getHeight() * 2, height + " vs " + metrics.getHeight());
+            grid.reveal(0);
+            grid.insertRecord();
+            assertEquals(3, grid.getRowCount());
+            assertEquals(0x20, session.get(4));
+            for (int row = 0; row < grid.getRowCount(); row++) {
+                assertEquals(height, grid.getRowHeight(row), "row " + row);
+                assertEquals(height, grid.getCellRect(row, 0, true).height, "row " + row);
+            }
+            session.overwrite(4, (byte) 0x41);
+            assertEquals("A", grid.previewAt(1, 0));
+            var image = new java.awt.image.BufferedImage(grid.getWidth(), grid.getHeight(),
+                    java.awt.image.BufferedImage.TYPE_INT_RGB);
+            var graphics = image.createGraphics();
+            try {
+                grid.paint(graphics);
+            } finally {
+                graphics.dispose();
+            }
+            var cell = grid.getCellRect(1, 0, false);
+            int mid = cell.y + cell.height / 2;
+            int background = image.getRGB(cell.x + 1, cell.y + 1);
+            assertTrue(ink(image, cell, cell.y, mid, background) > 0, "character line");
+            assertTrue(ink(image, cell, mid, cell.y + cell.height, background) > 0, "hex line");
+
+            EditSession empty = new EditSession(ByteSource.of(new byte[0]), new Clipboard("test"));
+            HexGrid blank = new HexGrid(empty, 4, () -> {});
+            blank.insertRecord();
+            int blankHeight = blank.getRowHeight();
+            assertTrue(blankHeight >= blank.getFontMetrics(blank.getFont()).getHeight() * 2);
+            assertEquals(blankHeight, blank.getRowHeight(0));
+            assertEquals(blankHeight, blank.getCellRect(0, 0, true).height);
+        });
+    }
+
     @Test void insertUsesTheCurrentWidthAndRewrapDoesNotTouchTheUnsavedFlag() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, (byte) 0x88};
@@ -554,6 +598,22 @@ class HexGridTest {
             assertEquals(8, session.size());
             assertEquals(4, grid.selectedIndex());
         });
+    }
+
+    private static int ink(java.awt.image.BufferedImage image, java.awt.Rectangle cell, int y0, int y1, int background) {
+        int count = 0;
+        int x1 = Math.min(image.getWidth(), cell.x + cell.width);
+        int end = Math.min(image.getHeight(), y1);
+        for (int y = Math.max(0, y0); y < end; y++) {
+            for (int x = Math.max(0, cell.x); x < x1; x++) {
+                int rgb = image.getRGB(x, y);
+                int delta = Math.abs(((rgb >> 16) & 255) - ((background >> 16) & 255))
+                        + Math.abs(((rgb >> 8) & 255) - ((background >> 8) & 255))
+                        + Math.abs((rgb & 255) - (background & 255));
+                if (delta > 48) count++;
+            }
+        }
+        return count;
     }
 
     private static Color background(HexGrid grid, int row, int col) {

@@ -81,6 +81,7 @@ public final class EditSession implements AutoCloseable {
     /**
      * Writes the current bytes over {@code target}. The path and the comparison baseline change
      * only after the temp file has been atomically renamed into place.
+     * The saved file inherits the original file's mode when that file is still there.
      */
     public void save(Path target) throws IOException {
         save(target, SaveIo.STANDARD);
