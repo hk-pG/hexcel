@@ -80,36 +80,45 @@ final class LogicalBytes {
      * Returns null when the hole is a different size or the saved bytes are not all 0x20.
      */
     SourceGap matchingBaselineHole(long at, int count) {
-        if (count < 1 || at < 0 || at > size) return null;
-        long holeStart;
-        long holeEnd;
-        if (spans.isEmpty()) {
-            if (at != 0) return null;
-            holeStart = 0;
-            holeEnd = source.size();
-        } else if (at == size) {
-            Span last = spans.get(spans.size() - 1);
-            if (last.inserted()) return null;
-            holeStart = last.sourceStart + last.length;
-            holeEnd = source.size();
-        } else {
-            int index = find(at);
-            Span span = spans.get(index);
-            if (span.logicalStart != at || span.inserted()) return null;
-            if (index == 0) {
-                holeStart = 0;
-            } else {
-                Span previous = spans.get(index - 1);
-                if (previous.inserted()) return null;
-                holeStart = previous.sourceStart + previous.length;
-            }
-            holeEnd = span.sourceStart;
-        }
-        if (holeStart < 0 || holeEnd - holeStart != count) return null;
+        if (!canHoldHole(at, count)) return null;
+        long[] hole = holeAt(at);
+        if (hole == null || hole[0] < 0 || hole[1] - hole[0] != count) return null;
+        if (!baselineIsInserted(hole[0], count)) return null;
+        return new SourceGap(new long[] {hole[0], count}, new long[0], new byte[0]);
+    }
+
+    private boolean canHoldHole(long at, int count) {
+        return count >= 1 && at >= 0 && at <= size;
+    }
+
+    /** {@code [start, end)} in the baseline, or null when {@code at} is not the edge of a source span. */
+    private long[] holeAt(long at) {
+        if (spans.isEmpty()) return at == 0 ? new long[] {0, source.size()} : null;
+        if (at == size) return holeAfterLast();
+        return holeBefore(at);
+    }
+
+    private long[] holeAfterLast() {
+        Span last = spans.get(spans.size() - 1);
+        if (last.inserted()) return null;
+        return new long[] {last.sourceStart + last.length, source.size()};
+    }
+
+    private long[] holeBefore(long at) {
+        int index = find(at);
+        Span span = spans.get(index);
+        if (span.logicalStart != at || span.inserted()) return null;
+        if (index == 0) return new long[] {0, span.sourceStart};
+        Span previous = spans.get(index - 1);
+        if (previous.inserted()) return null;
+        return new long[] {previous.sourceStart + previous.length, span.sourceStart};
+    }
+
+    private boolean baselineIsInserted(long start, int count) {
         for (long i = 0; i < count; i++) {
-            if (source.get(holeStart + i) != INSERTED) return null;
+            if (source.get(start + i) != INSERTED) return false;
         }
-        return new SourceGap(new long[] {holeStart, count}, new long[0], new byte[0]);
+        return true;
     }
 
     /** The value this logical byte has when it is not an override. */
@@ -171,29 +180,52 @@ final class LogicalBytes {
      * insert and must reappear on redo, ahead of those edits being redone.
      */
     SourceGap dropSourceGap(long at, int count) {
-        if (count < 1 || at < 0 || (long) count > size - at) throw new IndexOutOfBoundsException();
-        long end = at + count;
+        long end = endOfDroppedRange(at, count);
         var rebuilt = new ArrayList<Span>();
+        long[] pieces = sourcePieces(at, end, rebuilt);
+        HeldOverrides held = holdOverrides(at, end, count);
+        spans.clear();
+        spans.addAll(rebuilt);
+        overrides.clear();
+        overrides.putAll(held.kept);
+        size -= count;
+        retarget(0);
+        return new SourceGap(pieces, held.offsets, held.values);
+    }
+
+    private long endOfDroppedRange(long at, int count) {
+        if (count < 1 || at < 0 || (long) count > size - at) throw new IndexOutOfBoundsException();
+        return at + count;
+    }
+
+    /** Spans outside {@code [at, end)} stay. The overlap is returned as source offset, length pairs. */
+    private long[] sourcePieces(long at, long end, ArrayList<Span> rebuilt) {
         var pieceList = new ArrayList<Long>();
-        for (Span span : spans) {
-            long spanEnd = span.logicalStart + span.length;
-            if (spanEnd <= at || span.logicalStart >= end) {
-                rebuilt.add(span);
-                continue;
-            }
-            if (span.inserted()) throw new IllegalStateException("保存済みの挿入範囲に未保存の挿入が残っています");
-            if (span.logicalStart < at) {
-                rebuilt.add(new Span(span.logicalStart, span.sourceStart, at - span.logicalStart));
-            }
-            long overlapStart = Math.max(span.logicalStart, at);
-            long overlapEnd = Math.min(spanEnd, end);
-            pieceList.add(span.sourceStart + (overlapStart - span.logicalStart));
-            pieceList.add(overlapEnd - overlapStart);
-            if (spanEnd > end) {
-                long suffix = end - span.logicalStart;
-                rebuilt.add(new Span(end, span.sourceStart + suffix, spanEnd - end));
-            }
+        for (Span span : spans) keepOrCut(span, at, end, rebuilt, pieceList);
+        return packedPieces(pieceList, end - at);
+    }
+
+    private static void keepOrCut(Span span, long at, long end, ArrayList<Span> rebuilt, ArrayList<Long> pieces) {
+        long spanEnd = span.logicalStart + span.length;
+        if (spanEnd <= at || span.logicalStart >= end) {
+            rebuilt.add(span);
+            return;
         }
+        if (span.inserted()) throw new IllegalStateException("保存済みの挿入範囲に未保存の挿入が残っています");
+        if (span.logicalStart < at) {
+            rebuilt.add(new Span(span.logicalStart, span.sourceStart, at - span.logicalStart));
+        }
+        long overlapStart = Math.max(span.logicalStart, at);
+        long overlapEnd = Math.min(spanEnd, end);
+        pieces.add(span.sourceStart + (overlapStart - span.logicalStart));
+        pieces.add(overlapEnd - overlapStart);
+        if (spanEnd > end) {
+            long suffix = end - span.logicalStart;
+            rebuilt.add(new Span(end, span.sourceStart + suffix, spanEnd - end));
+        }
+    }
+
+    private static long[] packedPieces(ArrayList<Long> pieceList, long count) {
         long covered = 0;
         var pieces = new long[pieceList.size()];
         for (int i = 0; i < pieceList.size(); i++) {
@@ -201,34 +233,54 @@ final class LogicalBytes {
             if ((i & 1) == 1) covered += pieceList.get(i);
         }
         if (covered != count) throw new IllegalStateException("保存済みの挿入範囲が基準と一致しません");
+        return pieces;
+    }
 
+    /** Overrides inside the range are parked. Later keys shift back by the removed length. */
+    private HeldOverrides holdOverrides(long at, long end, int count) {
         var kept = new HashMap<Long, Byte>();
         var offsets = new ArrayList<Long>();
         var values = new ArrayList<Byte>();
         for (var entry : overrides.entrySet()) {
-            long key = entry.getKey();
-            if (key >= at && key < end) {
-                offsets.add(key - at);
-                values.add(entry.getValue());
-            } else if (key >= end) {
-                kept.put(key - count, entry.getValue());
-            } else {
-                kept.put(key, entry.getValue());
-            }
+            classifyOverride(entry.getKey(), entry.getValue(), at, end, count, kept, offsets, values);
         }
-        spans.clear();
-        spans.addAll(rebuilt);
-        overrides.clear();
-        overrides.putAll(kept);
-        size -= count;
-        retarget(0);
-        var offsetArray = new long[offsets.size()];
-        var valueArray = new byte[values.size()];
-        for (int i = 0; i < offsets.size(); i++) {
-            offsetArray[i] = offsets.get(i);
-            valueArray[i] = values.get(i);
+        return new HeldOverrides(kept, longs(offsets), bytesOf(values));
+    }
+
+    private static void classifyOverride(long key, byte value, long at, long end, int count,
+            HashMap<Long, Byte> kept, ArrayList<Long> offsets, ArrayList<Byte> values) {
+        if (key >= at && key < end) {
+            offsets.add(key - at);
+            values.add(value);
+        } else if (key >= end) {
+            kept.put(key - count, value);
+        } else {
+            kept.put(key, value);
         }
-        return new SourceGap(pieces, offsetArray, valueArray);
+    }
+
+    private static long[] longs(ArrayList<Long> values) {
+        var out = new long[values.size()];
+        for (int i = 0; i < values.size(); i++) out[i] = values.get(i);
+        return out;
+    }
+
+    private static byte[] bytesOf(ArrayList<Byte> values) {
+        var out = new byte[values.size()];
+        for (int i = 0; i < values.size(); i++) out[i] = values.get(i);
+        return out;
+    }
+
+    private static final class HeldOverrides {
+        private final HashMap<Long, Byte> kept;
+        private final long[] offsets;
+        private final byte[] values;
+
+        private HeldOverrides(HashMap<Long, Byte> kept, long[] offsets, byte[] values) {
+            this.kept = kept;
+            this.offsets = offsets;
+            this.values = values;
+        }
     }
 
     /** Puts back the source bytes removed by {@link #dropSourceGap}. */

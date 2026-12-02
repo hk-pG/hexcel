@@ -90,40 +90,30 @@ public final class EditSession implements AutoCloseable {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(io, "io");
         Path userPath = target.toAbsolutePath().normalize();
-        if (Files.isDirectory(userPath)) throw new IOException("保存先がディレクトリです");
-        // A symlink is the name the user opened. The bytes live in the file it points at.
-        Path replaced = Files.isSymbolicLink(userPath) ? userPath.toRealPath() : userPath;
-        Path dir = replaced.getParent();
-        if (dir == null) throw new IOException("保存先のディレクトリがありません");
-        Path temp = Files.createTempFile(dir, ".record-hex-", ".tmp");
-        boolean moved = false;
-        boolean closed = false;
-        ByteSource previous = source;
+        Path replaced = replacedFile(userPath);
+        Path temp = Files.createTempFile(directoryOf(replaced), ".record-hex-", ".tmp");
+        var attempt = new SaveAttempt();
         try {
             io.write(temp, bytes);
             io.preservePermissions(temp, replaced, boundPath);
-            try {
-                io.replace(temp, replaced);
-                moved = true;
-            } catch (AtomicReplaceException e) {
-                throw e;
-            } catch (IOException e) {
-                if (!overwritesOpenFile(replaced)) throw e;
-                // The open channel can block a replace. Close it and try the same atomic move once.
-                closed = true;
-                source.close();
-                io.replace(temp, replaced);
-                moved = true;
-            }
+            attempt.replace(io, temp, replaced);
             adoptSaved(io, replaced, userPath);
-            closePrevious(previous);
-        } catch (Exception e) {
-            if (!moved) deleteTemp(temp, e);
-            if (closed && !moved) reopenBound(e);
-            if (e instanceof IOException ioException) throw ioException;
-            if (e instanceof RuntimeException runtime) throw runtime;
-            throw new IllegalStateException(e);
+            closePrevious(attempt.previous);
+        } catch (Exception failure) {
+            attempt.recover(temp, failure);
         }
+    }
+
+    /** The file whose bytes are replaced. A symlink names the link; the bytes live in its target. */
+    private static Path replacedFile(Path userPath) throws IOException {
+        if (Files.isDirectory(userPath)) throw new IOException("保存先がディレクトリです");
+        return Files.isSymbolicLink(userPath) ? userPath.toRealPath() : userPath;
+    }
+
+    private static Path directoryOf(Path replaced) throws IOException {
+        Path dir = replaced.getParent();
+        if (dir == null) throw new IOException("保存先のディレクトリがありません");
+        return dir;
     }
 
     public byte get(long index) { return bytes.get(index); }
@@ -307,27 +297,46 @@ public final class EditSession implements AutoCloseable {
      */
     private EditCommand reserve(EditCommand incoming) {
         try {
-            long redoBytes = 0;
-            for (EditCommand command : redo) redoBytes += command.inlineBytes();
-            long undoBytes = inlineBytes - redoBytes;
-            boolean spillIncoming = incoming.inlineBytes() > inlineLimit;
             var victims = new ArrayList<EditCommand>();
-            if (!spillIncoming) {
-                long excess = undoBytes + incoming.inlineBytes() - memoryBudget;
-                if (excess > 0) {
-                    excess = selectOldest(undo, excess, victims);
-                    if (excess > 0) spillIncoming = true;
-                }
-            }
-            var tokens = new long[victims.size()];
-            for (int i = 0; i < victims.size(); i++) tokens[i] = spill.store(victims.get(i).payload());
+            boolean spillIncoming = spillPlan(incoming, victims);
+            long[] tokens = storePayloads(victims);
             long incomingToken = spillIncoming ? spill.store(incoming.payload()) : -1;
-            if (!victims.isEmpty()) replace(undo, victims, tokens);
-            for (EditCommand victim : victims) inlineBytes -= victim.inlineBytes();
+            publish(victims, tokens);
             return spillIncoming ? incoming.spilled(incomingToken) : incoming;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /**
+     * Chooses which undo commands leave memory, without writing them yet.
+     * A later temp-file failure therefore leaves both stacks as they were.
+     * Returns whether {@code incoming} itself must be spilled.
+     */
+    private boolean spillPlan(EditCommand incoming, ArrayList<EditCommand> victims) {
+        if (incoming.inlineBytes() > inlineLimit) return true;
+        long excess = undoInlineBytes() + incoming.inlineBytes() - memoryBudget;
+        if (excess <= 0) return false;
+        return selectOldest(undo, excess, victims) > 0;
+    }
+
+    /** Inline bytes held by the undo stack. Redo bytes stay in {@link #inlineBytes} until {@link #push}. */
+    private long undoInlineBytes() {
+        long redoBytes = 0;
+        for (EditCommand command : redo) redoBytes += command.inlineBytes();
+        return inlineBytes - redoBytes;
+    }
+
+    private long[] storePayloads(ArrayList<EditCommand> victims) throws IOException {
+        var tokens = new long[victims.size()];
+        for (int i = 0; i < victims.size(); i++) tokens[i] = spill.store(victims.get(i).payload());
+        return tokens;
+    }
+
+    private void publish(ArrayList<EditCommand> victims, long[] tokens) {
+        if (victims.isEmpty()) return;
+        replace(undo, victims, tokens);
+        for (EditCommand victim : victims) inlineBytes -= victim.inlineBytes();
     }
 
     private void push(EditCommand command) {
@@ -359,6 +368,49 @@ public final class EditSession implements AutoCloseable {
         for (EditCommand command : stack) rebuilt.addLast(swapped.getOrDefault(command, command));
         stack.clear();
         stack.addAll(rebuilt);
+    }
+
+    /**
+     * One save attempt. {@link #replace} is the only step that can remove the previous file.
+     * {@link #recover} runs when that step did not finish: the temp file is removed, and a channel
+     * closed for a retry is opened again. Redo and the rest of the history stay on the session.
+     */
+    private final class SaveAttempt {
+        private final ByteSource previous = source;
+        private boolean moved;
+        private boolean closed;
+
+        private void replace(SaveIo io, Path temp, Path replaced) throws IOException {
+            try {
+                io.replace(temp, replaced);
+                moved = true;
+            } catch (AtomicReplaceException unsupported) {
+                throw unsupported;
+            } catch (IOException failure) {
+                retryReplaceAfterClose(io, temp, replaced, failure);
+            }
+        }
+
+        /** The open channel can block a replace. Close it and try the same atomic move once. */
+        private void retryReplaceAfterClose(SaveIo io, Path temp, Path replaced, IOException first) throws IOException {
+            if (!overwritesOpenFile(replaced)) throw first;
+            closed = true;
+            source.close();
+            io.replace(temp, replaced);
+            moved = true;
+        }
+
+        private void recover(Path temp, Exception failure) throws IOException {
+            if (!moved) deleteTemp(temp, failure);
+            if (closed && !moved) reopenBound(failure);
+            rethrow(failure);
+        }
+    }
+
+    private static void rethrow(Exception failure) throws IOException {
+        if (failure instanceof IOException io) throw io;
+        if (failure instanceof RuntimeException runtime) throw runtime;
+        throw new IllegalStateException(failure);
     }
 
     private boolean overwritesOpenFile(Path target) {
