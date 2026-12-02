@@ -449,6 +449,52 @@ class SaveTest {
         }
     }
 
+    @Test void firstUndoAfterSaveRestoresTheEditWhenAnInsertWasUndone(@TempDir Path temp) throws Exception {
+        byte[] initial = new byte[64];
+        initial[3] = 0x30;
+        Path path = Files.write(temp.resolve("sample.bin"), initial);
+        Path copy = temp.resolve("copy.bin");
+        try (var session = open(path)) {
+            session.overwrite(3, (byte) 0x41);
+            assertEquals(64L, session.insertRecord(0, 64));
+            assertEquals(63L, session.undo());
+            assertEquals(64L, session.redo());
+            assertEquals(63L, session.undo());
+            assertEquals(64, session.size());
+            assertEquals(0x41, session.get(3));
+
+            session.save(path);
+            session.save(copy);
+            assertFalse(session.dirty());
+            assertFalse(session.changed(3));
+            byte[] saved = bytes(session);
+            assertArrayEquals(saved, Files.readAllBytes(path));
+            assertArrayEquals(saved, Files.readAllBytes(copy));
+
+            assertEquals(3L, session.undo());
+            assertEquals(0x30, session.get(3));
+            assertTrue(session.dirty());
+            assertTrue(session.changed(3));
+            assertEquals(64, session.size());
+            assertArrayEquals(saved, Files.readAllBytes(copy));
+
+            assertEquals(-1L, session.undo());
+            assertEquals(0x30, session.get(3));
+            assertTrue(session.dirty());
+
+            assertEquals(3L, session.redo());
+            assertEquals(0x41, session.get(3));
+            assertFalse(session.dirty());
+            assertFalse(session.changed(3));
+            assertEquals(64L, session.redo());
+            assertEquals(128, session.size());
+            assertEquals(0x20, session.get(64));
+            assertTrue(session.dirty());
+            assertTrue(session.changed(64));
+            assertFalse(session.changed(3));
+        }
+    }
+
     @Test void repeatingAnEditedInsertDoesNotMatchTheSavedBytes(@TempDir Path temp) throws Exception {
         Path path = Files.write(temp.resolve("a.bin"), new byte[] {1, 2, 3, 4});
         try (var session = open(path)) {
