@@ -1,182 +1,61 @@
 # Record Hex Editor
 
-メインフレーム由来の固定長レコードを、1バイト1セルのHexグリッドで確認・修正するJava 21 / Swingアプリです。業務での利用先はWindowsとExcel、日々の操作レビューはmacOSとONLYOFFICE等を想定しています。
+Record Hex Editor is a general-purpose desktop binary editor built with Java 21 and Swing. It displays one byte per cell in a hexadecimal grid. Set the bytes per row to match a file's fixed-length records, or choose any supported width for inspecting raw bytes.
 
-現在の操作レビュー版（0.1.1）で試せるのは、Hex直接入力・Undo/Redo・矩形コピーとTSV貼り付け・MS932/UTF-8の2段プレビューとIME上書き・カーソル行の下への行挿入・レコード長変更・上書き保存と別名保存・レコード内のHexと文字列検索・ファイルごとのタブです。引数なしで起動すると35バイトのサンプルを16バイト幅・MS932で開きます。サンプルには保存先が無いので、保存は別名保存になります。開いたファイルは同じディレクトリへ書き終えてから置き換えます。
+## Features
 
-## 開発に参加する
+- **Byte editing.** Type two hex digits to overwrite a byte. Insert a row filled with `20` hex (spaces) below the cursor. Undo and redo work across saves while the file remains open.
+- **Optional text view.** Toggle between square hex cells and a two-line view with decoded text above each byte. The text view supports UTF-8 and MS932 and lets you overwrite bytes by typing text or committing an IME composition.
+- **Rectangular copy and paste.** Exchange tab-separated hex values with spreadsheets. Blank fields leave bytes unchanged on paste. An invalid value rejects the entire paste and reports its row and column. Valid values that fall beyond the row width or end of the file are clipped with a warning.
+- **Search and navigation.** Search for hex bytes or encoded text within each row, highlight matches, and move between files in tabs. Virtual scrolling supports large files without loading all bytes into memory.
+- **Save and Save As.** The editor writes to a temporary file in the destination directory before attempting an atomic replacement. When atomic replacement is unavailable, it preserves the original and offers Save As.
 
-1. [初版の仕様](docs/design.md)で、編集結果・境界・保存時の振る舞いを確認します。
-2. [実装計画と操作レビュー（Issue #1）](https://github.com/hk-pG/record-hex-editor/issues/1)から担当Issueを開き、前提と完了条件を確認します。
-3. [アーキテクチャ](docs/architecture.md)で変更先と代表テストを特定します。作業時の共通方針は[AGENTS.md](AGENTS.md)にあります。
+## Build and run
 
-各タブの「文字プレビュー」ボタンで表示を切り替えます。初期状態はオンです。上段をクリックすると、直接入力した文字やIMEで確定した文字列を選択中の文字コードで上書きできます。下段はHexの2桁入力です。オフにすると、罫線付きの正方形Hexセルだけを表示します。
-
-## ビルドと起動
-
-JDK 21・Maven 3.9系を使います。閉域内では、このPOMが使うMavenプラグイン、JUnit Jupiter 5.14.1、Surefireのプロバイダーを含む推移依存をローカルリポジトリに用意してください。持ち込み用キャッシュは同じPOMで一度 `mvn package` を実行し、空のビルド出力からオフラインで検証できます。
+Requires JDK 21 and Maven 3.9 or later to build. The application runs on Java 21 using the standard JDK libraries.
 
 ```sh
-mvn -o test
-mvn -o package
+mvn package
 java -jar target/record-hex-editor-0.1.1.jar
 ```
 
-JAR単体をダウンロードした場合は、保存先で `java -jar record-hex-editor-0.1.1.jar` を実行します。ファイルパスを引数に渡すと80バイト幅で開きます。Eclipse 2025-12では「Existing Maven Projects」から取り込めます。
-
-## コードの健康診断（手動）
-
-この計測は `-Pmetrics` のときだけ走ります。普段の `mvn test` と `mvn -o test` の依存関係、テスト数、`java.awt.headless` の初期値はそのままです。見たいとき、リポジトリ直下で実行します。
+With no arguments, the editor opens a bundled sample. To open a file directly, pass its path as an argument.
 
 ```sh
-scripts/health-check.sh
+java -jar target/record-hex-editor-0.1.1.jar path/to/file.bin
 ```
 
-Windows では `scripts/health-check.ps1` です。どちらも `mvn -B -Pmetrics clean test pmd:pmd pmd:cpd` を実行し、終わったら標準出力へ短い要約を出します。初回は JaCoCo、PMD、ArchUnit をダウンロードするため、ネットが要ります。
+For offline builds, first run `mvn package` on a connected machine or provision the Maven dependencies and plugins in the local repository. Then run `mvn -o test` or `mvn -o package`. In Eclipse, import the checkout as an existing Maven project.
 
-PMD や CPD に指摘があっても終了コードは 0 です。終了コードが 0 以外になるのは、ビルドかテストが失敗したときです。
+## Quick start
 
-| 数 | 意味 |
-|---|---|
-| JaCoCo の instruction | テストが実行したバイトコード命令の割合 |
-| branch | 条件分岐のうち、通った枝の割合 |
-| line | 実行されたソース行の割合 |
-| PMD | 複雑さや巨大クラスなど、設計・規模ルールの指摘件数。ルールごとの件数と、指摘が多いクラスの上位約10件。しきい値は PMD 7 の初期値 |
-| CPD | 100トークン以上そろった重複の組数 |
-| サイクル | `jp.recordhex` 直下のパッケージ（いまは `core` と `ui`）の依存に循環があるか。`none` は循環なし |
-| Ca | そのパッケージに依存している他パッケージの数（求心性結合） |
-| Ce | そのパッケージが依存している他パッケージの数（遠心性結合） |
-| Instability | `Ce / (Ca + Ce)`。1 に近いほど外へ依存し、0 に近いほど外から使われる。依存が無いときは 1 |
-| Abstractness | 外から見える型のうち、抽象クラスとインターフェースの割合 |
-| Distance | `\|Abstractness + Instability - 1\|`。安定なら抽象、不安定なら具象、という主系列からのずれ。0 に近いほどその並びに沿う |
-| CCD | 各パッケージから推移的に届くパッケージ数（自分を含む）の合計 |
-| ACD | CCD をパッケージ数で割った値 |
-| RACD | ACD をパッケージ数で割った値 |
-| NCCD | 同じ数のパッケージを平衡二分木にしたときの CCD に対する比。1 前後なら依存の広がりが木に近い |
+The current UI uses Japanese labels. Use **File → Open** (`ファイル → 開く…`), set **Bytes per row** (`レコード長（バイト）`), and press Enter. Select a cell and type two hex digits. With **Character preview** (`文字プレビュー`) enabled, click the upper half of a cell to edit text or the lower half to enter hex.
 
-HTML は `target/site/jacoco/index.html`、`target/reports/pmd.html`、`target/reports/cpd.html` です。パッケージごとの Ca から NCCD までは `target/metrics/archunit-metrics.txt` にも書いてあり、要約にその内容が出ます。
+| Action | Shortcut |
+| --- | --- |
+| Open / Save / Save As | Ctrl or ⌘ + O / S / Shift+S |
+| Undo / Redo | Ctrl or ⌘ + Z / Shift+Z |
+| Copy / Paste | Ctrl or ⌘ + C / V |
+| Focus search | Ctrl or ⌘ + F |
+| Next / previous match | F3 / Shift+F3 |
+| Next / previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
 
-## 1回目のGUIレビュー
+Set spreadsheet cells to text format before pasting copied hex values so leading zeros such as `01` stay intact.
 
-| 操作 | 観察すること |
-|---|---|
-| 起動直後、先頭の `00` を選んで `4` を入力 | セルに `4_` が出る。タイトルに未保存マークは付かない。 |
-| 続けて `1` を入力 | セルが `41` になって次のセルへ進む。タイトルに `*` が付く。 |
-| macOSは ⌘Z、Windowsは Ctrl+Z | 元のセルに戻り、`00` とタイトルが元に戻る。Shiftを加えるとやり直せる。 |
-| 1行目の最後で `4` を入力し、下矢印を押す | 未確定の1桁が消える。カーソルは同じ列の次行へ移る。 |
-| レコード長を `8` に変え、Enterを押す | 選んでいたバイトを保持して折り返す。末尾の空きセルに入力しても内容は変わらない。 |
-| セルをドラッグ、または Shift+矢印で矩形を選んでコピー | 大文字2桁のTSVになる。末尾の空きセルは空欄。`00` は空欄にならない。 |
-| 表計算ソフトで文字列書式にした `01`・空欄・`FF` をコピーし、選択の左上で貼り付け | 空欄のセルは元の値のまま。1回のUndoで貼り付けた範囲が戻る。 |
-| `GG` や1桁を含む表を貼り付け | 内容は変わらない。不正な値の行・列が表示される。 |
-| 右端やファイル末尾を超える正しい表を貼り付け | 入るセルだけ変わり、切り捨てが警告される。 |
+## Sample files
 
-フィードバックには「どのセルで何を押したか」「実際の表示・移動」「期待した動き」があると、同じケースを回帰テストにできます。色、文字サイズ、キー操作はmacOS実機で確認し、節目にWindowsでも比較します。
+Extract the [sample archive](samples/review-data.zip), open a file, and enter its width in bytes per row.
 
-## 文字プレビューと IME（実機未確認）
+| File | Bytes per row | Useful for |
+| --- | ---: | --- |
+| `ms932-w80.bin` | 80 | Vertical scrolling and MS932 preview |
+| `ms932-w3000.bin` | 3,000 | Horizontal scrolling and a partial final row (about 30 MB) |
+| `utf8-w10000.bin` | 10,000 | Very wide rows and UTF-8 preview |
 
-画面上部の「文字コード」で MS932 と UTF-8 を切り替えます。セルの上段が文字、下段が Hex です。次の手順は草案です。macOS 実機では未確認です。
+## Development
 
-| 操作 | 期待すること |
-|---|---|
-| MS932 のまま `82 A0` を見る | 先頭セルの上段に「あ」、次のセルの上段は空欄。下段は `82` と `A0`。 |
-| その2バイトがレコードの境目で分かれている | 「あ」にはならず、それぞれの上段は置換文字。 |
-| 文字コードを UTF-8 に変える | 選んでいたバイトからカーソルは動かない。未確定の Hex 1 桁は残る。変換中の文字は破棄される。 |
-| 行末やファイル末尾で「あ」を確定する | バイトは変わらない。Undo で戻る操作は増えない。 |
-| 収まる位置で「あ」を確定する | そのバイト数だけ上書きされ、1 回の Undo で戻る。カーソルはその分進む。 |
-| 変換中に Esc、別のセルへ移動、またはフォーカスを外す | 確定前の文字は破棄され、バイトは変わらない。 |
+- [Architecture](docs/architecture.md) and [editor behavior](docs/design.md)
+- [Manual testing and acceptance checklist (Japanese)](docs/manual-testing.ja.md)
+- [Contributor and agent guidance](AGENTS.md) and [project roadmap](https://github.com/hk-pG/record-hex-editor/issues/1)
 
-候補ウィンドウの位置、確定と取消の手触り、2段表示の密度は macOS で見てください。
-
-## 行挿入（実機未確認）
-
-編集メニューの「行を挿入」は、現在のレコード長 W で、カーソル行の直後に W バイトの `20` を足します。選択が矩形のときは、Hex 入力と同じく上端の行の下に入ります。次の手順は草案です。macOS 実機では未確認です。
-
-| 操作 | 期待すること |
-|---|---|
-| 幅 4 で末尾 2 バイトの行を選び、行を挿入 | その行が `20` で埋まってから、下に `20` が 4 バイト増える。増分は 6 バイト。1 回の Undo で両方戻る。 |
-| 先頭行・中間行の下に挿入 | 後ろのバイトは値を保ったまま下へずれ、そのセルに変更色は付かない。挿入した `20` だけが変更色になる。 |
-| 空の状態で行を挿入 | 最初の 1 行が `20` で増える。 |
-| 続けて挿入し、Undo と Redo | 1 回につき 1 行。Redo で同じ位置に戻る。 |
-| 挿入したあとにレコード長を変える | 未保存マークは付いたまま変わらない。折り返しだけが変わる。 |
-| 半端な Hex 1 桁のまま行を挿入 | その 1 桁は破棄され、バイトの上書きは履歴に残らない。 |
-
-## 保存（実機未確認）
-
-ファイルメニューの「上書き保存」と「別名保存…」です。保存先と同じディレクトリに一時ファイルを書き終えてから置き換えます。次の手順は草案です。macOS と Windows の保存ダイアログは未確認です。
-
-| 操作 | 期待すること |
-|---|---|
-| バイトを変えて上書き保存 | タイトルの `*` が消え、変更色も消える。ディスクのファイルが編集後の内容になる。 |
-| 保存したあと Undo し、Redo する | Undo で `*` と変更色が戻る。Redo で両方が消える。保存したファイル自体は Undo では変わらない。 |
-| 保存した値へ手入力で戻す | そのバイトの変更色が消え、ほかに差分が無ければ `*` も消える。 |
-| 半端な Hex 1 桁のまま保存 | その 1 桁は破棄され、ファイルにも履歴にも入らない。 |
-| 別名保存で既存ファイルを選ぶ | 上書きしてよいかを確認する。取り消すと元のファイルも編集もそのまま。 |
-| 行を挿入してから保存し、ファイルを開き直す | 挿入した `20` を含む内容で開く。保存したセッションでは Undo で挿入を戻せる。 |
-| 保存した行を Undo し、同じ位置へもう一度挿入する | 内容が保存ファイルと同じなら、未保存マークと変更色は付かない。 |
-
-置き換えできない環境では、元のファイルと編集を残したまま別名保存を選べます。保存ダイアログの見た目と、既存ファイルを選んだときの確認は macOS と Windows で見てください。
-
-## 検索（実機未確認）
-
-Ctrl+F（macOSは⌘F）または「検索」ラベルのクリックで検索欄に移ります。Enterで検索したあとも続けて検索語を入力できます。画面上部の「検索」に、現在の文字コードの文字列か Hex を入れます。モードは「文字列」と「Hex」です。次の手順は草案で、macOS 実機では未確認です。
-
-| 操作 | 期待すること |
-|---|---|
-| 文字列で `あ` を検索する | 同じレコード内の MS932 `82 A0` だけが一致する。境目をまたぐ並びは一致しない。 |
-| Hex で `82 A0` や `82A0` を検索する | 同じ位置に一致する。奇数桁や 16 進でない文字では移動しない。 |
-| Enter または F3 | 次の一致へ移動し、末尾の次は先頭へ戻る。 |
-| Shift+F3 | 前の一致へ移動し、先頭の前は末尾へ回る。 |
-| 探索中に Esc | その探索では移動しない。確定前の Hex 1 桁も破棄される。 |
-| 一致したセル | 現在の一致と、見えているほかの一致で背景が違う。入力中、選択、空き、現在の一致、ほかの一致、変更済み、FF の順。`00` の文字は灰色。 |
-
-## ファイルごとのタブ（実機未確認）
-
-ファイルメニューの「開く…」は、今のタブを捨てずに新しいタブで開く。同じパスは開いているタブへ移る。最初に開くファイルはレコード長 80・MS932 で、その次のタブは開いた時点のタブのレコード長と文字コードを引き継ぐ。引数なしのサンプルは従来どおり 16・MS932 である。次の手順は草案です。macOS と Windows の実機では未確認です。
-
-| 操作 | 期待すること |
-|---|---|
-| タブ A、D、B の順にクリックして Ctrl+Tab | 表示順で B の右隣の C へ進む。Ctrl+Shift+Tab は左へ進み、端では反対側へ回る。 |
-| タブごとにレコード長、文字コード、カーソル、矩形、スクロール、検索、Undo を変えて切り替える | 戻したタブは、離れる前の位置と履歴のまま。未確定の Hex 1桁は消えている。 |
-| 未保存のタブを閉じる | 保存、破棄、キャンセルを選べる。キャンセルと保存失敗ではタブも元のファイルも残る。保存と破棄ではそのタブだけが閉じる。 |
-| macOS は ⌘、Windows は Ctrl で開く、保存、コピー、貼り付け、Undo、閉じる | その OS のメニュー修飾キーで動く。タブの移動は Ctrl+Tab のまま。 |
-
-## 大きめのサンプルで試す
-
-[samples/review-data.zip](samples/review-data.zip) を展開し、アプリの「ファイル → 開く…」で `.bin` を開きます。画面上部のレコード長に表の値を入力し、Enterで確定してください。
-
-| ファイル | レコード長 | 内容 | 確認に向く操作 |
-|---|---:|---|---|
-| ms932-w80.bin | 80 | 20,000行（1,600,000バイト） | 縦スクロール、行末で2桁入力して次行へ進み、Undo、MS932 の文字プレビュー |
-| ms932-w3000.bin | 3000 | 10,000行＋末尾17バイト（30,000,017バイト） | 実運用幅での横移動、末尾の空きセル |
-| utf8-w10000.bin | 10000 | 320行（3,200,000バイト） | 広いレコードの先頭・中央・右端への移動 |
-
-各完全行の先頭8バイトはASCIIの10進連番、末尾8バイトは同じ番号のASCIIの16進表記です。33〜40列には `00 01 0A 10 20 7F 80 FF` が並びます。実データを含まない合成サンプルです。通しで見る手順は、末尾の受け入れ手順の草案にあります。
-
-## 大きなファイルの縦横移動（実機未確認）
-
-表示範囲をまたぐ連続スクロールは自動テストで確認しています。次の手順は草案です。macOS 実機では未確認です。
-
-| 操作 | 期待すること |
-|---|---|
-| `ms932-w80.bin` をレコード長 80 で開き、ホイール、スクロールバー、上下キーで先頭から末尾まで往復する | レコード長は 80 のまま。行が飛ばない、同じ行が重ならない。末尾の次では止まれる。 |
-| 同じファイルで左右キー、または横スクロールバーで行頭と行末を往復する | 選んでいたレコードから縦位置は動かない。 |
-| `ms932-w3000.bin` をレコード長 3000 で同様に動かす | 末尾 17 バイトの空きセルは編集できない。その手前のバイトは編集・Undo できる。 |
-| `utf8-w10000.bin` をレコード長 10000 で右端まで動かし、文字コードを切り替える | 選んでいたバイトからカーソルは動かない。 |
-
-## 初版の受け入れ手順（草案）
-
-macOS と業務用 Windows で、展開した [samples/review-data.zip](samples/review-data.zip) を同じ順で使う。表計算は macOS では ONLYOFFICE 等、Windows では Excel を使う。日本語 IME は両環境で見る。保存ダイアログと、ほかのアプリがロックしているファイルへの上書き保存は Windows で見る。この節は手順の草案で、実機の結果は書いていない。見えたことと未確認は環境ごとに分けて残す。不具合があれば、セルと押したキー、実際の表示、期待した動きを書き、対応する回帰テストを添える。
-
-`java -jar target/record-hex-editor-0.1.1.jar` に `ms932-w3000.bin` を渡して起動し、レコード長を `3000` にして Enter で確定する。引数で開いた最初のファイルは 80・MS932 で、次に開くファイルはそのときのレコード長と文字コードを引き継ぐ。Eclipse 2025-12 では「Existing Maven Projects」から同じ POM を取り込む。取り込みができるかは、この草案では未確認である。
-
-| 操作 | 期待すること |
-|---|---|
-| 完全行の 33〜40 列（`00 01 0A 10 20 7F 80 FF`）をコピーし、表計算で文字列書式にして貼る。`FF` を `FE` に変えて、同じ範囲の左上へ貼り戻す | その 1 セルが `FE` になる。1 回の Undo で `FF` に戻る。`00` と `0A` は数値や改行にならない。 |
-| 末尾行の空きセルを 1 つ含む矩形をコピーし、表計算を経て同じ左上へ貼り戻す | 空きだったセルは空欄のまま戻り、元のバイトは変わらない。 |
-| 末尾 17 バイトの行（先頭は `TAIL `）で「行を挿入」 | 先頭の `TAIL ` は残り、足りない 2983 バイトが `20` で埋まる。その下に `20` が 3000 バイト増える。増分は 5983 バイト。1 回の Undo で両方戻る。位置がずれただけの既存バイトに変更色は付かない。 |
-| 1 バイトを変えて上書き保存し、Undo してから Redo する | 保存でタイトルの `*` と変更色が消える。Undo で戻り、Redo で消える。ディスクのファイルは Undo では変わらない。 |
-| 検索を Hex にし `5441494C` を入れる。Enter または F3 で探索を始め、カーソルが動く前に Esc を押す | その探索ではカーソルは動かない。 |
-| `ms932-w80.bin` を開き、レコード長を `80` にする。タブごとにカーソル、スクロール、検索を変えて Ctrl+Tab で戻る | 戻したタブは、離れる前の位置、検索、履歴のまま。未確定の Hex 1 桁は消えている。 |
-| 行の途中で日本語 IME から「あ」を確定し、同じ行の最後のセルでもう一度確定する | 途中では MS932 の 2 バイトが上書きされ、1 回の Undo で戻る。最後のセルではバイトは変わらず、Undo は増えない。 |
-| Windows で「別名保存…」を開き、既存ファイルを選んで確認を取り消す | OS 標準の保存ダイアログが出る。取り消すと、元のファイルも編集もそのまま。 |
-| Windows で、別のアプリがロックしているファイルへ上書き保存する | 保存は完了しない。タイトルの `*`、編集、履歴、元のファイルが残る。出たダイアログの文言は、その環境の結果として残す。 |
+Run `scripts/health-check.sh` on macOS or Linux, or `scripts/health-check.ps1` on Windows, to collect JaCoCo coverage, PMD and CPD findings, and ArchUnit dependency metrics. This optional profile requires its Maven dependencies to be available locally or downloadable on the first run. HTML reports are written to `target/site/jacoco` and `target/reports`.
