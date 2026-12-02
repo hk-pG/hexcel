@@ -101,6 +101,7 @@ public final class EditSession implements AutoCloseable {
         ByteSource previous = source;
         try {
             io.write(temp, bytes);
+            io.preservePermissions(temp, replaced, boundPath);
             try {
                 io.replace(temp, replaced);
                 moved = true;

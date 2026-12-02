@@ -10,6 +10,26 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SaveTest {
+    @Test void savesPreserveDestinationOrInheritSourceMode(@TempDir Path dir) throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
+        Path original = Files.write(dir.resolve("original"), new byte[]{1});
+        Path copy = dir.resolve("copy");
+        Path existing = Files.createFile(dir.resolve("existing"));
+        var originalMode = java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--");
+        var destinationMode = java.nio.file.attribute.PosixFilePermissions.fromString("rw-r-----");
+        Files.setPosixFilePermissions(original, originalMode);
+        Files.setPosixFilePermissions(existing, destinationMode);
+        try (var session = open(original)) {
+            session.overwrite(0, (byte) 2);
+            session.save(original);
+            session.save(copy);
+            session.save(existing);
+        }
+        assertEquals(originalMode, Files.getPosixFilePermissions(original));
+        assertEquals(originalMode, Files.getPosixFilePermissions(copy));
+        assertEquals(destinationMode, Files.getPosixFilePermissions(existing));
+    }
+
     @Test void saveUpdatesBaselineAndKeepsUndo(@TempDir Path temp) throws Exception {
         byte[] initial = {0, 1, 2, 3};
         Path path = Files.write(temp.resolve("a.bin"), initial);
