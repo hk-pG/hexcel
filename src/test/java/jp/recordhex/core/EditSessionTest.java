@@ -351,6 +351,86 @@ class EditSessionTest {
         }
     }
 
+    @Test void invalidCellPastTheFileKeepsRedoAndCrBreaksApply() throws Exception {
+        Clipboard clipboard = new Clipboard("test");
+        byte[] six = {0, 1, 2, 3, 4, 5};
+        try (var session = new EditSession(ByteSource.of(six), clipboard)) {
+            session.overwrite(0, (byte) 9);
+            assertEquals(0L, session.undo());
+
+            // Last row has two cells. The third field is past the file, and the fourth is also invalid.
+            clipboard.setContents(new StringSelection("11\t22\tGG\tZZ"), null);
+            PasteResult pastEnd = session.paste(1, 0, 4);
+            assertEquals(PasteResult.Kind.INVALID_CELL, pastEnd.kind());
+            assertEquals(1, pastEnd.row());
+            assertEquals(3, pastEnd.column());
+            assertEquals("GG", pastEnd.value());
+            assertEquals("1行3列の値が不正です: GG", pastEnd.message());
+            assertArrayEquals(six, bytes(session));
+            assertFalse(session.dirty());
+            assertEquals(-1L, session.undo());
+            assertEquals(0L, session.redo());
+            assertEquals(9, session.get(0));
+            session.undo();
+
+            // The second row of the paste does not exist in the file.
+            clipboard.setContents(new StringSelection("41\nGG"), null);
+            assertEquals("2行1列の値が不正です: GG", session.paste(1, 0, 4).message());
+            assertArrayEquals(six, bytes(session));
+            assertFalse(session.dirty());
+            assertEquals(-1L, session.undo());
+            assertEquals(0L, session.redo());
+            assertEquals(9, session.get(0));
+            session.undo();
+
+            clipboard.setContents(new StringSelection("\t"), null);
+            assertNull(session.paste(0, 0, 4).message());
+            assertArrayEquals(six, bytes(session));
+            assertFalse(session.dirty());
+            assertEquals(0L, session.redo());
+            assertEquals(9, session.get(0));
+            session.undo();
+        }
+        byte[] eight = {0, 1, 2, 3, 4, 5, 6, 7};
+        try (var session = new EditSession(ByteSource.of(eight), clipboard)) {
+            clipboard.setContents(new StringSelection("aA\rBb\r"), null);
+            PasteResult cr = session.paste(0, 0, 4);
+            assertNull(cr.message());
+            assertFalse(cr.trimmedRight());
+            assertFalse(cr.trimmedEnd());
+            assertEquals((byte) 0xaa, session.get(0));
+            assertEquals(1, session.get(1));
+            assertEquals((byte) 0xbb, session.get(4));
+            assertEquals(5, session.get(5));
+            assertEquals(0L, session.undo());
+            assertEquals(0, session.get(0));
+            assertEquals(4, session.get(4));
+
+            clipboard.setContents(new StringSelection("Cc\n5d\n"), null);
+            assertNull(session.paste(0, 1, 4).message());
+            assertEquals((byte) 0xcc, session.get(1));
+            assertEquals((byte) 0x5d, session.get(5));
+            assertEquals(2, session.get(2));
+            assertEquals(1L, session.undo());
+            assertEquals(1, session.get(1));
+            assertEquals(5, session.get(5));
+
+            clipboard.setContents(new StringSelection("dD\r\nEe\r\n"), null);
+            PasteResult crlf = session.paste(0, 2, 4);
+            assertNull(crlf.message());
+            assertFalse(crlf.trimmedRight());
+            assertFalse(crlf.trimmedEnd());
+            assertEquals((byte) 0xdd, session.get(2));
+            assertEquals((byte) 0xee, session.get(6));
+            assertEquals(3, session.get(3));
+            assertEquals(7, session.get(7));
+            assertEquals(2L, session.undo());
+            assertEquals(2, session.get(2));
+            assertEquals(6, session.get(6));
+            assertEquals(-1L, session.undo());
+        }
+    }
+
     private static String text(Clipboard clipboard) throws Exception {
         return (String) clipboard.getData(DataFlavor.stringFlavor);
     }
