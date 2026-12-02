@@ -865,21 +865,9 @@ final class HexGrid extends JTable {
 
     private void stepForward(Run run) {
         long size = session.size();
+        // wrapped phase scans [0, origin); first phase scans [cursor, size)
         long end = run.wrapping ? Math.min(Math.max(run.origin, 0), size) : size;
-        if (run.cursor < end) {
-            var scanned = RecordSearch.forward(session, run.width, run.needle, run.cursor, end, budget,
-                    beforeFound, () -> !same(run));
-            if (stop(run, scanned)) return;
-            if (scanned.status() == RecordSearch.Status.FOUND) {
-                apply(run, scanned.match());
-                return;
-            }
-            if (scanned.status() == RecordSearch.Status.MORE) {
-                run.cursor = scanned.resume();
-                SwingUtilities.invokeLater(() -> step(run));
-                return;
-            }
-        }
+        if (run.cursor < end && handleScan(run, scanForward(run, end))) return;
         if (!run.wrapping && run.origin > 0) {
             run.wrapping = true;
             run.cursor = 0;
@@ -892,21 +880,10 @@ final class HexGrid extends JTable {
     private void stepBackward(Run run) {
         long size = session.size();
         if (!run.wrapping) {
-            if (run.cursor >= 0) {
-                var scanned = RecordSearch.backward(session, run.width, run.needle, run.cursor, 0, budget,
-                        beforeFound, () -> !same(run));
-                if (stop(run, scanned)) return;
-                if (scanned.status() == RecordSearch.Status.FOUND) {
-                    apply(run, scanned.match());
-                    return;
-                }
-                if (scanned.status() == RecordSearch.Status.MORE) {
-                    run.cursor = scanned.resume();
-                    SwingUtilities.invokeLater(() -> step(run));
-                    return;
-                }
-            }
+            // first phase scans [0, cursor]
+            if (run.cursor >= 0 && handleScan(run, scanBackward(run, 0))) return;
             if (size > 0 && run.origin < size - 1) {
+                // wrap to the end; wrapped phase scans [origin + 1, size - 1]
                 run.wrapping = true;
                 run.cursor = size - 1;
                 SwingUtilities.invokeLater(() -> step(run));
@@ -916,21 +893,40 @@ final class HexGrid extends JTable {
             return;
         }
         long low = run.origin + 1;
-        if (run.cursor >= low) {
-            var scanned = RecordSearch.backward(session, run.width, run.needle, run.cursor, low, budget,
-                    beforeFound, () -> !same(run));
-            if (stop(run, scanned)) return;
-            if (scanned.status() == RecordSearch.Status.FOUND) {
-                apply(run, scanned.match());
-                return;
-            }
-            if (scanned.status() == RecordSearch.Status.MORE) {
-                run.cursor = scanned.resume();
-                SwingUtilities.invokeLater(() -> step(run));
-                return;
-            }
-        }
+        // wrapped phase scans [origin + 1, cursor]
+        if (run.cursor >= low && handleScan(run, scanBackward(run, low))) return;
         miss(run);
+    }
+
+    private RecordSearch.Step scanForward(Run run, long end) {
+        return RecordSearch.forward(session, run.width, run.needle, run.cursor, end, budget,
+                beforeFound, () -> !same(run));
+    }
+
+    private RecordSearch.Step scanBackward(Run run, long low) {
+        return RecordSearch.backward(session, run.width, run.needle, run.cursor, low, budget,
+                beforeFound, () -> !same(run));
+    }
+
+    /**
+     * Applies one scanned chunk; shared by both directions. First the common abort check
+     * {@link #stop(Run, RecordSearch.Step)} re-tests {@link #same(Run)} (and drops CANCELLED); on
+     * {@link RecordSearch.Status#FOUND} {@link #apply} re-tests it again, and on
+     * {@link RecordSearch.Status#MORE} the cursor resumes. A stale or cancelled run applies nothing.
+     * Returns true when the scan should not fall through to wrapping or a miss.
+     */
+    private boolean handleScan(Run run, RecordSearch.Step scanned) {
+        if (stop(run, scanned)) return true;
+        if (scanned.status() == RecordSearch.Status.FOUND) {
+            apply(run, scanned.match());
+            return true;
+        }
+        if (scanned.status() == RecordSearch.Status.MORE) {
+            run.cursor = scanned.resume();
+            SwingUtilities.invokeLater(() -> step(run));
+            return true;
+        }
+        return false;
     }
 
     private boolean stop(Run run, RecordSearch.Step step) {
