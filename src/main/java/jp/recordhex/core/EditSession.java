@@ -306,74 +306,12 @@ public final class EditSession implements AutoCloseable {
         }
     }
 
+    /** Applies a finished {@link TsvPaste} plan. A rejection never reaches {@link #edit}. */
     private PasteResult pasteText(String text, long originRow, int originColumn, int recordWidth) {
-        WrapLayout layout = new WrapLayout(recordWidth);
-        String body = stripOneTrailingBreak(text);
-        if (body.isEmpty()) return PasteResult.applied(false, false);
-        String[] lines = body.split("\r\n|\n|\r", -1);
-        var indexes = new ArrayList<Long>();
-        var values = new ArrayList<Byte>();
-        boolean trimRight = false;
-        boolean trimEnd = false;
-        for (int r = 0; r < lines.length; r++) {
-            String[] cells = lines[r].split("\t", -1);
-            for (int c = 0; c < cells.length; c++) {
-                String cell = cells[c];
-                if (!cell.isEmpty() && !isHexByte(cell)) return PasteResult.invalid(r + 1, c + 1, cell);
-                long column = (long) originColumn + c;
-                if (column >= layout.width()) {
-                    trimRight = true;
-                    continue;
-                }
-                long logicalRow;
-                try {
-                    logicalRow = Math.addExact(originRow, r);
-                } catch (ArithmeticException ex) {
-                    trimEnd = true;
-                    continue;
-                }
-                long index = layout.index(logicalRow, (int) column, size());
-                if (index < 0) {
-                    trimEnd = true;
-                    continue;
-                }
-                if (cell.isEmpty()) continue;
-                indexes.add(index);
-                values.add(parseHex(cell));
-            }
-        }
-        if (!indexes.isEmpty()) {
-            long[] at = new long[indexes.size()];
-            byte[] bytes = new byte[values.size()];
-            for (int i = 0; i < at.length; i++) {
-                at[i] = indexes.get(i);
-                bytes[i] = values.get(i);
-            }
-            edit(at, bytes);
-        }
-        return PasteResult.applied(trimRight, trimEnd);
-    }
-
-    /** Drops one trailing CR, LF, or CRLF so a spreadsheet's final line break is not an extra row. */
-    private static String stripOneTrailingBreak(String text) {
-        if (text.endsWith("\r\n")) return text.substring(0, text.length() - 2);
-        if (text.endsWith("\n") || text.endsWith("\r")) return text.substring(0, text.length() - 1);
-        return text;
-    }
-
-    private static boolean isHexByte(String cell) {
-        return cell.length() == 2 && hexDigit(cell.charAt(0)) >= 0 && hexDigit(cell.charAt(1)) >= 0;
-    }
-
-    private static byte parseHex(String cell) {
-        return (byte) ((hexDigit(cell.charAt(0)) << 4) | hexDigit(cell.charAt(1)));
-    }
-
-    private static int hexDigit(char c) {
-        if (c >= '0' && c <= '9') return c - '0';
-        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-        return -1;
+        TsvPaste.Plan plan = TsvPaste.plan(text, originRow, originColumn, recordWidth, size());
+        if (plan.result().kind() != PasteResult.Kind.APPLIED) return plan.result();
+        if (plan.indexes().length > 0) edit(plan.indexes(), plan.values());
+        return plan.result();
     }
 
     /**
