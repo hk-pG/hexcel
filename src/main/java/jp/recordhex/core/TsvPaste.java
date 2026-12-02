@@ -1,30 +1,30 @@
 package jp.recordhex.core;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
  * Interprets a rectangular hex TSV and chooses the bytes a paste would write.
  * <p>
- * Parsing, the check of every cell, and the {@link WrapLayout} placement finish before the caller
- * writes anything. Cells past the record's right edge or the end of the file are still checked.
- * This type does not read or change an {@link EditSession}. The session commits an accepted plan
- * through one {@code edit}.
+ * Cells are checked one at a time. The first value that is not blank and not two hex digits stops
+ * the scan, and rows after that cell are not kept. Cells past the record's right edge or the end
+ * of the file are still checked when every earlier cell was valid. This type does not read or
+ * change an {@link EditSession}. The session commits an accepted plan through one {@code edit}.
  */
 final class TsvPaste {
     private TsvPaste() {}
 
     /**
      * Side-effect free. {@code fileSize} is the logical length {@link WrapLayout} uses.
-     * A record width below 1 throws before any cell is judged.
+     * A record width below 1 throws before any cell is judged. An invalid cell returns before
+     * later rows are read.
      */
-    static Plan plan(String text, long originRow, int originColumn, int recordWidth, long fileSize) {
+    static Plan plan(CharSequence text, long originRow, int originColumn, int recordWidth, long fileSize) {
         WrapLayout layout = new WrapLayout(recordWidth);
-        List<List<String>> table = rows(text);
-        PasteResult invalid = firstInvalid(table);
+        int end = endAfterOneTrailingBreak(text);
+        PasteResult invalid = firstInvalid(text, end);
         if (invalid != null) return Plan.rejected(invalid);
-        return place(table, layout, originRow, originColumn, fileSize);
+        return place(text, end, layout, originRow, originColumn, fileSize);
     }
 
     /**
@@ -51,54 +51,42 @@ final class TsvPaste {
         }
     }
 
-    /** One trailing CR, LF, or CRLF is not a row. A trailing tab remains an empty field. */
-    private static List<List<String>> rows(String text) {
-        String body = stripOneTrailingBreak(text);
-        if (body.isEmpty()) return List.of();
-        String[] lines = body.split("\r\n|\n|\r", -1);
-        var table = new ArrayList<List<String>>(lines.length);
-        for (String line : lines) table.add(Arrays.asList(line.split("\t", -1)));
-        return table;
-    }
-
-    /** Drops one trailing CR, LF, or CRLF so a spreadsheet's final line break is not an extra row. */
-    private static String stripOneTrailingBreak(String text) {
-        if (text.endsWith("\r\n")) return text.substring(0, text.length() - 2);
-        if (text.endsWith("\n") || text.endsWith("\r")) return text.substring(0, text.length() - 1);
-        return text;
+    /** One trailing CR, LF, or CRLF is not a row. Looks at the last two characters only. */
+    private static int endAfterOneTrailingBreak(CharSequence text) {
+        int end = text.length();
+        if (end == 0) return 0;
+        char last = text.charAt(end - 1);
+        if (last != '\n' && last != '\r') return end;
+        if (last == '\n' && end >= 2 && text.charAt(end - 2) == '\r') return end - 2;
+        return end - 1;
     }
 
     /** The first non-blank cell that is not two hex digits, including a cell that cannot be written. */
-    private static PasteResult firstInvalid(List<List<String>> table) {
-        for (int r = 0; r < table.size(); r++) {
-            List<String> cells = table.get(r);
-            for (int c = 0; c < cells.size(); c++) {
-                String cell = cells.get(c);
-                if (!cell.isEmpty() && !isHexByte(cell)) return PasteResult.invalid(r + 1, c + 1, cell);
-            }
+    private static PasteResult firstInvalid(CharSequence text, int end) {
+        var cells = new Cells(text, end);
+        while (cells.next()) {
+            if (cells.isBlank() || cells.isHexByte()) continue;
+            return PasteResult.invalid(cells.row() + 1, cells.column() + 1, cells.text());
         }
         return null;
     }
 
-    private static Plan place(List<List<String>> table, WrapLayout layout, long originRow,
+    private static Plan place(CharSequence text, int end, WrapLayout layout, long originRow,
                               int originColumn, long fileSize) {
+        var cells = new Cells(text, end);
         var indexes = new ArrayList<Long>();
         var values = new ArrayList<Byte>();
         boolean trimRight = false;
         boolean trimEnd = false;
-        for (int r = 0; r < table.size(); r++) {
-            List<String> cells = table.get(r);
-            for (int c = 0; c < cells.size(); c++) {
-                String cell = cells.get(c);
-                Target target = locate(layout, originRow, originColumn, fileSize, r, c);
-                if (target.pastRight()) {
-                    trimRight = true;
-                } else if (target.pastEnd()) {
-                    trimEnd = true;
-                } else if (!cell.isEmpty()) {
-                    indexes.add(target.index());
-                    values.add(parseHex(cell));
-                }
+        while (cells.next()) {
+            Target target = locate(layout, originRow, originColumn, fileSize, cells.row(), cells.column());
+            if (target.pastRight()) {
+                trimRight = true;
+            } else if (target.pastEnd()) {
+                trimEnd = true;
+            } else if (!cells.isBlank()) {
+                indexes.add(target.index());
+                values.add(cells.hexByte());
             }
         }
         return Plan.accepted(trimRight, trimEnd, indexes, values);
@@ -136,12 +124,98 @@ final class TsvPaste {
         private boolean pastEnd() { return kind == Kind.END; }
     }
 
-    private static boolean isHexByte(String cell) {
-        return cell.length() == 2 && hexDigit(cell.charAt(0)) >= 0 && hexDigit(cell.charAt(1)) >= 0;
-    }
+    /**
+     * Walks TSV cells inside {@code [0, end)} without keeping them. A tab, CR, LF, or CRLF ends a
+     * cell. The character after CR is not read until the next cell is requested, so a rejected
+     * cell does not pull in the following row. One empty cell remains after a delimiter that is
+     * still inside the range, matching a trailing tab or a blank row.
+     */
+    private static final class Cells {
+        private final CharSequence text;
+        private final int end;
+        private int index;
+        private int from;
+        private int row;
+        private int column;
+        private int cellFrom;
+        private int cellTo;
+        private int cellRow;
+        private int cellColumn;
+        private boolean skipLineFeed;
+        private boolean finished;
 
-    private static byte parseHex(String cell) {
-        return (byte) ((hexDigit(cell.charAt(0)) << 4) | hexDigit(cell.charAt(1)));
+        private Cells(CharSequence text, int end) {
+            this.text = text;
+            this.end = end;
+            this.finished = end == 0;
+        }
+
+        private boolean next() {
+            if (finished) return false;
+            consumePendingLineFeed();
+            int delimiter = findDelimiter();
+            if (delimiter < 0) {
+                publish(from, end);
+                finished = true;
+                return true;
+            }
+            publish(from, delimiter);
+            advancePast(text.charAt(delimiter));
+            return true;
+        }
+
+        /** A CR may be the first half of CRLF. The LF is read only if another cell is requested. */
+        private void consumePendingLineFeed() {
+            if (!skipLineFeed) return;
+            skipLineFeed = false;
+            if (index < end && text.charAt(index) == '\n') index++;
+            from = index;
+        }
+
+        private int findDelimiter() {
+            for (int i = index; i < end; i++) {
+                char c = text.charAt(i);
+                if (c == '\t' || c == '\n' || c == '\r') return i;
+            }
+            return -1;
+        }
+
+        private void publish(int start, int stop) {
+            cellRow = row;
+            cellColumn = column;
+            cellFrom = start;
+            cellTo = stop;
+        }
+
+        private void advancePast(char delimiter) {
+            index = cellTo + 1;
+            from = index;
+            if (delimiter == '\t') {
+                column++;
+                return;
+            }
+            if (delimiter == '\r') skipLineFeed = true;
+            row++;
+            column = 0;
+        }
+
+        private int row() { return cellRow; }
+        private int column() { return cellColumn; }
+        private boolean isBlank() { return cellFrom == cellTo; }
+
+        private boolean isHexByte() {
+            return cellTo - cellFrom == 2
+                    && hexDigit(text.charAt(cellFrom)) >= 0
+                    && hexDigit(text.charAt(cellTo - 1)) >= 0;
+        }
+
+        private byte hexByte() {
+            return (byte) ((hexDigit(text.charAt(cellFrom)) << 4) | hexDigit(text.charAt(cellFrom + 1)));
+        }
+
+        private String text() {
+            return text.subSequence(cellFrom, cellTo).toString();
+        }
     }
 
     private static int hexDigit(char c) {
