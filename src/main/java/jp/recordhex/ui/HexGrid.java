@@ -771,7 +771,10 @@ final class HexGrid extends JTable {
         return encoded == null || encoded.length == 0 ? null : encoded;
     }
 
-    /** Drops an uncommitted nibble and any search still walking this grid. */
+    /**
+     * Drops an uncommitted nibble and any search still walking this grid.
+     * A confirmed hit, its highlight, and the query stay, so Esc only interrupts the walk.
+     */
     void escape() {
         cancelInput();
         abortSearch();
