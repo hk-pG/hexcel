@@ -53,7 +53,14 @@ class RecordSearchTest {
                 assertEquals(0, locate(session, 4, pair, 5, 0, budget, false), budget);
                 assertEquals(6, locate(session, 4, pair, 6, 0, budget, false), budget);
                 assertEquals(6, locate(session, 4, pair, 7, 0, budget, false), budget);
+                assertEquals(2, locate(session, 4, edge, data.length - 1, 0, budget, false), budget);
+                assertEquals(-1, locate(session, 4, across, data.length - 1, 0, budget, false), budget);
+                assertEquals(-1, locate(session, 4, new byte[] {0x05, 0x04}, data.length - 1, 0, budget, false), budget);
                 assertEquals(9, locate(session, 4, overlap, 10, 0, budget, false), budget);
+                assertEquals(9, locate(session, 4, overlap, data.length - 1, 0, budget, false), budget);
+                assertEquals(12, locate(session, 4, tail, data.length - 1, 0, budget, false), budget);
+                assertEquals(-1, locate(session, 4, new byte[] {0x0B, 0x0A}, data.length - 1, 0, budget, false), budget);
+                assertEquals(-1, locate(session, 4, new byte[] {1, 2, 3, 4, 5}, data.length - 1, 0, budget, false), budget);
             }
             assertEquals(RecordSearch.Status.DONE, RecordSearch.forward(session, 4, new byte[0], 0, data.length, 4,
                     null, () -> false).status());
