@@ -1,6 +1,7 @@
 package jp.recordhex.ui;
 
 import java.awt.AWTKeyStroke;
+import java.awt.Color;
 import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.datatransfer.Clipboard;
@@ -21,6 +22,7 @@ import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import jp.recordhex.core.ByteSource;
+import jp.recordhex.core.RecordText;
 import jp.recordhex.ui.ReviewDialogs.CloseChoice;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -671,6 +673,47 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
+    @Test void escapeKeepsTheSearchFieldAndConfirmedHighlights() throws Exception {
+        Charset ms932 = Charset.forName("MS932");
+        byte[] word = RecordText.encode("日本語", ms932);
+        assertNotNull(word);
+        int width = word.length + 1;
+        byte[] data = new byte[width * 2];
+        System.arraycopy(word, 0, data, 0, word.length);
+        System.arraycopy(word, 0, data, width, word.length);
+        ScriptDialogs dialogs = new ScriptDialogs();
+        ReviewApp[] holder = new ReviewApp[1];
+        SwingUtilities.invokeAndWait(() -> {
+            ReviewApp app = app(dialogs);
+            holder[0] = app;
+            app.openSource(ByteSource.of(data), dir.resolve("jp.bin"), "jp.bin");
+            app.applyWidthText(Integer.toString(width));
+            app.applySearch("日本語", false);
+            assertEquals("日本語", app.searchText());
+            app.grid().findNext();
+        });
+        finishSearch(holder[0].grid());
+        SwingUtilities.invokeAndWait(() -> {
+            ReviewApp app = holder[0];
+            HexGrid grid = app.grid();
+            assertEquals(0, grid.currentHit());
+            grid.changeSelection(0, width - 1, false, false);
+            assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 0));
+            assertEquals(HexGrid.HIT_BG, paint(grid, 1, 0));
+            fire(app, "escape-tab");
+            assertEquals("日本語", app.searchText());
+            assertEquals("日本語", grid.searchQuery());
+            assertEquals("文字列", app.searchModeItem());
+            assertEquals(0, grid.currentHit());
+            assertEquals((long) width - 1, grid.selectedIndex());
+            assertFalse(grid.searchRunning());
+            assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 0));
+            assertEquals(HexGrid.HIT_BG, paint(grid, 1, 0));
+            assertEquals(HexGrid.HIT_BG, paint(grid, 1, word.length - 1));
+        });
+        closeQuietly(holder[0], dialogs);
+    }
+
     private static ReviewApp app(ScriptDialogs dialogs) {
         return new ReviewApp(new JPanel(), dialogs, new Clipboard("tabs"));
     }
@@ -708,6 +751,10 @@ class ReviewAppTest {
             }
         }
         fail("unbound " + key);
+    }
+
+    private static Color paint(HexGrid grid, int row, int col) {
+        return grid.prepareRenderer(grid.getCellRenderer(row, col), row, col).getBackground();
     }
 
     private static void finishSearch(HexGrid grid) throws Exception {
