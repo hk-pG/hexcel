@@ -109,51 +109,95 @@ final class EditCommand {
 
     byte[] payload() { return payload; }
 
+    /** Applies this command, or reverses it when {@code forward} is false. */
     void apply(LogicalBytes bytes, boolean forward, HistorySpill spill) {
-        ByteBuffer buf = ByteBuffer.wrap(this.bytes(spill));
-        int head = buf.getInt();
-        if (head < 0) {
+        new Step(bytes, forward).run(ByteBuffer.wrap(this.bytes(spill)));
+    }
+
+    /**
+     * One direction of this command. Inserts and value edits are separate steps so each can be
+     * followed without the other. A saved insert moves a baseline range; an unsaved insert splices
+     * 0x20 and does not mark the bytes that only slide forward.
+     */
+    private final class Step {
+        private final LogicalBytes bytes;
+        private final boolean forward;
+
+        private Step(LogicalBytes bytes, boolean forward) {
+            this.bytes = bytes;
+            this.forward = forward;
+        }
+
+        private void run(ByteBuffer buf) {
+            int head = buf.getInt();
+            if (head < 0) applyInsert(buf, head);
+            else applyValues(buf, head);
+        }
+
+        private void applyInsert(ByteBuffer buf, int head) {
             if (head != INSERT_MARK) throw new IllegalStateException("未知の履歴です");
             long at = buf.getLong();
             int count = buf.getInt();
             buf.get(); // split at edit time; a later save reapplies against the live spans
-            if (baked) {
-                if (forward) {
-                    if (sourceGap == null) throw new IllegalStateException("保存済みの挿入を復元する情報がありません");
-                    bytes.restoreSourceGap(at, sourceGap);
-                } else {
-                    sourceGap = bytes.dropSourceGap(at, count);
-                }
-            } else if (forward) {
-                LogicalBytes.SourceGap hole = bytes.matchingBaselineHole(at, count);
-                if (hole != null) {
-                    bytes.restoreSourceGap(at, hole);
-                    baked = true;
-                    sourceGap = hole;
-                } else {
-                    appliedSplit = bytes.splitsSpan(at);
-                    appliedSplitKnown = true;
-                    bytes.insertGap(at, count, appliedSplit);
-                }
+            if (baked) moveSavedInsert(at, count);
+            else if (forward) redoUnsavedInsert(at, count);
+            else undoUnsavedInsert(at, count);
+        }
+
+        /** A saved insert removes or restores a baseline range. Moved bytes keep their source offsets. */
+        private void moveSavedInsert(long at, int count) {
+            if (forward) {
+                if (sourceGap == null) throw new IllegalStateException("保存済みの挿入を復元する情報がありません");
+                bytes.restoreSourceGap(at, sourceGap);
             } else {
-                if (!appliedSplitKnown) throw new IllegalStateException("挿入の分割位置が未適用です");
-                bytes.removeGap(at, count, appliedSplit);
+                sourceGap = bytes.dropSourceGap(at, count);
             }
-            return;
         }
-        var indexes = new long[head];
-        var before = new byte[head];
-        var after = new byte[head];
-        for (int i = 0; i < head; i++) {
-            indexes[i] = buf.getLong();
-            buf.get(); // baseline captured with the edit; the live baseline decides the override
-            before[i] = buf.get();
-            after[i] = buf.get();
+
+        /** Redo of an insert that was not in the saved file. A hole of the same 0x20 bytes is the baseline. */
+        private void redoUnsavedInsert(long at, int count) {
+            LogicalBytes.SourceGap hole = bytes.matchingBaselineHole(at, count);
+            if (hole != null) {
+                bytes.restoreSourceGap(at, hole);
+                baked = true;
+                sourceGap = hole;
+                return;
+            }
+            appliedSplit = bytes.splitsSpan(at);
+            appliedSplitKnown = true;
+            bytes.insertGap(at, count, appliedSplit);
         }
-        if (forward) {
-            for (int i = 0; i < head; i++) bytes.setValue(indexes[i], after[i]);
-        } else {
-            for (int i = head - 1; i >= 0; i--) bytes.setValue(indexes[i], before[i]);
+
+        private void undoUnsavedInsert(long at, int count) {
+            if (!appliedSplitKnown) throw new IllegalStateException("挿入の分割位置が未適用です");
+            bytes.removeGap(at, count, appliedSplit);
+        }
+
+        private void applyValues(ByteBuffer buf, int count) {
+            var indexes = new long[count];
+            var before = new byte[count];
+            var after = new byte[count];
+            readValues(buf, indexes, before, after);
+            if (forward) writeForward(indexes, after);
+            else writeBackward(indexes, before);
+        }
+
+        /** Skips the baseline byte captured with the edit. The live baseline decides the override. */
+        private void readValues(ByteBuffer buf, long[] indexes, byte[] before, byte[] after) {
+            for (int i = 0; i < indexes.length; i++) {
+                indexes[i] = buf.getLong();
+                buf.get();
+                before[i] = buf.get();
+                after[i] = buf.get();
+            }
+        }
+
+        private void writeForward(long[] indexes, byte[] values) {
+            for (int i = 0; i < indexes.length; i++) bytes.setValue(indexes[i], values[i]);
+        }
+
+        private void writeBackward(long[] indexes, byte[] values) {
+            for (int i = indexes.length - 1; i >= 0; i--) bytes.setValue(indexes[i], values[i]);
         }
     }
 
