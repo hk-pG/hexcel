@@ -34,6 +34,27 @@ class HexGridTest {
         fail("unbound " + key);
     }
 
+    @Test void previewToggleKeepsTheLogicalByteAndHexOnlyCellsSquare() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var session = new EditSession(ByteSource.of(new byte[9]), new Clipboard("test"));
+            var grid = new HexGrid(session, 4, () -> {});
+            grid.reveal(5);
+            grid.setPreviewVisible(false);
+            assertEquals(5, grid.selectedIndex());
+            grid.rewrap(3);
+            assertEquals(grid.getRowHeight(), grid.getCellRect(0, 0, true).width);
+            commitIme(grid, "A");
+            assertFalse(session.dirty());
+            press(grid, KeyStroke.getKeyStroke('4'));
+            press(grid, KeyStroke.getKeyStroke('2'));
+            grid.setPreviewVisible(true);
+            assertEquals(6, grid.selectedIndex());
+            assertEquals("B", grid.previewAt(1, 2));
+            grid.history(false);
+            assertFalse(session.dirty());
+        });
+    }
+
     @Test void twoLineCellsKeepGridLinesAcrossSelectionInputAndRewrap() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             EditSession session = new EditSession(ByteSource.of(new byte[8]), new Clipboard("test"));

@@ -21,6 +21,7 @@ import java.awt.event.HierarchyEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.InputMethodEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.font.TextHitInfo;
 import java.awt.im.InputContext;
@@ -44,6 +45,8 @@ final class HexGrid extends JTable {
     private long laidOutBytes = -1;
     private long pendingIndex = -1;
     private int high;
+    private boolean previewVisible = true;
+    private boolean characterEntry;
     private Charset charset = charset("MS932");
     private String composition = "";
     private long compositionIndex = -1;
@@ -135,6 +138,48 @@ final class HexGrid extends JTable {
         });
     }
 
+    boolean previewVisible() { return previewVisible; }
+
+    void setPreviewVisible(boolean visible) {
+        if (previewVisible == visible) return;
+        cancelInput();
+        characterEntry = false;
+        previewVisible = visible;
+        enableInputMethods(visible);
+        setRowHeight(cellHeight(getColumnModel().getColumn(0).getWidth()));
+        repaint();
+    }
+
+    private int cellHeight(int side) {
+        return previewVisible ? getFontMetrics(getFont()).getHeight() * 2 + 8 : side;
+    }
+
+    @Override protected void processMouseEvent(MouseEvent e) {
+        if (e.getID() == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(e)) {
+            int row = rowAtPoint(e.getPoint());
+            int col = columnAtPoint(e.getPoint());
+            boolean top = previewVisible && row >= 0 && col >= 0
+                    && e.getY() < getCellRect(row, col, true).getCenterY();
+            if (top != characterEntry) cancelInput();
+            characterEntry = top;
+            enableInputMethods(top);
+            repaint();
+        }
+        super.processMouseEvent(e);
+    }
+
+    @Override protected void processKeyEvent(KeyEvent e) {
+        char c = e.getKeyChar();
+        if (characterEntry && e.getID() == KeyEvent.KEY_TYPED && !e.isControlDown()
+                && !e.isMetaDown() && !e.isAltDown() && c != KeyEvent.CHAR_UNDEFINED
+                && !Character.isISOControl(c)) {
+            commitCharacters(String.valueOf(c));
+            e.consume();
+            return;
+        }
+        super.processKeyEvent(e);
+    }
+
     @Override public void setRowHeight(int rowHeight) {
         super.setRowHeight(rowHeight);
         if (rebuilding || window == null || layout == null) return;
@@ -205,7 +250,7 @@ final class HexGrid extends JTable {
     @Override public InputMethodRequests getInputMethodRequests() { return inputMethodRequests; }
 
     @Override protected void processInputMethodEvent(InputMethodEvent event) {
-        if (event.getID() == InputMethodEvent.INPUT_METHOD_TEXT_CHANGED) applyInputMethodText(event);
+        if (previewVisible && event.getID() == InputMethodEvent.INPUT_METHOD_TEXT_CHANGED) applyInputMethodText(event);
         event.consume();
         super.processInputMethodEvent(event);
     }
@@ -231,7 +276,7 @@ final class HexGrid extends JTable {
             JTableHeader header = getTableHeader();
             int headingWidth = header.getFontMetrics(header.getFont()).stringWidth(Integer.toString(width));
             int side = Math.max(Math.max(2 * digitWidth, metrics.getHeight()), headingWidth) + 10;
-            setRowHeight(metrics.getHeight() * 2 + 8);
+            setRowHeight(cellHeight(side));
             window = new RowWindow(layout.rows(session.size()), getRowHeight());
             setModel(new AbstractTableModel() {
                 public int getRowCount() { return window.size(); }
@@ -964,7 +1009,7 @@ final class HexGrid extends JTable {
             hexText = shown;
             characterText = "";
             if (index >= 0 && index == selectedIndex() && !composition.isEmpty()) characterText = composition;
-            else if (index >= 0) characterText = previewAt(row, col);
+            else if (previewVisible && index >= 0) characterText = previewAt(row, col);
             setText("");
             return this;
         }
@@ -972,6 +1017,11 @@ final class HexGrid extends JTable {
         @Override protected void paintComponent(java.awt.Graphics g) {
             super.paintComponent(g);
             FontMetrics fm = g.getFontMetrics();
+            if (!previewVisible) {
+                int baseline = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
+                drawCentered(g, hexText, baseline, hexInk(hexText, getForeground()));
+                return;
+            }
             int pad = 3;
             drawCentered(g, characterText, pad + fm.getAscent(), getForeground());
             drawCentered(g, hexText, pad + fm.getHeight() + fm.getAscent(), hexInk(hexText, getForeground()));

@@ -38,6 +38,7 @@ public final class ReviewApp {
     private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
     private final JTextField width = new JTextField("80", 6);
     private final JComboBox<String> encoding = new JComboBox<>(new String[] {"MS932", "UTF-8"});
+    private final JToggleButton preview = new JToggleButton("文字プレビュー", true);
     private final JTextField searchBox = new JTextField(12);
     private final JComboBox<String> searchMode = new JComboBox<>(new String[] {"文字列", "Hex"});
     private final JTabbedPane tabs = new JTabbedPane();
@@ -131,6 +132,12 @@ public final class ReviewApp {
     private void buildControls() {
         controls.add(new JLabel("レコード長（バイト）"));
         controls.add(width);
+        controls.add(preview);
+        preview.addActionListener(e -> {
+            if (current == null) return;
+            current.grid.setPreviewVisible(preview.isSelected());
+            focusGrid();
+        });
         width.addActionListener(e -> applyWidth());
         controls.add(new JLabel("文字コード"));
         controls.add(encoding);
@@ -343,6 +350,7 @@ public final class ReviewApp {
         syncing = true;
         try {
             if (current == null) return;
+            preview.setSelected(current.grid.previewVisible());
             width.setText(Integer.toString(current.grid.getColumnCount()));
             for (int i = 0; i < encoding.getItemCount(); i++) {
                 if (Charset.forName(encoding.getItemAt(i)).equals(current.grid.charset())) {
@@ -523,6 +531,7 @@ public final class ReviewApp {
 
     private void updateActions() {
         boolean enabled = current != null;
+        preview.setEnabled(enabled);
         for (JMenuItem item : documentActions) item.setEnabled(enabled);
     }
 
