@@ -267,25 +267,12 @@ public final class EditSession implements AutoCloseable {
     /**
      * Copies a rectangle as uppercase hex TSV. Padding cells are empty fields.
      * Rows are separated by LF, and a trailing line break is not added.
+     * {@link TsvCopy} chooses the cells and renders the text. This method only publishes it.
      */
     public void copyRegion(long originRow, int originColumn, int rowCount, int columnCount, int recordWidth) {
-        if (originRow < 0 || originColumn < 0 || rowCount < 1 || columnCount < 1) {
-            throw new IllegalArgumentException();
-        }
-        WrapLayout layout = new WrapLayout(recordWidth);
-        var text = new StringBuilder();
-        for (int r = 0; r < rowCount; r++) {
-            if (r > 0) text.append('\n');
-            long logicalRow = originRow + r;
-            for (int c = 0; c < columnCount; c++) {
-                if (c > 0) text.append('\t');
-                long column = (long) originColumn + c;
-                if (column >= layout.width()) continue;
-                long index = layout.index(logicalRow, (int) column, size());
-                if (index >= 0) text.append(HexFormat.of().withUpperCase().toHexDigits(get(index)));
-            }
-        }
-        clipboard.setContents(new StringSelection(text.toString()), null);
+        TsvCopy.Region region = TsvCopy.region(
+                originRow, originColumn, rowCount, columnCount, recordWidth, size());
+        clipboard.setContents(new StringSelection(TsvCopy.tsv(region, this::get)), null);
     }
 
     /**
