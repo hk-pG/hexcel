@@ -1,0 +1,87 @@
+package jp.recordhex.ui;
+
+import java.awt.*;
+import java.awt.datatransfer.Clipboard;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.nio.file.Path;
+import java.io.RandomAccessFile;
+import javax.swing.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+
+class SearchFocusTest {
+    @Test void typingAfterScrollAndFindStaysInSearch(@TempDir Path dir) throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Requires a desktop or Xvfb");
+        Path path = dir.resolve("large.bin");
+        try (var file = new RandomAccessFile(path.toFile(), "rw")) {
+            file.setLength(30_000_000);
+        }
+        var frame = new JFrame();
+        var holder = new ReviewApp[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                var app = new ReviewApp(frame, new SwingReviewDialogs(frame), new Clipboard("test"));
+                holder[0] = app;
+                try {
+                    app.openPath(path);
+                } catch (java.io.IOException ex) {
+                    throw new java.io.UncheckedIOException(ex);
+                }
+                frame.setSize(1080, 400);
+                frame.setVisible(true);
+                var bar = app.scrollAt(0).getVerticalScrollBar();
+                bar.setValue(bar.getMaximum());
+                app.grid().requestFocusInWindow();
+            });
+            Robot robot = new Robot();
+            robot.setAutoDelay(35);
+            robot.waitForIdle();
+            Point[] at = new Point[1];
+            SwingUtilities.invokeAndWait(() -> {
+                var controls = (JPanel) ((BorderLayout) frame.getContentPane().getLayout())
+                        .getLayoutComponent(BorderLayout.NORTH);
+                for (Component c : controls.getComponents()) {
+                    if (c instanceof JLabel l && "検索".equals(l.getText())) {
+                        at[0] = l.getLabelFor().getLocationOnScreen();
+                    }
+                }
+            });
+            robot.mouseMove(at[0].x + 5, at[0].y + 5);
+            robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+            robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+            for (int key : new int[]{KeyEvent.VK_H, KeyEvent.VK_I, KeyEvent.VK_T, KeyEvent.VK_MINUS,
+                    KeyEvent.VK_A, KeyEvent.VK_A, KeyEvent.VK_ENTER, KeyEvent.VK_B, KeyEvent.VK_B}) {
+                robot.keyPress(key);
+                robot.keyRelease(key);
+            }
+            robot.waitForIdle();
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals("hit-aabb", holder[0].searchText());
+                assertFalse(holder[0].session().dirty());
+                holder[0].grid().requestFocusInWindow();
+            });
+            robot.waitForIdle();
+            int mod = ReviewApp.menuShortcutMask() == InputEvent.META_DOWN_MASK ? KeyEvent.VK_META : KeyEvent.VK_CONTROL;
+            robot.keyPress(mod);
+            robot.keyPress(KeyEvent.VK_F);
+            robot.keyRelease(KeyEvent.VK_F);
+            robot.keyRelease(mod);
+            robot.keyPress(KeyEvent.VK_A);
+            robot.keyRelease(KeyEvent.VK_A);
+            robot.waitForIdle();
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals("a", holder[0].searchText());
+                assertFalse(holder[0].session().dirty());
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                if (holder[0] != null) holder[0].grid().escape();
+                frame.dispose();
+            });
+            if (holder[0] != null) holder[0].session().close();
+        }
+    }
+}

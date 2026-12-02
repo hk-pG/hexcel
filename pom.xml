@@ -4,6 +4,7 @@
   <artifactId>record-hex-editor</artifactId>
   <version>0.1.1</version>
   <properties>
+    <java.awt.headless>true</java.awt.headless>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>21</maven.compiler.release>
   </properties>
@@ -33,7 +34,7 @@
         <version>3.5.4</version>
         <configuration>
           <systemPropertyVariables>
-            <java.awt.headless>true</java.awt.headless>
+            <java.awt.headless>${java.awt.headless}</java.awt.headless>
           </systemPropertyVariables>
         </configuration>
       </plugin>

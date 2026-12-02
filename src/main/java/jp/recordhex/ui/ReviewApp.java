@@ -113,6 +113,7 @@ public final class ReviewApp {
         action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, () -> { if (current != null) current.grid.history(true); }, true);
         action(edit, "コピー", KeyEvent.VK_C, shortcut, () -> { if (current != null) current.grid.copy(); }, true);
         action(edit, "貼り付け", KeyEvent.VK_V, shortcut, () -> { if (current != null) current.grid.paste(); }, true);
+        action(edit, "検索欄へ移動", KeyEvent.VK_F, shortcut, this::focusSearch, true);
         JMenuItem insertRow = edit.add("行を挿入");
         insertRow.addActionListener(e -> { if (current != null) current.grid.insertRecord(); });
         documentActions.add(insertRow);
@@ -138,7 +139,12 @@ public final class ReviewApp {
             current.grid.setCharset(selectedCharset());
             current.grid.requestFocusInWindow();
         });
-        controls.add(new JLabel("検索"));
+        JLabel searchLabel = new JLabel("検索");
+        searchLabel.setLabelFor(searchBox);
+        searchLabel.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mousePressed(java.awt.event.MouseEvent e) { focusSearch(); }
+        });
+        controls.add(searchLabel);
         controls.add(searchBox);
         controls.add(searchMode);
         searchBox.setToolTipText("Enter か F3 で次、Shift+F3 で前。Esc で探索を中断");
@@ -151,11 +157,10 @@ public final class ReviewApp {
             pushSearch();
             if (current == null) return;
             current.grid.findNext();
-            current.grid.requestFocusInWindow();
         });
         searchMode.addActionListener(e -> {
             pushSearch();
-            if (!syncing && current != null) current.grid.requestFocusInWindow();
+            if (!syncing && current != null) focusSearch();
         });
     }
 
@@ -519,6 +524,13 @@ public final class ReviewApp {
     private void updateActions() {
         boolean enabled = current != null;
         for (JMenuItem item : documentActions) item.setEnabled(enabled);
+    }
+
+    private void focusSearch() {
+        if (current == null) return;
+        current.grid.cancelInput();
+        searchBox.requestFocusInWindow();
+        searchBox.selectAll();
     }
 
     private void focusGrid() {
