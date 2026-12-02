@@ -7,6 +7,10 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.Set;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 
@@ -35,6 +39,24 @@ class SaveIo {
             }
             channel.force(true);
         }
+    }
+
+    /** Existing destinations keep their mode. A new Save As copy inherits its source mode. */
+    void preservePermissions(Path temp, Path target, Path source) throws IOException {
+        var view = Files.getFileAttributeView(temp, PosixFileAttributeView.class);
+        if (view == null) return;
+        Set<PosixFilePermission> mode;
+        try {
+            mode = Files.getPosixFilePermissions(target);
+        } catch (NoSuchFileException missingTarget) {
+            if (source == null || Files.getFileAttributeView(source, PosixFileAttributeView.class) == null) return;
+            try {
+                mode = Files.getPosixFilePermissions(source);
+            } catch (NoSuchFileException missingSource) {
+                return;
+            }
+        }
+        view.setPermissions(mode);
     }
 
     /**
