@@ -24,6 +24,38 @@ java -jar target/record-hex-editor-0.1.1.jar
 
 JAR単体をダウンロードした場合は、保存先で `java -jar record-hex-editor-0.1.1.jar` を実行します。ファイルパスを引数に渡すと80バイト幅で開きます。Eclipse 2025-12では「Existing Maven Projects」から取り込めます。
 
+## コードの健康診断（手動）
+
+この計測は `-Pmetrics` のときだけ走ります。普段の `mvn test` と `mvn -o test` の依存関係、テスト数、`java.awt.headless` の初期値はそのままです。見たいとき、リポジトリ直下で実行します。
+
+```sh
+scripts/health-check.sh
+```
+
+Windows では `scripts/health-check.ps1` です。どちらも `mvn -B -Pmetrics clean test pmd:pmd pmd:cpd` を実行し、終わったら標準出力へ短い要約を出します。初回は JaCoCo、PMD、ArchUnit をダウンロードするため、ネットが要ります。
+
+PMD や CPD に指摘があっても終了コードは 0 です。終了コードが 0 以外になるのは、ビルドかテストが失敗したときです。
+
+| 数 | 意味 |
+|---|---|
+| JaCoCo の instruction | テストが実行したバイトコード命令の割合 |
+| branch | 条件分岐のうち、通った枝の割合 |
+| line | 実行されたソース行の割合 |
+| PMD | 複雑さや巨大クラスなど、設計・規模ルールの指摘件数。ルールごとの件数と、指摘が多いクラスの上位約10件。しきい値は PMD 7 の初期値 |
+| CPD | 100トークン以上そろった重複の組数 |
+| サイクル | `jp.recordhex` 直下のパッケージ（いまは `core` と `ui`）の依存に循環があるか。`none` は循環なし |
+| Ca | そのパッケージに依存している他パッケージの数（求心性結合） |
+| Ce | そのパッケージが依存している他パッケージの数（遠心性結合） |
+| Instability | `Ce / (Ca + Ce)`。1 に近いほど外へ依存し、0 に近いほど外から使われる。依存が無いときは 1 |
+| Abstractness | 外から見える型のうち、抽象クラスとインターフェースの割合 |
+| Distance | `\|Abstractness + Instability - 1\|`。安定なら抽象、不安定なら具象、という主系列からのずれ。0 に近いほどその並びに沿う |
+| CCD | 各パッケージから推移的に届くパッケージ数（自分を含む）の合計 |
+| ACD | CCD をパッケージ数で割った値 |
+| RACD | ACD をパッケージ数で割った値 |
+| NCCD | 同じ数のパッケージを平衡二分木にしたときの CCD に対する比。1 前後なら依存の広がりが木に近い |
+
+HTML は `target/site/jacoco/index.html`、`target/reports/pmd.html`、`target/reports/cpd.html` です。パッケージごとの Ca から NCCD までは `target/metrics/archunit-metrics.txt` にも書いてあり、要約にその内容が出ます。
+
 ## 1回目のGUIレビュー
 
 | 操作 | 観察すること |
