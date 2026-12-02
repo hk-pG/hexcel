@@ -509,61 +509,77 @@ final class HexGrid extends JTable {
         }
     }
 
+    /**
+     * Rows to slide and the viewport y when that slide is applied in full.
+     * A remainder shorter than one row stays inside the viewport; it is not rounded up to a row.
+     */
+    record PixelScroll(long rows, int viewY) {}
+
+    /**
+     * Decides how a pixel delta past the current view wraps into whole rows.
+     * Does not move the logical window or the viewport.
+     */
+    static PixelScroll pixelScroll(int delta, int viewY, int maxY, int rowHeight) {
+        int stride = Math.max(1, rowHeight);
+        if (delta > 0) return scrollDown(delta, viewY, maxY, stride);
+        if (delta < 0) return scrollUp(delta, viewY, maxY, stride);
+        return new PixelScroll(0, clampView(viewY, maxY));
+    }
+
+    private static PixelScroll scrollDown(int delta, int viewY, int maxY, int stride) {
+        long target = (long) viewY + delta;
+        if (target <= maxY) return new PixelScroll(0, clampView((int) target, maxY));
+        long excess = target - maxY;
+        long rows = excess / stride;
+        long rem = excess % stride;
+        if (rem == 0) return new PixelScroll(rows, clampView(maxY, maxY));
+        return new PixelScroll(rows + 1, clampView(maxY - (int) (stride - rem), maxY));
+    }
+
+    private static PixelScroll scrollUp(int delta, int viewY, int maxY, int stride) {
+        long target = (long) viewY + delta;
+        if (target >= 0) return new PixelScroll(0, clampView((int) target, maxY));
+        long excess = -target;
+        long rows = -(excess / stride);
+        long rem = excess % stride;
+        if (rem == 0) return new PixelScroll(rows, clampView(0, maxY));
+        return new PixelScroll(rows - 1, clampView((int) (stride - rem), maxY));
+    }
+
+    private static int clampView(int viewY, int maxY) {
+        return Math.max(0, Math.min(maxY, viewY));
+    }
+
+    /**
+     * Viewport y after the window reports how far it actually slid.
+     * {@code -1} means the viewport stays where it is, which is what happens at the start or end of the file.
+     */
+    static int reflectedViewY(long requestedRows, long appliedRows, int plannedY, int maxY) {
+        if (appliedRows == 0) return -1;
+        if (appliedRows == requestedRows) return plannedY;
+        return appliedRows > 0 ? maxY : 0;
+    }
+
     /** Applies a pixel delta that does not fit in the current view, wrapping rows into the viewport. */
     private void moveByPixels(int delta) {
         if (delta == 0 || window == null || window.size() == 0) return;
-        int stride = Math.max(1, getRowHeight());
         JViewport viewport = enclosingViewport();
-        int y = viewport == null ? 0 : viewport.getViewPosition().y;
+        int viewY = viewport == null ? 0 : viewport.getViewPosition().y;
         int maxY = viewport == null ? 0 : Math.max(0, getPreferredSize().height - viewport.getExtentSize().height);
-        long rows;
-        int newY;
-        if (delta > 0) {
-            long target = (long) y + delta;
-            if (target <= maxY) {
-                rows = 0;
-                newY = (int) target;
-            } else {
-                long excess = target - maxY;
-                rows = excess / stride;
-                long rem = excess % stride;
-                if (rem != 0) {
-                    rows++;
-                    newY = maxY - (int) (stride - rem);
-                } else {
-                    newY = maxY;
-                }
-            }
-        } else {
-            long target = (long) y + delta;
-            if (target >= 0) {
-                rows = 0;
-                newY = (int) target;
-            } else {
-                long excess = -target;
-                rows = -(excess / stride);
-                long rem = excess % stride;
-                if (rem != 0) {
-                    rows--;
-                    newY = (int) (stride - rem);
-                } else {
-                    newY = 0;
-                }
-            }
-        }
-        newY = Math.max(0, Math.min(maxY, newY));
+        reflectScroll(viewport, pixelScroll(delta, viewY, maxY, getRowHeight()), maxY);
+    }
+
+    /** Slides the logical window, then shows the y chosen for the distance that actually moved. */
+    private void reflectScroll(JViewport viewport, PixelScroll planned, int maxY) {
         scrolling = true;
         try {
             long before = window.first();
-            if (rows != 0) slide(rows);
-            long applied = window.first() - before;
-            if (applied == 0) return;
-            int wrapped = applied == rows ? newY : (applied > 0 ? maxY : 0);
-            if (viewport != null && wrapped != viewport.getViewPosition().y) {
-                Point pos = viewport.getViewPosition();
-                pos.y = wrapped;
-                viewport.setViewPosition(pos);
-            }
+            if (planned.rows() != 0) slide(planned.rows());
+            int nextY = reflectedViewY(planned.rows(), window.first() - before, planned.viewY(), maxY);
+            if (nextY < 0 || viewport == null || nextY == viewport.getViewPosition().y) return;
+            Point pos = viewport.getViewPosition();
+            pos.y = nextY;
+            viewport.setViewPosition(pos);
         } finally {
             scrolling = false;
         }
@@ -988,6 +1004,51 @@ final class HexGrid extends JTable {
         }
     }
 
+    private Color cellBackground(JTable table, boolean selected, long index, String shown) {
+        boolean current = coversCurrent(index);
+        return background(table.getBackground(), inputAt(index), selected, index < 0, current,
+                otherHit(index, current), changedAt(index), "FF".equals(shown));
+    }
+
+    /** Input, including an uncommitted nibble or an IME composition, outranks every other color. */
+    private boolean inputAt(long index) {
+        return index >= 0 && (index == pendingIndex || composingAt(index));
+    }
+
+    private boolean composingAt(long index) {
+        return index == compositionIndex && !composition.isEmpty();
+    }
+
+    private boolean otherHit(long index, boolean current) {
+        return !current && coversAny(index);
+    }
+
+    private boolean changedAt(long index) {
+        return index >= 0 && session.changed(index);
+    }
+
+    private String characterLine(long index, int row, int col) {
+        if (showsComposition(index)) return composition;
+        if (previewVisible && index >= 0) return previewAt(row, col);
+        return "";
+    }
+
+    private boolean showsComposition(long index) {
+        return index >= 0 && index == selectedIndex() && !composition.isEmpty();
+    }
+
+    private static String shownText(Object value) {
+        return value == null ? "" : value.toString();
+    }
+
+    private static Color ink(JTable table, Color background) {
+        return background.equals(table.getBackground()) ? table.getForeground() : INK;
+    }
+
+    private static String unreadableTip(Object value) {
+        return "!".equals(value) ? "ファイルを読み取れません" : null;
+    }
+
     private final class CellRenderer extends DefaultTableCellRenderer {
         private String characterText = "";
         private String hexText = "";
@@ -997,19 +1058,13 @@ final class HexGrid extends JTable {
             super.getTableCellRendererComponent(table, value, selected, focus, row, col);
             setHorizontalAlignment(CENTER);
             long index = indexAt(row, col);
-            boolean composing = index >= 0 && index == compositionIndex && !composition.isEmpty();
-            boolean input = index >= 0 && (index == pendingIndex || composing);
-            boolean current = coversCurrent(index);
-            String shown = value == null ? "" : value.toString();
-            Color background = background(table.getBackground(), input, selected, index < 0, current,
-                    !current && coversAny(index), index >= 0 && session.changed(index), "FF".equals(shown));
+            String shown = shownText(value);
+            Color background = cellBackground(table, selected, index, shown);
             setBackground(background);
-            setForeground(background.equals(table.getBackground()) ? table.getForeground() : INK);
-            setToolTipText("!".equals(value) ? "ファイルを読み取れません" : null);
+            setForeground(ink(table, background));
+            setToolTipText(unreadableTip(value));
             hexText = shown;
-            characterText = "";
-            if (index >= 0 && index == selectedIndex() && !composition.isEmpty()) characterText = composition;
-            else if (previewVisible && index >= 0) characterText = previewAt(row, col);
+            characterText = characterLine(index, row, col);
             setText("");
             return this;
         }
