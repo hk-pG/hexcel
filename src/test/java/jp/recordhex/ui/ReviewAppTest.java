@@ -395,6 +395,65 @@ class ReviewAppTest {
         if (holder[1] != null) closeQuietly(holder[1], new ScriptDialogs());
     }
 
+    @Test void newTabInheritsTheCurrentCharsetWithoutGuessingBytes() throws Exception {
+        // 「あ」 in UTF-8 and in MS932. Opening must keep the current charset and the stored bytes.
+        byte[] utf8A = {(byte) 0xE3, (byte) 0x81, (byte) 0x82};
+        byte[] ms932A = {(byte) 0x82, (byte) 0xA0};
+        Path utf8 = dir.resolve("utf8.txt");
+        Path ms932 = dir.resolve("ms932.txt");
+        Path plain = dir.resolve("plain.bin");
+        Files.write(utf8, utf8A);
+        Files.write(ms932, ms932A);
+        Files.write(plain, new byte[] {0x41});
+        ScriptDialogs dialogs = new ScriptDialogs();
+        ReviewApp[] holder = new ReviewApp[1];
+        SwingUtilities.invokeAndWait(() -> {
+            ReviewApp app = app(dialogs);
+            holder[0] = app;
+            try {
+                app.openSample();
+                assertEquals(Charset.forName("MS932"), app.grid().charset());
+
+                dialogs.open = utf8;
+                app.menuItem("開く…").doClick();
+                assertEquals(2, app.tabCount());
+                assertEquals(1, app.selectedIndex());
+                assertEquals(Charset.forName("MS932"), app.grid().charset());
+                assertEquals(Charset.forName("MS932"), app.gridAt(0).charset());
+                assertEquals((byte) 0xE3, app.session().get(0));
+                assertEquals((byte) 0x81, app.session().get(1));
+                assertEquals((byte) 0x82, app.session().get(2));
+                assertFalse(app.session().dirty());
+
+                app.applyCharset("UTF-8");
+                dialogs.open = ms932;
+                app.menuItem("開く…").doClick();
+                assertEquals(3, app.tabCount());
+                assertEquals(2, app.selectedIndex());
+                assertEquals(StandardCharsets.UTF_8, app.grid().charset());
+                assertEquals(StandardCharsets.UTF_8, app.gridAt(1).charset());
+                assertEquals((byte) 0x82, app.session().get(0));
+                assertEquals((byte) 0xA0, app.session().get(1));
+                assertFalse(app.session().dirty());
+
+                app.select(0);
+                assertEquals(Charset.forName("MS932"), app.grid().charset());
+                app.openPath(plain);
+                assertEquals(4, app.tabCount());
+                assertEquals(3, app.selectedIndex());
+                assertEquals(Charset.forName("MS932"), app.grid().charset());
+                assertEquals(Charset.forName("MS932"), app.gridAt(0).charset());
+                assertEquals(StandardCharsets.UTF_8, app.gridAt(1).charset());
+                assertEquals(StandardCharsets.UTF_8, app.gridAt(2).charset());
+                assertEquals((byte) 0x41, app.session().get(0));
+                assertFalse(app.session().dirty());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        closeQuietly(holder[0], dialogs);
+    }
+
     @Test void closeCancelAndFailedSaveLeaveTheTab() throws Exception {
         Path folder = Files.createTempDirectory(dir, "doc");
         Path file = folder.resolve("a.bin");
