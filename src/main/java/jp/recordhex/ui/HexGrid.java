@@ -150,8 +150,11 @@ final class HexGrid extends JTable {
         repaint();
     }
 
+    /** Character line plus hex line, or one square cell when the preview is hidden. */
     private int cellHeight(int side) {
-        return previewVisible ? getFontMetrics(getFont()).getHeight() * 2 + 8 : side;
+        if (!previewVisible) return side;
+        int line = Math.max(1, getFontMetrics(getFont()).getHeight());
+        return line * 2 + 8;
     }
 
     @Override protected void processMouseEvent(MouseEvent e) {
@@ -696,10 +699,31 @@ final class HexGrid extends JTable {
     /** Rebuilds the row window after a splice. Byte positions stay with WrapLayout. */
     private void adoptSize() {
         if (session.size() == laidOutBytes) return;
+        int height = rowHeightForCharacters();
+        if (getRowHeight() != height) super.setRowHeight(height);
         window = new RowWindow(layout.rows(session.size()), getRowHeight());
         laidOutBytes = session.size();
         invalidatePreview();
         ((AbstractTableModel) getModel()).fireTableDataChanged();
+        if (insertedRowIsShorter()) {
+            super.setRowHeight(getRowHeight());
+            window = new RowWindow(layout.rows(session.size()), getRowHeight());
+            ((AbstractTableModel) getModel()).fireTableDataChanged();
+        }
+    }
+
+    /** The uniform height, never shorter than the character line and the hex line. */
+    private int rowHeightForCharacters() {
+        if (getColumnCount() == 0) return getRowHeight();
+        return Math.max(getRowHeight(), cellHeight(getColumnModel().getColumn(0).getWidth()));
+    }
+
+    /** A row added by the model can keep a shorter per-row height than the others. */
+    private boolean insertedRowIsShorter() {
+        int rows = getRowCount();
+        if (rows == 0) return false;
+        int uniform = getRowHeight();
+        return super.getRowHeight(0) < uniform || super.getRowHeight(rows - 1) < uniform;
     }
 
     /**
@@ -1074,6 +1098,7 @@ final class HexGrid extends JTable {
 
         @Override protected void paintComponent(java.awt.Graphics g) {
             super.paintComponent(g);
+            g.setFont(getFont());
             FontMetrics fm = g.getFontMetrics();
             if (!previewVisible) {
                 int baseline = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();

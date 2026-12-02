@@ -41,22 +41,28 @@ class SaveIo {
         }
     }
 
-    /** Existing destinations keep their mode. A new Save As copy inherits its source mode. */
-    void preservePermissions(Path temp, Path target, Path source) throws IOException {
+    /**
+     * The saved file inherits the original file's mode.
+     * With no original file, an existing destination keeps its mode so the temp file's
+     * default owner-only mode does not replace it.
+     */
+    void preservePermissions(Path temp, Path destination, Path original) throws IOException {
         var view = Files.getFileAttributeView(temp, PosixFileAttributeView.class);
         if (view == null) return;
-        Set<PosixFilePermission> mode;
-        try {
-            mode = Files.getPosixFilePermissions(target);
-        } catch (NoSuchFileException missingTarget) {
-            if (source == null || Files.getFileAttributeView(source, PosixFileAttributeView.class) == null) return;
-            try {
-                mode = Files.getPosixFilePermissions(source);
-            } catch (NoSuchFileException missingSource) {
-                return;
-            }
-        }
+        Set<PosixFilePermission> mode = posixMode(original);
+        if (mode == null) mode = posixMode(destination);
+        if (mode == null) return;
         view.setPermissions(mode);
+    }
+
+    private static Set<PosixFilePermission> posixMode(Path path) throws IOException {
+        if (path == null) return null;
+        if (Files.getFileAttributeView(path, PosixFileAttributeView.class) == null) return null;
+        try {
+            return Files.getPosixFilePermissions(path);
+        } catch (NoSuchFileException missing) {
+            return null;
+        }
     }
 
     /**
