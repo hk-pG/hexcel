@@ -632,7 +632,12 @@ final class HexGrid extends JTable {
         invalidatePreview();
         long index = forward ? session.redo() : session.undo();
         adoptSize();
-        reveal(index);
+        if (session.size() == 0) {
+            offscreenRow = -1;
+            clearSelection();
+        } else {
+            reveal(index);
+        }
         repaint();
         onChange.run();
     }
@@ -693,6 +698,48 @@ final class HexGrid extends JTable {
         abortSearch();
         adoptSize();
         reveal(caret);
+        onChange.run();
+    }
+
+    /** True when a cell or logical row is selected on a non-empty file. */
+    boolean hasLogicalSelection() {
+        return session.size() > 0 && selectedIndex() >= 0;
+    }
+
+    /**
+     * Deletes whole rows covered by the current selection at the current width, as one undo step.
+     * 1 cell -> its row; rectangular -> all rows from top to bottom edge, regardless of columns.
+     * An uncommitted nibble or IME composition is cancelled first. Rectangle selection is cleared.
+     * Afterwards the caret moves to column 0 of the original first removed row if a following
+     * record remains, else column 0 of the last remaining row; an empty file clears selection.
+     */
+    void deleteRecord() {
+        cancelInput();
+        if (session.size() == 0) return;
+        int[] rows = getSelectedRows();
+        long firstRow;
+        long lastRow;
+        if (rows.length > 0) {
+            firstRow = window.logical(rows[0]);
+            lastRow = window.logical(rows[rows.length - 1]);
+        } else if (offscreenRow >= 0) {
+            firstRow = lastRow = offscreenRow;
+        } else {
+            return;
+        }
+        long target = session.deleteRecords(firstRow, lastRow, layout.width());
+        currentHit = -1;
+        hitRow = Long.MIN_VALUE;
+        abortSearch();
+        adoptSize();
+        if (target < 0) {
+            offscreenRow = -1;
+            clearSelection();
+        } else {
+            reveal(target);
+        }
+        invalidatePreview();
+        repaint();
         onChange.run();
     }
 

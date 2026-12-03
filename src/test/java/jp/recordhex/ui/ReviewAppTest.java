@@ -936,6 +936,12 @@ class ReviewAppTest {
         return new ReviewApp(new JPanel(), dialogs, new Clipboard("tabs"));
     }
 
+    private static byte[] bytesOf(jp.recordhex.core.EditSession session) {
+        byte[] out = new byte[Math.toIntExact(session.size())];
+        for (int i = 0; i < out.length; i++) out[i] = session.get(i);
+        return out;
+    }
+
     private static void closeQuietly(ReviewApp app, ScriptDialogs dialogs) throws Exception {
         if (app == null || app.tabCount() == 0) return;
         SwingUtilities.invokeAndWait(() -> {
@@ -1017,5 +1023,45 @@ class ReviewAppTest {
             errors.add(title + " " + message);
             notices.add(title + " " + message);
         }
+    }
+
+    @Test void deleteRecordMenuDeletesSelectedRowsAndIsDisabledWithoutSelection() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+                ReviewApp app = app(new ScriptDialogs());
+                app.openSource(ByteSource.of(new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}), null, "x");
+                HexGrid grid = app.grid();
+                app.applyWidthText("4");
+
+                javax.swing.JMenuItem item = app.menuItem("レコードを削除");
+                assertNotNull(item);
+
+                // no selection -> disabled
+                grid.clearSelection();
+                assertFalse(app.menuItem("レコードを削除").isEnabled(), "no selection");
+
+                // single cell -> enabled
+                grid.changeSelection(1, 1, false, false);
+                assertTrue(app.menuItem("レコードを削除").isEnabled());
+
+                // rectangular multi-row -> delete all covered rows in one undo step
+                grid.changeSelection(1, 0, false, false);
+                grid.changeSelection(2, 3, false, true);
+                app.menuItem("レコードを削除").doClick();
+                assertEquals(4, app.session().size());
+                assertArrayEquals(new byte[] {1, 2, 3, 4}, bytesOf(app.session()));
+                // undo restores
+                app.menuItem("元に戻す").doClick();
+                assertEquals(12, app.session().size());
+        });
+    }
+
+    @Test void deleteRecordMenuDisabledOnEmptyFile() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+                ReviewApp app = app(new ScriptDialogs());
+                app.openSource(ByteSource.of(new byte[0]), null, "empty");
+                app.menuItem("レコードを削除").doClick(); // no-op
+                assertEquals(0, app.session().size());
+                assertFalse(app.menuItem("レコードを削除").isEnabled());
+        });
     }
 }

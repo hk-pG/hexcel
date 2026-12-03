@@ -47,6 +47,7 @@ public final class ReviewApp {
     private final JToggleButton preview = new JToggleButton("文字プレビュー", true);
     private final JTextField searchBox = new JTextField(12);
     private final JComboBox<String> searchMode = new JComboBox<>(new String[] {"文字列", "Hex"});
+    private JMenuItem deleteRecordItem;
     private final JTabbedPane tabs = new JTabbedPane();
     private final List<Doc> docs = new ArrayList<>();
     private Doc current;
@@ -131,6 +132,16 @@ public final class ReviewApp {
         JMenuItem insertRow = edit.add("行を挿入");
         insertRow.addActionListener(e -> { if (current != null) current.grid.insertRecord(); });
         documentActions.add(insertRow);
+        JMenuItem deleteRecord = edit.add("レコードを削除");
+        deleteRecord.addActionListener(e -> { if (current != null) current.grid.deleteRecord(); });
+        documentActions.add(deleteRecord);
+        this.deleteRecordItem = deleteRecord;
+        // re-evaluate enablement when the menu opens; selection may have changed
+        edit.addMenuListener(new javax.swing.event.MenuListener() {
+            public void menuSelected(javax.swing.event.MenuEvent e) { updateActions(); }
+            public void menuDeselected(javax.swing.event.MenuEvent e) {}
+            public void menuCanceled(javax.swing.event.MenuEvent e) {}
+        });
         bar.add(file);
         bar.add(edit);
     }
@@ -361,6 +372,8 @@ public final class ReviewApp {
         reserveCtrlTab(grid);
         FileDrop.install(grid, this::openDropped);
         grid.setNotice(this::showPasteNotice);
+        grid.getSelectionModel().addListSelectionListener(e -> updateActions());
+        grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions());
         Doc doc = new Doc(session, grid, new JScrollPane(grid), label);
         docs.add(doc);
         adjusting = true;
@@ -602,6 +615,9 @@ public final class ReviewApp {
         boolean enabled = current != null;
         preview.setEnabled(enabled);
         for (JMenuItem item : documentActions) item.setEnabled(enabled);
+        if (deleteRecordItem != null) {
+            deleteRecordItem.setEnabled(enabled && current.grid.hasLogicalSelection());
+        }
     }
 
     private void focusSearch() {
