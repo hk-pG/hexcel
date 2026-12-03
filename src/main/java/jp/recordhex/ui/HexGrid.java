@@ -47,6 +47,7 @@ final class HexGrid extends JTable {
     private int high;
     private boolean previewVisible = true;
     private boolean characterEntry;
+    private boolean focused;
     private Charset charset = charset("MS932");
     private String composition = "";
     private long compositionIndex = -1;
@@ -74,6 +75,12 @@ final class HexGrid extends JTable {
     private byte[] hitNeedle;
     private int hitWidth;
     private boolean[] hitCovered = new boolean[0];
+    /**
+     * Per-tab column names keyed by zero-based column inside the record. Never written to the data
+     * session; entries outside the current width are kept so shrinking then regrowing W restores them.
+     */
+    private final java.util.TreeMap<Integer, String> columnNames = new java.util.TreeMap<>();
+    private ColumnNamePrompter columnNamePrompter = (column, current) -> null;
 
     /** Background order is input, selection, padding, current hit, other hit, modified, then FF. */
     static final Color INPUT_BG = new Color(255, 227, 151);
@@ -84,6 +91,8 @@ final class HexGrid extends JTable {
     static final Color CHANGED_BG = new Color(198, 237, 212);
     static final Color FF_BG = new Color(246, 218, 231);
     static final Color ZERO_INK = new Color(112, 118, 125);
+    /** Thin frame around the input-receiving half; separate from grid lines and backgrounds. */
+    static final Color INPUT_FRAME = new Color(60, 68, 78);
     private static final Color INK = new Color(27, 34, 40);
 
     HexGrid(EditSession session, int width, Runnable onChange) {
@@ -105,6 +114,7 @@ final class HexGrid extends JTable {
         getTableHeader().setResizingAllowed(false);
         getTableHeader().setReorderingAllowed(false);
         setDefaultRenderer(Object.class, new CellRenderer());
+        installHeaderMenu();
         rewrap(width);
         getSelectionModel().addListSelectionListener(e -> {
             if (getSelectedRow() >= 0 && getSelectedColumn() >= 0) offscreenRow = -1;
@@ -115,7 +125,8 @@ final class HexGrid extends JTable {
             cancelIfMoved();
         });
         addFocusListener(new FocusAdapter() {
-            public void focusLost(FocusEvent e) { cancelInput(); }
+            public void focusGained(FocusEvent e) { focused = true; repaint(); }
+            public void focusLost(FocusEvent e) { focused = false; cancelInput(); }
         });
         for (char digit : "0123456789abcdefABCDEF".toCharArray()) {
             bind(KeyStroke.getKeyStroke(digit), "hex-" + digit, () -> input(Character.digit(digit, 16)));
@@ -158,18 +169,34 @@ final class HexGrid extends JTable {
     }
 
     @Override protected void processMouseEvent(MouseEvent e) {
-        if (e.getID() == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(e)) {
-            int row = rowAtPoint(e.getPoint());
-            int col = columnAtPoint(e.getPoint());
-            boolean top = previewVisible && row >= 0 && col >= 0
-                    && e.getY() < getCellRect(row, col, true).getCenterY();
-            if (top != characterEntry) cancelInput();
-            characterEntry = top;
-            enableInputMethods(top);
-            repaint();
-        }
+        boolean press = e.getID() == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(e);
+        if (press) applyMousePress(e);
         super.processMouseEvent(e);
+        if (press) repaint();
     }
+
+    /**
+     * Left-button press half decision shared with frame rendering; no frame-only mode.
+     * Clicking top vs bottom of a cell switches character vs hex input before any key.
+     */
+    void applyMousePress(MouseEvent e) {
+        int row = rowAtPoint(e.getPoint());
+        int col = columnAtPoint(e.getPoint());
+        boolean top = false;
+        if (previewVisible && row >= 0 && col >= 0) top = topHalf(getCellRect(row, col, false), e.getY());
+        if (top != characterEntry) cancelInput();
+        characterEntry = top;
+        enableInputMethods(top);
+        repaint();
+    }
+
+    /** Cell is split at its vertical middle; top half takes character input, bottom half hex. */
+    static boolean topHalf(Rectangle cell, int y) {
+        return y - cell.y < halfBoundary(cell.height);
+    }
+
+    /** Pixel row inside a cell where the top half ends and the bottom half begins. */
+    static int halfBoundary(int height) { return height / 2; }
 
     @Override protected void processKeyEvent(KeyEvent e) {
         char c = e.getKeyChar();
@@ -284,7 +311,7 @@ final class HexGrid extends JTable {
             setModel(new AbstractTableModel() {
                 public int getRowCount() { return window.size(); }
                 public int getColumnCount() { return layout.width(); }
-                public String getColumnName(int col) { return Integer.toString(col + 1); }
+                public String getColumnName(int col) { return headerText(col); }
                 public Object getValueAt(int row, int col) {
                     long index = indexAt(row, col);
                     if (index < 0) return "";
@@ -311,6 +338,147 @@ final class HexGrid extends JTable {
         } finally {
             rebuilding = false;
         }
+    }
+
+    // ---- per-tab column names (view only; never touches data, unsaved state, or history) ----
+
+    /** Name for zero-based {@code column} inside the record, or "" when it uses the default number. */
+    String columnName(int column) { return columnNames.getOrDefault(column, ""); }
+
+    /**
+     * Sets or clears (empty/blank/null) the name for {@code column}. Same name may repeat across
+     * columns. Does not change bytes, the unsaved flag, undo/redo, selection, or cell width. A name
+     * on a column outside the current width is retained for this tab and reappears when W grows.
+     */
+    void setColumnName(int column, String name) {
+        if (column < 0) return;
+        if (name == null || name.isBlank()) columnNames.remove(column);
+        else columnNames.put(column, name);
+        JTableHeader header = getTableHeader();
+        if (header != null) header.repaint();
+    }
+
+    /** Column names for saving: only names inside the current width, keyed by zero-based column. */
+    java.util.SortedMap<Integer, String> columnNamesSnapshot() {
+        java.util.SortedMap<Integer, String> out = new java.util.TreeMap<>();
+        int width = layout == null ? Integer.MAX_VALUE : layout.width();
+        for (var entry : columnNames.entrySet()) {
+            if (entry.getKey() >= 0 && entry.getKey() < width) out.put(entry.getKey(), entry.getValue());
+        }
+        return out;
+    }
+
+    /** Applies a saved layout: switches record length and column names together via {@link #rewrap}. */
+    void applyLayout(int width, java.util.Map<Integer, String> names) {
+        // Validate width + build the replacement map BEFORE mutating anything, so a bad input
+        // leaves the current layout untouched. Apply atomically, then rewrap.
+        if (width < 1 || width > jp.recordhex.core.SavedLayout.MAX_WIDTH) {
+            throw new IllegalArgumentException("レコード長は1〜" + jp.recordhex.core.SavedLayout.MAX_WIDTH + "です: " + width);
+        }
+        java.util.TreeMap<Integer, String> next = new java.util.TreeMap<>();
+        if (names != null) {
+            for (var entry : names.entrySet()) {
+                Integer column = entry.getKey();
+                String name = entry.getValue();
+                if (column != null && column >= 0 && name != null && !name.isBlank()) {
+                    next.put(column, name);   // a Map cannot carry duplicate normalized keys
+                }
+            }
+        }
+        columnNames.clear();
+        columnNames.putAll(next);
+        rewrap(width);
+        JTableHeader header = getTableHeader();
+        if (header != null) header.repaint();
+    }
+
+    /** Opens the column-name editing flow for {@code column} (zero-based). */
+    void editColumnNameAt(int column) {
+        if (layout == null || column < 0 || column >= layout.width()) return;
+        String next = columnNamePrompter.prompt(column, columnName(column));
+        if (next != null) setColumnName(column, next);
+    }
+
+    void setColumnNamePrompter(ColumnNamePrompter prompter) {
+        this.columnNamePrompter = prompter == null ? (column, current) -> null : prompter;
+    }
+
+    /** Asks the user for a column name. Returns null to cancel, "" to clear, else the new name. */
+    @FunctionalInterface
+    interface ColumnNamePrompter {
+        String prompt(int column, String currentName);
+    }
+
+    /** Full header text: one-based column number, plus name when set. */
+    private String headerText(int column) {
+        String name = columnName(column);
+        int number = column + 1;
+        return name.isEmpty() ? Integer.toString(number) : number + " " + name;
+    }
+
+    private JPopupMenu headerMenu;
+
+    /** Column-header popup, containing 列名を編集. */
+    JPopupMenu columnNameMenu() { return headerMenu; }
+
+    private void installHeaderMenu() {
+        JTableHeader header = getTableHeader();
+        header.setDefaultRenderer(new HeaderRenderer());
+        JPopupMenu menu = new JPopupMenu();
+        headerMenu = menu;
+        JMenuItem editName = new JMenuItem("列名を編集");
+        editName.addActionListener(e -> {
+            if (headerPopupColumn >= 0) editColumnNameAt(headerPopupColumn);
+        });
+        menu.add(editName);
+        java.awt.event.MouseAdapter trigger = new java.awt.event.MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) { maybePopup(e); }
+            @Override public void mouseReleased(MouseEvent e) { maybePopup(e); }
+
+            private void maybePopup(MouseEvent e) {
+                if (!e.isPopupTrigger()) return;
+                int column = header.columnAtPoint(e.getPoint());
+                if (column < 0) return;
+                headerPopupColumn = column;
+                menu.show(header, e.getX(), e.getY());
+            }
+        };
+        header.addMouseListener(trigger);
+    }
+
+    private int headerPopupColumn = -1;
+
+    /** Header cell: one-based number plus name, truncated with an ellipsis; tooltip shows full text. */
+    private final class HeaderRenderer extends DefaultTableCellRenderer {
+        @Override public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
+                                                                boolean focus, int row, int column) {
+            super.getTableCellRendererComponent(table, value, selected, focus, row, column);
+            setHorizontalAlignment(CENTER);
+            String full = value == null ? "" : value.toString();
+            String name = columnName(column);
+            int number = column + 1;
+            setToolTipText(name.isEmpty() ? Integer.toString(number) : number + " " + name);
+            int available = table.getColumnModel().getColumn(column).getWidth() - 6;
+            setText(truncate(full, Math.max(0, available), getFontMetrics(getFont())));
+            return this;
+        }
+    }
+
+    private static String truncate(String text, int available, FontMetrics metrics) {
+        if (text == null || text.isEmpty()) return "";
+        if (metrics.stringWidth(text) <= available) return text;
+        String ellipsis = "…";
+        int budget = available - metrics.stringWidth(ellipsis);
+        if (budget <= 0) return ellipsis;
+        int low = 0;
+        int high = text.length();
+        while (low < high) {
+            int mid = (low + high + 1) >>> 1;
+            if (metrics.stringWidth(text.substring(0, mid)) <= budget) low = mid;
+            else high = mid - 1;
+        }
+        if (low > 0 && Character.isHighSurrogate(text.charAt(low - 1))) low--;
+        return text.substring(0, low) + ellipsis;
     }
 
     long indexAt(int row, int col) {
@@ -603,6 +771,11 @@ final class HexGrid extends JTable {
     /** Drops an uncommitted hex digit and IME composition before a save writes the session. */
     void prepareSave() {
         cancelInput();
+    }
+
+    /** Synthesizes a focus gain. Headless tests cannot deliver a real {@code FocusEvent}. */
+    void gainedFocus() {
+        processFocusEvent(new FocusEvent(this, FocusEvent.FOCUS_GAINED));
     }
 
     /** Synthesizes a focus loss. Headless tests cannot deliver a real {@code FocusEvent}. */
@@ -1092,6 +1265,16 @@ final class HexGrid extends JTable {
         return index >= 0 && session.changed(index);
     }
 
+    /**
+     * Thin frame around the half of {@code index} that receives input. Same input detection as typing
+     * ({@link #characterEntry}) and same edit target as {@link #selectedIndex()}; only when the grid
+     * has input focus, preview is on, and the target cell is actually shown.
+     */
+    boolean frameOn(JTable table, long index) {
+        return previewVisible && (table.hasFocus() || focused)
+                && index >= 0 && index == selectedIndex();
+    }
+
     private String characterLine(long index, int row, int col) {
         if (showsComposition(index)) return composition;
         if (previewVisible && index >= 0) return previewAt(row, col);
@@ -1117,6 +1300,8 @@ final class HexGrid extends JTable {
     private final class CellRenderer extends DefaultTableCellRenderer {
         private String characterText = "";
         private String hexText = "";
+        private boolean frameShown;
+        private boolean frameTop;
 
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                                                        boolean focus, int row, int col) {
@@ -1130,6 +1315,8 @@ final class HexGrid extends JTable {
             setToolTipText(unreadableTip(value));
             hexText = shown;
             characterText = characterLine(index, row, col);
+            frameShown = frameOn(table, index);
+            frameTop = characterEntry;
             setText("");
             return this;
         }
@@ -1146,6 +1333,25 @@ final class HexGrid extends JTable {
             int pad = 3;
             drawCentered(g, characterText, pad + fm.getAscent(), getForeground());
             drawCentered(g, hexText, pad + fm.getHeight() + fm.getAscent(), hexInk(hexText, getForeground()));
+            drawFrame(g);
+        }
+
+        /** One-pixel ring inside the input-receiving half; drawn last, never over text or grid lines. */
+        private void drawFrame(java.awt.Graphics g) {
+            if (!frameShown) return;
+            int w = getWidth();
+            int h = getHeight();
+            int mid = halfBoundary(h);
+            int x1 = 1;
+            int x2 = w - 2;
+            int y1 = frameTop ? 1 : mid + 1;
+            int y2 = frameTop ? mid - 1 : h - 2;
+            if (x2 <= x1 || y2 <= y1) return;
+            g.setColor(INPUT_FRAME);
+            g.drawLine(x1, y1, x2, y1);
+            g.drawLine(x1, y2, x2, y2);
+            g.drawLine(x1, y1, x1, y2);
+            g.drawLine(x2, y1, x2, y2);
         }
 
         private void drawCentered(java.awt.Graphics g, String text, int baseline, Color color) {

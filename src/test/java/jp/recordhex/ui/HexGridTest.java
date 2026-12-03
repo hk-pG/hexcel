@@ -1604,9 +1604,14 @@ class HexGridTest {
     }
 
     private static void finishSearch(HexGrid grid) throws Exception {
-        for (int i = 0; i < 100_000 && grid.searchRunning(); i++) SwingUtilities.invokeAndWait(() -> {});
-        assertFalse(grid.searchRunning(), "search still running");
-        if (grid.searchFailure() != null) throw new AssertionError(grid.searchFailure());
+        boolean[] done = {false};
+        for (int i = 0; i < 100_000 && !done[0]; i++) {
+            SwingUtilities.invokeAndWait(() -> {
+                if (grid.searchFailure() != null) throw new AssertionError(grid.searchFailure());
+                done[0] = !grid.searchRunning();
+            });
+        }
+        assertTrue(done[0], "search still running");
     }
 
     private static JScrollPane show(HexGrid grid, int width, int height) {

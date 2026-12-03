@@ -3,7 +3,10 @@ package jp.recordhex.ui;
 import jp.recordhex.core.AtomicReplaceException;
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.EditSession;
+import jp.recordhex.core.LayoutLoad;
+import jp.recordhex.core.LayoutStore;
 import jp.recordhex.core.PasteResult;
+import jp.recordhex.core.SavedLayout;
 import jp.recordhex.ui.ReviewDialogs.CloseChoice;
 
 import java.awt.*;
@@ -33,6 +36,12 @@ public final class ReviewApp {
     private final Container host;
     private final ReviewDialogs dialogs;
     private final Clipboard clipboard;
+    private final SaveFile saveFile;
+
+    @FunctionalInterface
+    interface SaveFile {
+        void save(EditSession session, Path target) throws IOException;
+    }
     private final JMenuBar bar = new JMenuBar();
     private final List<JMenuItem> documentActions = new ArrayList<>();
     private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
@@ -44,6 +53,8 @@ public final class ReviewApp {
     private JMenuItem deleteRecordItem;
     private final JTabbedPane tabs = new JTabbedPane();
     private final List<Doc> docs = new ArrayList<>();
+    /** Per-user saved layouts; storage is injectable. View-only, independent of data save. */
+    private final LayoutStore layouts;
     private Doc current;
     private boolean adjusting;
     private boolean syncing;
@@ -55,7 +66,8 @@ public final class ReviewApp {
                 UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
                 JFrame frame = new JFrame();
                 Clipboard board = Toolkit.getDefaultToolkit().getSystemClipboard();
-                ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), board);
+                ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), board,
+                        LayoutStore.defaultLocation());
                 app.start(args);
                 frame.setVisible(true);
                 app.focusGrid();
@@ -66,9 +78,23 @@ public final class ReviewApp {
     }
 
     ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard) {
+        this(host, dialogs, clipboard, EditSession::save, LayoutStore.defaultLocation());
+    }
+
+    ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard, SaveFile saveFile) {
+        this(host, dialogs, clipboard, saveFile, LayoutStore.defaultLocation());
+    }
+
+    ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard, LayoutStore layouts) {
+        this(host, dialogs, clipboard, EditSession::save, layouts);
+    }
+
+    ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard, SaveFile saveFile, LayoutStore layouts) {
         this.host = Objects.requireNonNull(host);
+        this.saveFile = Objects.requireNonNull(saveFile);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.clipboard = Objects.requireNonNull(clipboard);
+        this.layouts = Objects.requireNonNull(layouts);
         buildMenus();
         buildControls();
         bindWindowKeys();
@@ -133,6 +159,14 @@ public final class ReviewApp {
         });
         bar.add(file);
         bar.add(edit);
+        JMenu layout = new JMenu("レイアウト");
+        JMenuItem saveLayout = layout.add("レイアウトを保存");
+        saveLayout.addActionListener(e -> saveLayout());
+        documentActions.add(saveLayout);
+        JMenuItem savedLayouts = layout.add("保存済みレイアウト");
+        savedLayouts.addActionListener(e -> applySavedLayout());
+        documentActions.add(savedLayouts);
+        bar.add(layout);
     }
 
     private void action(JMenu menu, String label, int key, int modifier, Runnable run, boolean needsDocument) {
@@ -361,6 +395,7 @@ public final class ReviewApp {
         reserveCtrlTab(grid);
         FileDrop.install(grid, this::openDropped);
         grid.setNotice(this::showPasteNotice);
+        grid.setColumnNamePrompter((column, currentName) -> dialogs.editColumnName(column + 1, currentName));
         grid.getSelectionModel().addListSelectionListener(e -> updateActions());
         grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions());
         Doc doc = new Doc(session, grid, new JScrollPane(grid), label);
@@ -376,6 +411,70 @@ public final class ReviewApp {
             adjusting = false;
         }
         applySelection();
+        // A saved layout for this file name takes precedence over the inherited/default record
+        // length when opening a NEW tab. Re-selecting an existing tab never reaches here.
+        SavedLayout saved = savedLayoutFor(path);
+        if (saved != null) applySavedLayout(doc, saved);
+    }
+
+    /** Matching saved layout for a newly opened file, or null. Reports store problems. */
+    private SavedLayout savedLayoutFor(Path path) {
+        if (path == null) return null;
+        Path name = path.getFileName();
+        if (name == null || name.toString().isEmpty()) return null;
+        LayoutLoad load = layouts.load();
+        notifyLayoutProblems(load);
+        String key = name.toString();
+        for (SavedLayout layout : load.layouts()) {
+            if (layout.key().equals(key)) return layout;
+        }
+        return null;
+    }
+
+    private void notifyLayoutProblems(LayoutLoad load) {
+        if (load == null || load.problems().isEmpty()) return;
+        dialogs.notice("レイアウト設定", String.join("\n", load.problems()), true);
+    }
+
+    // ---- saved layouts (view-only; never changes data, unsaved state, history, or bindings) ----
+
+    private void saveLayout() {
+        Doc doc = current;
+        if (doc == null) return;
+        Path file = doc.session.file();
+        Path name = file == null ? null : file.getFileName();
+        if (name == null || name.toString().isEmpty()) {
+            dialogs.error("レイアウトを保存", "ファイル名が決まってから保存できます。先にファイルを保存してください。");
+            return;
+        }
+        String key = name.toString();
+        try {
+            SavedLayout layout = new SavedLayout(key, doc.grid.getColumnCount(), doc.grid.columnNamesSnapshot());
+            LayoutLoad load = layouts.load();
+            notifyLayoutProblems(load);
+            boolean exists = load.layouts().stream().anyMatch(l -> l.key().equals(key));
+            if (exists && !dialogs.confirmLayoutOverwrite(key)) return;   // cancelled overwrite keeps old layout
+            layouts.saveLayout(layout);
+        } catch (java.io.IOException | RuntimeException ex) {
+            dialogs.error("レイアウトを保存", ex.toString());
+        }
+    }
+
+    private void applySavedLayout() {
+        Doc doc = current;
+        if (doc == null) return;
+        LayoutLoad load = layouts.load();
+        notifyLayoutProblems(load);
+        SavedLayout chosen = dialogs.chooseSavedLayout(load.layouts());
+        if (chosen == null) return;   // cancelled; saved settings untouched
+        applySavedLayout(doc, chosen);
+    }
+
+    /** Applies a saved layout to {@code doc}: record length + column names together. Does not save. */
+    private void applySavedLayout(Doc doc, SavedLayout saved) {
+        doc.grid.applyLayout(saved.width(), saved.names());
+        reflect();   // sync the width field and other controls to the applied layout
+        doc.grid.requestFocusInWindow();
     }
 
     private JComponent header(Doc doc) {
@@ -440,11 +539,11 @@ public final class ReviewApp {
         if (syncing || current == null) return;
         try {
             int value = Integer.parseInt(width.getText().strip());
-            if (value < 1 || value > 16384) throw new NumberFormatException();
+            if (value < SavedLayout.MIN_WIDTH || value > SavedLayout.MAX_WIDTH) throw new NumberFormatException();
             current.grid.rewrap(value);
             current.grid.requestFocusInWindow();
         } catch (NumberFormatException ex) {
-            dialogs.error("レコード長", "1〜16384 の整数を入力してください。");
+            dialogs.error("レコード長", SavedLayout.MIN_WIDTH + "〜" + SavedLayout.MAX_WIDTH + " の整数を入力してください。");
         }
         width.setText(Integer.toString(current.grid.getColumnCount()));
     }
@@ -488,7 +587,7 @@ public final class ReviewApp {
         doc.grid.prepareSave();
         boolean saved = false;
         try {
-            doc.session.save(target);
+            saveFile.save(doc.session, target);
             Path fileName = target.getFileName();
             doc.name = fileName == null ? target.toString() : fileName.toString();
             saved = true;
