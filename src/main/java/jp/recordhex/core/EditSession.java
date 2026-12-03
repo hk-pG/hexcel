@@ -224,6 +224,41 @@ public final class EditSession implements AutoCloseable {
         return caret;
     }
 
+    /**
+     * Deletes every full row of the inclusive logical range {@code firstRow..lastRow} at
+     * {@code width}, as one undo step. Byte range comes from {@link WrapLayout}; a short final
+     * row removes only its existing bytes; a range covering every row empties the file.
+     * Bytes that only slide forward are not marked changed; retained overwritten bytes keep
+     * their marks. Unsaved inserted bytes inside the range are removed and restored by undo.
+     * A rejected call leaves content, the unsaved flag, and redo unchanged.
+     * Returns the logical byte to reveal afterwards, or -1 when nothing is selected.
+     */
+    public long deleteRecords(long firstRow, long lastRow, int width) {
+        WrapLayout layout = new WrapLayout(width);
+        WrapLayout.Range range = layout.recordRange(firstRow, lastRow, bytes.size());
+        long at = range.start();
+        long count = range.end() - range.start();
+        EditCommand incoming = EditCommand.deletion(at, at, count);
+        EditCommand stored = reserve(incoming);
+        incoming.apply(bytes, true, spill);
+        stored.takeRuntimeFrom(incoming);
+        // where to put the caret: first removed byte if a following record remains, else last remaining row start
+        long newSize = bytes.size();
+        long cursor;
+        if (newSize == 0) {
+            cursor = -1;
+        } else if (at < newSize) {
+            cursor = at;
+        } else {
+            cursor = layout.index(layout.row(newSize - 1), 0, newSize);
+        }
+        incoming.redoAnchor(cursor);
+        stored.redoAnchor(cursor);
+        push(stored);
+        revision++;
+        return cursor;
+    }
+
     public long undo() {
         EditCommand command = undo.peekFirst();
         if (command == null) return -1;
@@ -241,7 +276,7 @@ public final class EditSession implements AutoCloseable {
         redo.removeFirst();
         undo.addFirst(command);
         revision++;
-        return placed(command.anchor());
+        return placed(command.redoAnchor());
     }
 
     /** An insertion caret can sit past the end once that row has been removed. */

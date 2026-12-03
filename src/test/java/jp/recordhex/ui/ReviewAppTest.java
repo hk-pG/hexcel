@@ -23,6 +23,7 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.RecordText;
+import jp.recordhex.testing.TestFileLinks;
 import jp.recordhex.ui.ReviewDialogs.CloseChoice;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -327,11 +328,9 @@ class ReviewAppTest {
         Path a = dir.resolve("a.bin");
         Path b = dir.resolve("b.bin");
         Path c = dir.resolve("c.bin");
-        Path link = dir.resolve("link.bin");
         Files.write(a, new byte[] {1, 2, 3, 4});
         Files.write(b, new byte[] {5, 6, 7, 8});
         Files.write(c, new byte[] {9, 9, 9, 9});
-        Files.createSymbolicLink(link, a);
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[2];
         SwingUtilities.invokeAndWait(() -> {
@@ -365,15 +364,9 @@ class ReviewAppTest {
                 assertEquals(3, app.tabCount());
                 assertEquals(0, app.selectedIndex());
 
-                app.openPath(link);
-                assertEquals(4, app.tabCount());
-                app.openPath(link);
-                assertEquals(4, app.tabCount());
-                assertEquals(link.toAbsolutePath().normalize(), app.session().file());
-
                 dialogs.open = dir.resolve("missing.bin");
                 app.menuItem("開く…").doClick();
-                assertEquals(4, app.tabCount());
+                assertEquals(3, app.tabCount());
                 assertFalse(dialogs.errors.isEmpty());
 
                 ReviewApp sample = app(new ScriptDialogs());
@@ -395,6 +388,30 @@ class ReviewAppTest {
         });
         closeQuietly(holder[0], dialogs);
         if (holder[1] != null) closeQuietly(holder[1], new ScriptDialogs());
+    }
+
+    @Test void symbolicLinkHasItsOwnTabAndCanBeReopened() throws Exception {
+        Path file = Files.write(dir.resolve("file.bin"), new byte[]{1});
+        Path link = dir.resolve("link.bin");
+        TestFileLinks.createOrSkip(link, file);
+        ScriptDialogs dialogs = new ScriptDialogs();
+        ReviewApp[] holder = new ReviewApp[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                ReviewApp app = holder[0] = app(dialogs);
+                try {
+                    app.openPath(file);
+                    app.openPath(link);
+                    app.openPath(link);
+                    assertEquals(2, app.tabCount());
+                    assertEquals(link.toAbsolutePath().normalize(), app.session().file());
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        } finally {
+            closeQuietly(holder[0], dialogs);
+        }
     }
 
     @Test void newTabInheritsTheCurrentCharsetWithoutGuessingBytes() throws Exception {
@@ -586,57 +603,61 @@ class ReviewAppTest {
     }
 
     @Test void closeCancelAndFailedSaveLeaveTheTab() throws Exception {
-        Path folder = Files.createTempDirectory(dir, "doc");
-        Path file = folder.resolve("a.bin");
+        Path file = dir.resolve("a.bin");
         byte[] original = {1, 2, 3, 4};
         Files.write(file, original);
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
-        SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
-            holder[0] = app;
-            try {
-                app.openPath(file);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-            HexGrid grid = app.grid();
-            grid.reveal(0);
-            press(grid, KeyStroke.getKeyStroke('4'));
-            press(grid, KeyStroke.getKeyStroke('1'));
-            assertEquals(0x41, app.session().get(0));
-        });
-        Path moved = dir.resolve("moved");
-        Files.move(folder, moved);
-        SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = holder[0];
-            dialogs.close = CloseChoice.CANCEL;
-            app.menuItem("閉じる").doClick();
-            assertEquals(1, dialogs.closeAsks);
-            assertEquals(1, app.tabCount());
-            assertEquals(0x41, app.session().get(0));
-            assertTrue(dialogs.errors.isEmpty());
-            try {
-                assertArrayEquals(original, Files.readAllBytes(moved.resolve("a.bin")));
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                ReviewApp app = new ReviewApp(new JPanel(), dialogs, new Clipboard("tabs"), (session, target) -> {
+                    assertEquals(file, target);
+                    throw new IOException("injected save failure");
+                });
+                holder[0] = app;
+                try {
+                    app.openPath(file);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                HexGrid grid = app.grid();
+                grid.reveal(0);
+                press(grid, KeyStroke.getKeyStroke('4'));
+                press(grid, KeyStroke.getKeyStroke('1'));
+                assertEquals(0x41, app.session().get(0));
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                ReviewApp app = holder[0];
+                dialogs.close = CloseChoice.CANCEL;
+                app.menuItem("閉じる").doClick();
+                assertEquals(1, dialogs.closeAsks);
+                assertEquals(1, app.tabCount());
+                assertEquals(0x41, app.session().get(0));
+                assertTrue(dialogs.errors.isEmpty());
+                try {
+                    assertArrayEquals(original, Files.readAllBytes(file));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
 
-            dialogs.close = CloseChoice.SAVE;
-            app.menuItem("閉じる").doClick();
-            assertEquals(1, app.tabCount());
-            assertTrue(app.session().dirty());
-            assertFalse(dialogs.errors.isEmpty());
-            try {
-                assertArrayEquals(original, Files.readAllBytes(moved.resolve("a.bin")));
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-            app.menuItem("元に戻す").doClick();
-            assertEquals(1, app.session().get(0));
-            assertFalse(app.session().dirty());
-        });
-        closeQuietly(holder[0], dialogs);
+                dialogs.close = CloseChoice.SAVE;
+                app.menuItem("閉じる").doClick();
+                assertEquals(1, app.tabCount());
+                assertTrue(app.session().dirty());
+                assertEquals(1, dialogs.errors.size());
+                assertTrue(dialogs.errors.getFirst().contains("injected save failure"));
+                try {
+                    assertArrayEquals(original, Files.readAllBytes(file));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                app.menuItem("元に戻す").doClick();
+                assertEquals(1, app.session().get(0));
+                assertFalse(app.session().dirty());
+            });
+        } finally {
+            closeQuietly(holder[0], dialogs);
+        }
     }
 
     @Test void saveAndDiscardCloseOnlyThatTab() throws Exception {
@@ -915,6 +936,12 @@ class ReviewAppTest {
         return new ReviewApp(new JPanel(), dialogs, new Clipboard("tabs"), jp.recordhex.core.LayoutStore.inMemory());
     }
 
+    private static byte[] bytesOf(jp.recordhex.core.EditSession session) {
+        byte[] out = new byte[Math.toIntExact(session.size())];
+        for (int i = 0; i < out.length; i++) out[i] = session.get(i);
+        return out;
+    }
+
     private static void closeQuietly(ReviewApp app, ScriptDialogs dialogs) throws Exception {
         if (app == null || app.tabCount() == 0) return;
         SwingUtilities.invokeAndWait(() -> {
@@ -955,9 +982,14 @@ class ReviewAppTest {
     }
 
     private static void finishSearch(HexGrid grid) throws Exception {
-        for (int i = 0; i < 100_000 && grid.searchRunning(); i++) SwingUtilities.invokeAndWait(() -> {});
-        assertFalse(grid.searchRunning(), "search still running");
-        if (grid.searchFailure() != null) throw new AssertionError(grid.searchFailure());
+        boolean[] done = {false};
+        for (int i = 0; i < 100_000 && !done[0]; i++) {
+            SwingUtilities.invokeAndWait(() -> {
+                if (grid.searchFailure() != null) throw new AssertionError(grid.searchFailure());
+                done[0] = !grid.searchRunning();
+            });
+        }
+        assertTrue(done[0], "search still running");
     }
 
     private static final class ScriptDialogs implements ReviewDialogs {
@@ -991,5 +1023,45 @@ class ReviewAppTest {
             errors.add(title + " " + message);
             notices.add(title + " " + message);
         }
+    }
+
+    @Test void deleteRecordMenuDeletesSelectedRowsAndIsDisabledWithoutSelection() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+                ReviewApp app = app(new ScriptDialogs());
+                app.openSource(ByteSource.of(new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}), null, "x");
+                HexGrid grid = app.grid();
+                app.applyWidthText("4");
+
+                javax.swing.JMenuItem item = app.menuItem("レコードを削除");
+                assertNotNull(item);
+
+                // no selection -> disabled
+                grid.clearSelection();
+                assertFalse(app.menuItem("レコードを削除").isEnabled(), "no selection");
+
+                // single cell -> enabled
+                grid.changeSelection(1, 1, false, false);
+                assertTrue(app.menuItem("レコードを削除").isEnabled());
+
+                // rectangular multi-row -> delete all covered rows in one undo step
+                grid.changeSelection(1, 0, false, false);
+                grid.changeSelection(2, 3, false, true);
+                app.menuItem("レコードを削除").doClick();
+                assertEquals(4, app.session().size());
+                assertArrayEquals(new byte[] {1, 2, 3, 4}, bytesOf(app.session()));
+                // undo restores
+                app.menuItem("元に戻す").doClick();
+                assertEquals(12, app.session().size());
+        });
+    }
+
+    @Test void deleteRecordMenuDisabledOnEmptyFile() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+                ReviewApp app = app(new ScriptDialogs());
+                app.openSource(ByteSource.of(new byte[0]), null, "empty");
+                app.menuItem("レコードを削除").doClick(); // no-op
+                assertEquals(0, app.session().size());
+                assertFalse(app.menuItem("レコードを削除").isEnabled());
+        });
     }
 }

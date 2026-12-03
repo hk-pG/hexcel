@@ -91,6 +91,175 @@ final class LogicalBytes {
         return count >= 1 && at >= 0 && at <= size;
     }
 
+    /** Range removed by {@link #removeRange}, enough to restore it exactly once. */
+    static final class RemovedRange {
+        /** (kind, sourceOffset, length) triples in logical order; kind 0 = source byte, kind 1 = inserted byte. */
+        final long[] pieces;
+        /** Overrides inside the range, offsets relative to {@code at}. */
+        final long[] heldOffsets;
+        final byte[] heldValues;
+        /** Current values in {@code [at, at + count)} at removal time. */
+        final byte[] removedBytes;
+        /** Source object at removal time; source restore needs it, and post-save restore checks identity. */
+        final ByteSource source;
+        final long at;
+        final long count;
+
+        RemovedRange(long[] pieces, long[] heldOffsets, byte[] heldValues, byte[] removedBytes,
+                     ByteSource source, long at, long count) {
+            this.pieces = pieces;
+            this.heldOffsets = heldOffsets;
+            this.heldValues = heldValues;
+            this.removedBytes = removedBytes;
+            this.source = source;
+            this.at = at;
+            this.count = count;
+        }
+    }
+
+    /** The read source; identity distinguishes pre-save from post-save restoration. */
+    ByteSource source() { return source; }
+
+    /**
+     * Removes {@code count} bytes at {@code at}, splicing the tail left. No trailing byte is copied.
+     * The returned token restores source spans, inserted spans, and overrides exactly; restoring
+     * after {@link #rebase} falls back to re-inserting the retained removed bytes.
+     */
+    RemovedRange removeRange(long at, long count) {
+        if (count < 1 || at < 0 || count > size - at) throw new IndexOutOfBoundsException();
+        long end = at + count;
+        int removedLength = Math.toIntExact(count);
+        byte[] removedBytes = new byte[removedLength];
+        for (int i = 0; i < removedLength; i++) removedBytes[i] = get(at + i);
+        ByteSource removedSource = source;
+        var rebuilt = new ArrayList<Span>();
+        var pieces = new ArrayList<Long>();
+        long insertedRemoved = 0;
+        for (Span span : spans) insertedRemoved += cutSpan(span, at, end, rebuilt, pieces);
+        HeldOverrides held = holdOverrides(at, end, removedLength);
+        spans.clear();
+        spans.addAll(rebuilt);
+        overrides.clear();
+        overrides.putAll(held.kept);
+        size -= count;
+        inserted -= insertedRemoved;
+        retarget(0);
+        return new RemovedRange(
+                longs(pieces), held.offsets, held.values, removedBytes, removedSource, at, count);
+    }
+
+    /** Trims {@code span} to outside {@code [at, end)}; returns inserted overlap; records removed source pieces. */
+    private static long cutSpan(Span span, long at, long end, ArrayList<Span> rebuilt, ArrayList<Long> pieces) {
+        long spanEnd = span.logicalStart + span.length;
+        if (spanEnd <= at || span.logicalStart >= end) {
+            rebuilt.add(span);
+            return 0;
+        }
+        if (span.logicalStart < at) {
+            rebuilt.add(span.inserted()
+                    ? new Span(span.logicalStart, -1, at - span.logicalStart)
+                    : new Span(span.logicalStart, span.sourceStart, at - span.logicalStart));
+        }
+        long overlapStart = Math.max(span.logicalStart, at);
+        long overlapEnd = Math.min(spanEnd, end);
+        long overlap = overlapEnd - overlapStart;
+        if (span.inserted()) {
+            pieces.add(1L);
+            pieces.add(-1L);
+            pieces.add(overlap);
+        } else {
+            pieces.add(0L);
+            pieces.add(span.sourceStart + (overlapStart - span.logicalStart));
+            pieces.add(overlap);
+        }
+        if (spanEnd > end) {
+            long suffix = end - span.logicalStart;
+            rebuilt.add(new Span(end, span.inserted() ? -1 : span.sourceStart + suffix, spanEnd - end));
+        }
+        return span.inserted() ? overlap : 0;
+    }
+
+    /** Puts back a range removed by {@link #removeRange} at {@code at}. */
+    void restoreRemoved(long at, RemovedRange removed) {
+        if (at < 0 || at > size) throw new IndexOutOfBoundsException();
+        if (removed.source == source) restoreOriginalSpans(at, removed);
+        else restoreRetainedBytes(at, removed);
+    }
+
+    /** Pre-save restore: re-add trimmed spans and held overrides; source offsets are still valid. */
+    private void restoreOriginalSpans(long at, RemovedRange removed) {
+        long count = removed.count;
+        shiftOverrides(at, count);
+        int index;
+        if (at == size) {
+            index = spans.size();
+        } else {
+            index = find(at);
+            Span span = spans.get(index);
+            long offset = at - span.logicalStart;
+            if (offset > 0) {
+                spans.add(index + 1, span.suffix(offset));
+                index++;
+            }
+        }
+        long[] pieces = removed.pieces;
+        long insertedRestored = 0;
+        for (int p = 0; p + 2 < pieces.length; p += 3) {
+            boolean insertedSpan = pieces[p] == 1;
+            spans.add(index + p / 3, new Span(at, insertedSpan ? -1 : pieces[p + 1], pieces[p + 2]));
+            if (insertedSpan) insertedRestored += pieces[p + 2];
+        }
+        size += count;
+        inserted += insertedRestored;
+        for (int i = 0; i < removed.heldOffsets.length; i++) overrides.put(at + removed.heldOffsets[i], removed.heldValues[i]);
+        retarget(0);
+        mergeAdjacent();
+    }
+
+    /** Post-save restore: re-insert retained bytes; saved baseline no longer holds the removed range. */
+    private void restoreRetainedBytes(long at, RemovedRange removed) {
+        long count = removed.count;
+        int countInt = Math.toIntExact(count);
+        shiftOverrides(at, count);
+        int index;
+        if (at == size) {
+            index = spans.size();
+        } else {
+            index = find(at);
+            Span span = spans.get(index);
+            long offset = at - span.logicalStart;
+            if (offset > 0) {
+                if (span.inserted()) throw new IllegalStateException("基準の復元が未保存の挿入と重なります");
+                spans.add(index + 1, span.suffix(offset));
+                index++;
+            }
+        }
+        spans.add(index, new Span(at, -1, count));
+        size += count;
+        inserted += count;
+        retarget(0);
+        for (int i = 0; i < countInt; i++) setValue(at + i, removed.removedBytes[i]);
+        mergeAdjacent();
+    }
+
+    /** Merges contiguous source spans, then re-lays-out. Inserted span boundaries are kept. */
+    private void mergeAdjacent() {
+        for (int i = 0; i + 1 < spans.size(); ) {
+            Span first = spans.get(i);
+            Span second = spans.get(i + 1);
+            // contiguous source spans rejoin; inserted span boundaries are kept so insert-undo matches
+            boolean contiguousSource = !first.inserted() && !second.inserted()
+                    && first.sourceStart + first.length == second.sourceStart;
+            if (!contiguousSource) {
+                i++;
+                continue;
+            }
+            first.length += second.length;
+            spans.remove(i + 1);
+        }
+        retarget(0);
+    }
+
     /** {@code [start, end)} in the baseline, or null when {@code at} is not the edge of a source span. */
     private long[] holeAt(long at) {
         if (spans.isEmpty()) return at == 0 ? new long[] {0, source.size()} : null;

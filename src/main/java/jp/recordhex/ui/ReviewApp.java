@@ -36,6 +36,12 @@ public final class ReviewApp {
     private final Container host;
     private final ReviewDialogs dialogs;
     private final Clipboard clipboard;
+    private final SaveFile saveFile;
+
+    @FunctionalInterface
+    interface SaveFile {
+        void save(EditSession session, Path target) throws IOException;
+    }
     private final JMenuBar bar = new JMenuBar();
     private final List<JMenuItem> documentActions = new ArrayList<>();
     private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
@@ -44,6 +50,7 @@ public final class ReviewApp {
     private final JToggleButton preview = new JToggleButton("文字プレビュー", true);
     private final JTextField searchBox = new JTextField(12);
     private final JComboBox<String> searchMode = new JComboBox<>(new String[] {"文字列", "Hex"});
+    private JMenuItem deleteRecordItem;
     private final JTabbedPane tabs = new JTabbedPane();
     private final List<Doc> docs = new ArrayList<>();
     /** Per-user saved layouts; storage is injectable. View-only, independent of data save. */
@@ -71,11 +78,20 @@ public final class ReviewApp {
     }
 
     ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard) {
-        this(host, dialogs, clipboard, LayoutStore.defaultLocation());
+        this(host, dialogs, clipboard, EditSession::save, LayoutStore.defaultLocation());
+    }
+
+    ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard, SaveFile saveFile) {
+        this(host, dialogs, clipboard, saveFile, LayoutStore.defaultLocation());
     }
 
     ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard, LayoutStore layouts) {
+        this(host, dialogs, clipboard, EditSession::save, layouts);
+    }
+
+    ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard, SaveFile saveFile, LayoutStore layouts) {
         this.host = Objects.requireNonNull(host);
+        this.saveFile = Objects.requireNonNull(saveFile);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.clipboard = Objects.requireNonNull(clipboard);
         this.layouts = Objects.requireNonNull(layouts);
@@ -131,6 +147,18 @@ public final class ReviewApp {
         JMenuItem insertRow = edit.add("行を挿入");
         insertRow.addActionListener(e -> { if (current != null) current.grid.insertRecord(); });
         documentActions.add(insertRow);
+        JMenuItem deleteRecord = edit.add("レコードを削除");
+        deleteRecord.addActionListener(e -> { if (current != null) current.grid.deleteRecord(); });
+        documentActions.add(deleteRecord);
+        this.deleteRecordItem = deleteRecord;
+        // re-evaluate enablement when the menu opens; selection may have changed
+        edit.addMenuListener(new javax.swing.event.MenuListener() {
+            public void menuSelected(javax.swing.event.MenuEvent e) { updateActions(); }
+            public void menuDeselected(javax.swing.event.MenuEvent e) {}
+            public void menuCanceled(javax.swing.event.MenuEvent e) {}
+        });
+        bar.add(file);
+        bar.add(edit);
         JMenu layout = new JMenu("レイアウト");
         JMenuItem saveLayout = layout.add("レイアウトを保存");
         saveLayout.addActionListener(e -> saveLayout());
@@ -138,8 +166,6 @@ public final class ReviewApp {
         JMenuItem savedLayouts = layout.add("保存済みレイアウト");
         savedLayouts.addActionListener(e -> applySavedLayout());
         documentActions.add(savedLayouts);
-        bar.add(file);
-        bar.add(edit);
         bar.add(layout);
     }
 
@@ -370,6 +396,8 @@ public final class ReviewApp {
         FileDrop.install(grid, this::openDropped);
         grid.setNotice(this::showPasteNotice);
         grid.setColumnNamePrompter((column, currentName) -> dialogs.editColumnName(column + 1, currentName));
+        grid.getSelectionModel().addListSelectionListener(e -> updateActions());
+        grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions());
         Doc doc = new Doc(session, grid, new JScrollPane(grid), label);
         docs.add(doc);
         adjusting = true;
@@ -559,7 +587,7 @@ public final class ReviewApp {
         doc.grid.prepareSave();
         boolean saved = false;
         try {
-            doc.session.save(target);
+            saveFile.save(doc.session, target);
             Path fileName = target.getFileName();
             doc.name = fileName == null ? target.toString() : fileName.toString();
             saved = true;
@@ -675,6 +703,9 @@ public final class ReviewApp {
         boolean enabled = current != null;
         preview.setEnabled(enabled);
         for (JMenuItem item : documentActions) item.setEnabled(enabled);
+        if (deleteRecordItem != null) {
+            deleteRecordItem.setEnabled(enabled && current.grid.hasLogicalSelection());
+        }
     }
 
     private void focusSearch() {

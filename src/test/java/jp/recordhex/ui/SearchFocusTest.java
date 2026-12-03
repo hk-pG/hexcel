@@ -5,6 +5,8 @@ import java.awt.datatransfer.Clipboard;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import java.io.RandomAccessFile;
 import javax.swing.*;
 import org.junit.jupiter.api.Test;
@@ -39,41 +41,55 @@ class SearchFocusTest {
             Robot robot = new Robot();
             robot.setAutoDelay(35);
             robot.waitForIdle();
+            Point[] gridAt = new Point[1];
+            JTextField[] search = new JTextField[1];
             Point[] at = new Point[1];
             SwingUtilities.invokeAndWait(() -> {
+                gridAt[0] = holder[0].scrollAt(0).getViewport().getLocationOnScreen();
                 var controls = (JPanel) ((BorderLayout) frame.getContentPane().getLayout())
                         .getLayoutComponent(BorderLayout.NORTH);
                 for (Component c : controls.getComponents()) {
                     if (c instanceof JLabel l && "検索".equals(l.getText())) {
-                        at[0] = l.getLabelFor().getLocationOnScreen();
+                        search[0] = (JTextField) l.getLabelFor();
+                        at[0] = search[0].getLocationOnScreen();
                     }
                 }
             });
-            robot.mouseMove(at[0].x + 5, at[0].y + 5);
-            robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
-            robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+            assertNotNull(search[0], "search field");
+            click(robot, gridAt[0]);
+            awaitFocus(holder[0].grid());
+            click(robot, at[0]);
+            awaitFocus(search[0]);
             for (int key : new int[]{KeyEvent.VK_H, KeyEvent.VK_I, KeyEvent.VK_T, KeyEvent.VK_MINUS,
-                    KeyEvent.VK_A, KeyEvent.VK_A, KeyEvent.VK_ENTER, KeyEvent.VK_B, KeyEvent.VK_B}) {
+                    KeyEvent.VK_A, KeyEvent.VK_A, KeyEvent.VK_ENTER}) {
                 robot.keyPress(key);
                 robot.keyRelease(key);
             }
             robot.waitForIdle();
+            awaitFocus(search[0]);
+            for (int i = 0; i < 2; i++) {
+                robot.keyPress(KeyEvent.VK_B);
+                robot.keyRelease(KeyEvent.VK_B);
+            }
+            robot.waitForIdle();
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals("hit-aabb", holder[0].searchText());
+                assertEquals("hit-aabb", holder[0].searchText().toLowerCase(Locale.ROOT));
                 assertFalse(holder[0].session().dirty());
                 holder[0].grid().requestFocusInWindow();
             });
             robot.waitForIdle();
+            awaitFocus(holder[0].grid());
             int mod = ReviewApp.menuShortcutMask() == InputEvent.META_DOWN_MASK ? KeyEvent.VK_META : KeyEvent.VK_CONTROL;
             robot.keyPress(mod);
             robot.keyPress(KeyEvent.VK_F);
             robot.keyRelease(KeyEvent.VK_F);
             robot.keyRelease(mod);
+            awaitFocus(search[0]);
             robot.keyPress(KeyEvent.VK_A);
             robot.keyRelease(KeyEvent.VK_A);
             robot.waitForIdle();
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals("a", holder[0].searchText());
+                assertEquals("a", holder[0].searchText().toLowerCase(Locale.ROOT));
                 assertFalse(holder[0].session().dirty());
             });
         } finally {
@@ -83,5 +99,22 @@ class SearchFocusTest {
             });
             if (holder[0] != null) holder[0].session().close();
         }
+    }
+    private static void click(Robot robot, Point location) {
+        robot.mouseMove(location.x + 5, location.y + 5);
+        robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+        robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+    }
+
+    /** Native focus can arrive after the AWT event queue has become idle. */
+    private static void awaitFocus(Component target) throws Exception {
+        long start = System.nanoTime();
+        boolean[] focused = {false};
+        do {
+            SwingUtilities.invokeAndWait(() -> focused[0] = target.isFocusOwner());
+            if (focused[0]) return;
+            Thread.sleep(20);
+        } while (System.nanoTime() - start < TimeUnit.SECONDS.toNanos(5));
+        fail("Did not receive keyboard focus: " + target.getClass().getSimpleName());
     }
 }

@@ -616,6 +616,289 @@ class HexGridTest {
         return count;
     }
 
+    // ---- レコードを削除 (row-wise delete) --------------------------------------
+
+    @Test void deleteRecordSingleCellRemovesWholeRow() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, (byte) 0x88, 0x09, 0x0A};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            grid.reveal(5); // middle row, any column
+            grid.deleteRecord();
+            assertArrayEquals(new byte[] {0x11, 0x22, 0x33, 0x44, 0x09, 0x0A}, bytes(session));
+            // shifted-only bytes not changed
+            for (int i = 0; i < session.size(); i++) assertFalse(session.changed(i), "byte " + i);
+            // caret to original first removed row col 0 (following record remains)
+            assertEquals(4, grid.selectedIndex());
+            // single selection, rectangle cleared
+            assertEquals(1, grid.getSelectedRowCount());
+            assertEquals(1, grid.getSelectedColumnCount());
+            assertEquals(2, grid.getRowCount());
+        });
+    }
+
+    @Test void deleteRecordRectangleRemovesTopToBottomRowsRegardlessOfColumn() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = new byte[16];
+            for (int i = 0; i < 16; i++) initial[i] = (byte) (i + 1);
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            // rectangle rows 1..2, partial columns
+            grid.changeSelection(1, 1, false, false);
+            grid.changeSelection(2, 3, false, true);
+            grid.deleteRecord();
+            // rows 1 and 2 removed; rows 0 and 3 remain
+            assertArrayEquals(new byte[] {1, 2, 3, 4, 13, 14, 15, 16}, bytes(session));
+            assertEquals(2, grid.getRowCount());
+            // caret to original first removed row col0
+            assertEquals(4, grid.selectedIndex());
+            assertEquals(1, grid.getSelectedRowCount());
+            assertEquals(1, grid.getSelectedColumnCount());
+        });
+    }
+
+    @Test void deleteRecordShortFinalRowRemovesOnlyExistingBytes() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            grid.reveal(8); // short final row (only 2 bytes)
+            grid.deleteRecord();
+            assertArrayEquals(new byte[] {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08}, bytes(session));
+            assertEquals(8, session.size());
+            // tail deletion: last remaining row col 0
+            assertEquals(4, grid.selectedIndex());
+            assertEquals(2, grid.getRowCount());
+        });
+    }
+
+    @Test void deleteRecordAllRowsEmptiesAndClearsSelection() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {1, 2, 3, 4, 5, 6};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            grid.changeSelection(0, 0, false, false);
+            grid.changeSelection(1, 3, false, true); // rectangle all rows
+            grid.deleteRecord();
+            assertEquals(0, session.size());
+            assertEquals(0, grid.getRowCount());
+            assertFalse(grid.hasLogicalSelection());
+            assertEquals(-1, grid.getSelectedRow());
+            assertEquals(-1, grid.getSelectedColumn());
+            assertEquals(-1, grid.selectedIndex());
+            // undo restores, redo empties again
+            grid.history(false);
+            assertArrayEquals(initial, bytes(session));
+            assertEquals(2, grid.getRowCount());
+            grid.history(true);
+            assertEquals(0, session.size());
+            assertEquals(0, grid.getRowCount());
+        });
+    }
+
+    @Test void deleteRecordCancelsUncommittedHexDigitAndIme() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            grid.reveal(4);
+            // uncommitted hex digit on selected cell
+            press(grid, KeyStroke.getKeyStroke('4'));
+            assertEquals("4_", grid.getValueAt(1, 0));
+            grid.deleteRecord();
+            // pending digit cancelled; no overwrite recorded; row 1 removed
+            assertArrayEquals(new byte[] {0x41, 0x42, 0x43, 0x44}, bytes(session));
+            // only the delete is on history; undo restores row, no overwrite undone first
+            grid.history(false);
+            assertArrayEquals(initial, bytes(session));
+            // no extra history from cancelled digit
+            assertFalse(session.dirty());
+            assertEquals(-1, session.undo());
+
+        });
+    }
+
+    @Test void deleteRecordCancelsImeComposition() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            grid.reveal(0);
+            composeIme(grid, "あ");
+            assertEquals("あ", grid.composition());
+            grid.deleteRecord();
+            assertEquals("", grid.composition()); // composition cancelled
+            // composition not committed; only the selected row is removed
+            assertArrayEquals(new byte[] {0x45, 0x46, 0x47, 0x48}, bytes(session));
+        });
+    }
+
+    @Test void deleteRecordUpdatesPreviewSearchAndRowCount() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            int[] updates = {0};
+            HexGrid grid = new HexGrid(session, 4, () -> updates[0]++);
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            grid.reveal(0);
+            grid.setSearch("A", false);
+            int rowsBefore = grid.getRowCount();
+            grid.deleteRecord();
+            assertEquals(rowsBefore - 1, grid.getRowCount());
+            assertEquals(4, session.size());
+            // preview reflects new content
+            assertEquals("A", grid.previewAt(0, 0));
+            // search not stuck on stale hit; row count consistent
+            assertEquals(-1, grid.currentHit());
+            assertTrue(updates[0] > 0);
+            // no leftover hits on removed rows
+            assertEquals(0, grid.searchPaintSpan());
+        });
+    }
+
+    @Test void deleteRecordSearchFindsUpdatedContent() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            // rows: AAAA BBBB CCCC DDDD
+            byte[] initial = "AAAABBBBCCCCDDDD".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            grid.reveal(0);
+            grid.setSearch("C", false);
+            // delete row containing CCCC
+            grid.reveal(8);
+            grid.deleteRecord();
+            assertEquals(12, session.size());
+            assertEquals(-1, grid.currentHit()); // stale hit cleared
+            // content after delete no longer contains CCCC; DDDD shifted left to row 2
+            String after = new String(bytes(session), java.nio.charset.StandardCharsets.US_ASCII);
+            assertEquals("AAAABBBBDDDD", after);
+            // undo restores; search still consistent with revision
+            grid.history(false);
+            assertEquals(16, session.size());
+            assertEquals("CCCC", new String(new byte[] {session.get(8), session.get(9), session.get(10), session.get(11)},
+                    java.nio.charset.StandardCharsets.US_ASCII));
+        });
+    }
+
+    @Test void deleteRecordOnEmptyFileIsNoOp() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            EditSession session = new EditSession(ByteSource.of(new byte[0]), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.deleteRecord();
+            assertEquals(0, session.size());
+            assertFalse(session.dirty());
+            assertFalse(grid.hasLogicalSelection());
+            assertEquals(-1, session.undo());
+        });
+    }
+
+    @Test void deleteRecordUndoRedoRestoresBytesMarksAndCursor() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            grid.reveal(1); // row0
+            session.overwrite(5, (byte) 0x99); // overwritten retained byte
+            grid.reveal(4); // row1
+            grid.deleteRecord();
+            byte[] afterDelete = bytes(session);
+            // undo restores bytes + marks, cursor to restored first row
+            grid.history(false);
+            assertArrayEquals(new byte[] {0x01, 0x02, 0x03, 0x04, 0x05, (byte) 0x99, 0x07, 0x08, 0x09, 0x0A}, bytes(session));
+            assertEquals(4, grid.selectedIndex());
+            assertTrue(session.changed(5));
+            // retained overwritten byte outside range kept its mark through shift
+            // redo removes same byte range
+            grid.history(true);
+            assertArrayEquals(afterDelete, bytes(session));
+            assertEquals(4, grid.selectedIndex());
+        });
+    }
+
+    @Test void deleteRecordRedoAfterWidthChangeKeepsSameByteRange() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            grid.reveal(4); // row1 at width 4
+            grid.deleteRecord(); // delete bytes [4,8)
+            assertArrayEquals(new byte[] {1, 2, 3, 4, 9, 10, 11, 12}, bytes(session));
+            // undo restores
+            grid.history(false);
+            assertArrayEquals(initial, bytes(session));
+            // change width between undo and redo; redo still deletes exactly [4,8)
+            grid.rewrap(3);
+            grid.rewrap(5);
+            grid.rewrap(4);
+            grid.history(true);
+            assertArrayEquals(new byte[] {1, 2, 3, 4, 9, 10, 11, 12}, bytes(session));
+        });
+    }
+
+    @Test void deleteRecordTargetIndependentOfViewportAndLogicalPosition() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            // far logical row, scrolled viewport; target must not depend on display row offset
+            int width = 4;
+            int rows = 100;
+            byte[] initial = new byte[width * rows];
+            for (int i = 0; i < initial.length; i++) initial[i] = (byte) (i & 0xFF);
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, width, () -> {});
+            grid.setSize(200, 60);
+            grid.doLayout();
+            long targetRow = 73;
+            long at = targetRow * width;
+            grid.reveal(at); // scrolls window; selected cell at `at`
+            assertTrue(grid.selectedIndex() == at);
+            grid.deleteRecord();
+            // exactly that logical row removed; content before/after intact
+            for (long i = 0; i < at; i++) assertEquals((byte) (i & 0xFF), session.get(i));
+            for (long i = at; i < session.size(); i++) assertEquals((byte) ((i + width) & 0xFF), session.get(i));
+            assertEquals(initial.length - width, session.size());
+            // caret back to removed row col0
+            assertEquals(at, grid.selectedIndex());
+            // not marked changed
+            assertFalse(session.changed(at));
+        });
+    }
+
+    @Test void deleteRecordMovedOnlyBytesNotChangedRetainedOverwrittenKept() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            byte[] initial = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {});
+            grid.setSize(grid.getPreferredSize());
+            grid.doLayout();
+            session.overwrite(8, (byte) 77); // retained byte after range, overwritten
+            grid.reveal(0);
+            grid.deleteRecord(); // delete row0
+            // 77 (was byte8) now at byte4, still changed; shifted-only not changed
+            assertEquals(77, session.get(4));
+            assertTrue(session.changed(4));
+            assertFalse(session.changed(0));
+            assertFalse(session.changed(3));
+        });
+    }
+
     private static Color background(HexGrid grid, int row, int col) {
         Component component = grid.prepareRenderer(grid.getCellRenderer(row, col), row, col);
         return component.getBackground();
@@ -1321,9 +1604,14 @@ class HexGridTest {
     }
 
     private static void finishSearch(HexGrid grid) throws Exception {
-        for (int i = 0; i < 100_000 && grid.searchRunning(); i++) SwingUtilities.invokeAndWait(() -> {});
-        assertFalse(grid.searchRunning(), "search still running");
-        if (grid.searchFailure() != null) throw new AssertionError(grid.searchFailure());
+        boolean[] done = {false};
+        for (int i = 0; i < 100_000 && !done[0]; i++) {
+            SwingUtilities.invokeAndWait(() -> {
+                if (grid.searchFailure() != null) throw new AssertionError(grid.searchFailure());
+                done[0] = !grid.searchRunning();
+            });
+        }
+        assertTrue(done[0], "search still running");
     }
 
     private static JScrollPane show(HexGrid grid, int width, int height) {
