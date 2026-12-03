@@ -9,3 +9,9 @@
 - EditSessionがGUI以外の部品を組み立てる。クリップボードは注入する。ヘッドレステストはローカルClipboardと同じ本番のEditSessionを使う。JTableのテストはEDTで実行する。
 - 操作レビューはREADMEの短い再現手順とサンプルを使う。合意した操作の変更には、それを観察できるテストを添える。通常はmacOS、節目にWindowsでIME・Excel・保存ダイアログを実機確認する。
 - 次の機能を加える際も、保存前後の履歴と変更マークの意味を保つ。行挿入で位置がずれただけの既存バイトは変更済みにしない。保存は同じディレクトリに書き終えてから原子的に置換し、失敗時に元ファイルとセッションを保持する。
+
+## Hexcel の配布とリリース
+
+- Hexcel は Java 21 と Swing で書かれたバイナリエディタ。アプリ本体の実行時依存は標準 JDK のみ。配布物と起動手順は [README](README.md#download-and-run) と [日本語 README](README_ja.md#ダウンロードと起動) に記載する。
+- [Release ワークフロー](.github/workflows/release.yml) は PR と手動実行で `Hexcel-<version>.jar` と `Hexcel-<version>-windows-x64.zip` を生成する。公開前の確認には Actions の `Hexcel` 成果物を使う。JAR は Java 21 以降で `java -jar` から起動する。Windows x64 では ZIP 全体を展開し、同梱ランタイムがあるフォルダー内の `Hexcel.exe` を起動する。CI のパッケージ生成と Windows 実機での GUI 起動確認はそれぞれ記録する。
+- 公開を依頼されたら、公開対象の `main` のコミットと `pom.xml` のバージョン、既存のタグ・リリースを確認する。そのコミットに `v<version>` タグを付けて push すると、テストとパッケージングの成功後に GitHub Releases へ自動公開される。公開後は対象バージョンと両方の添付ファイルを確認する。
