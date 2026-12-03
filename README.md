@@ -30,7 +30,7 @@ For offline builds, first run `mvn package` on a connected machine or provision 
 
 ## Quick start
 
-The current UI uses Japanese labels. Use **File → Open** (`ファイル → 開く…`), set **Bytes per row** (`レコード長（バイト）`), and press Enter. Select a cell and type two hex digits. With **Character preview** (`文字プレビュー`) enabled, click the upper half of a cell to edit text or the lower half to enter hex.
+The current UI uses Japanese labels. Use **File → Open** (`ファイル → 開く…`), set **Bytes per row** (`レコード長（バイト）`), and press Enter. Select a cell and type two hex digits. With **Character preview** (`文字プレビュー`) enabled, click the upper half of a cell to edit text or the lower half to enter hex. When the grid has input focus, a thin frame marks which half of the current cell will receive input — top half for text, bottom half for hex — and follows key movement, scrolling, focus, and rectangular selection; it is hidden for empty padding cells and when character preview is off.
 
 | Action | Shortcut |
 | --- | --- |

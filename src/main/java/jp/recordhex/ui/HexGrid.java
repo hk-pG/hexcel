@@ -47,6 +47,7 @@ final class HexGrid extends JTable {
     private int high;
     private boolean previewVisible = true;
     private boolean characterEntry;
+    private boolean focused;
     private Charset charset = charset("MS932");
     private String composition = "";
     private long compositionIndex = -1;
@@ -84,6 +85,8 @@ final class HexGrid extends JTable {
     static final Color CHANGED_BG = new Color(198, 237, 212);
     static final Color FF_BG = new Color(246, 218, 231);
     static final Color ZERO_INK = new Color(112, 118, 125);
+    /** Thin frame around the input-receiving half; separate from grid lines and backgrounds. */
+    static final Color INPUT_FRAME = new Color(60, 68, 78);
     private static final Color INK = new Color(27, 34, 40);
 
     HexGrid(EditSession session, int width, Runnable onChange) {
@@ -115,7 +118,8 @@ final class HexGrid extends JTable {
             cancelIfMoved();
         });
         addFocusListener(new FocusAdapter() {
-            public void focusLost(FocusEvent e) { cancelInput(); }
+            public void focusGained(FocusEvent e) { focused = true; repaint(); }
+            public void focusLost(FocusEvent e) { focused = false; cancelInput(); }
         });
         for (char digit : "0123456789abcdefABCDEF".toCharArray()) {
             bind(KeyStroke.getKeyStroke(digit), "hex-" + digit, () -> input(Character.digit(digit, 16)));
@@ -158,18 +162,34 @@ final class HexGrid extends JTable {
     }
 
     @Override protected void processMouseEvent(MouseEvent e) {
-        if (e.getID() == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(e)) {
-            int row = rowAtPoint(e.getPoint());
-            int col = columnAtPoint(e.getPoint());
-            boolean top = previewVisible && row >= 0 && col >= 0
-                    && e.getY() < getCellRect(row, col, true).getCenterY();
-            if (top != characterEntry) cancelInput();
-            characterEntry = top;
-            enableInputMethods(top);
-            repaint();
-        }
+        boolean press = e.getID() == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(e);
+        if (press) applyMousePress(e);
         super.processMouseEvent(e);
+        if (press) repaint();
     }
+
+    /**
+     * Left-button press half decision shared with frame rendering; no frame-only mode.
+     * Clicking top vs bottom of a cell switches character vs hex input before any key.
+     */
+    void applyMousePress(MouseEvent e) {
+        int row = rowAtPoint(e.getPoint());
+        int col = columnAtPoint(e.getPoint());
+        boolean top = false;
+        if (previewVisible && row >= 0 && col >= 0) top = topHalf(getCellRect(row, col, false), e.getY());
+        if (top != characterEntry) cancelInput();
+        characterEntry = top;
+        enableInputMethods(top);
+        repaint();
+    }
+
+    /** Cell is split at its vertical middle; top half takes character input, bottom half hex. */
+    static boolean topHalf(Rectangle cell, int y) {
+        return y - cell.y < halfBoundary(cell.height);
+    }
+
+    /** Pixel row inside a cell where the top half ends and the bottom half begins. */
+    static int halfBoundary(int height) { return height / 2; }
 
     @Override protected void processKeyEvent(KeyEvent e) {
         char c = e.getKeyChar();
@@ -603,6 +623,11 @@ final class HexGrid extends JTable {
     /** Drops an uncommitted hex digit and IME composition before a save writes the session. */
     void prepareSave() {
         cancelInput();
+    }
+
+    /** Synthesizes a focus gain. Headless tests cannot deliver a real {@code FocusEvent}. */
+    void gainedFocus() {
+        processFocusEvent(new FocusEvent(this, FocusEvent.FOCUS_GAINED));
     }
 
     /** Synthesizes a focus loss. Headless tests cannot deliver a real {@code FocusEvent}. */
@@ -1092,6 +1117,16 @@ final class HexGrid extends JTable {
         return index >= 0 && session.changed(index);
     }
 
+    /**
+     * Thin frame around the half of {@code index} that receives input. Same input detection as typing
+     * ({@link #characterEntry}) and same edit target as {@link #selectedIndex()}; only when the grid
+     * has input focus, preview is on, and the target cell is actually shown.
+     */
+    boolean frameOn(JTable table, long index) {
+        return previewVisible && (table.hasFocus() || focused)
+                && index >= 0 && index == selectedIndex();
+    }
+
     private String characterLine(long index, int row, int col) {
         if (showsComposition(index)) return composition;
         if (previewVisible && index >= 0) return previewAt(row, col);
@@ -1117,6 +1152,8 @@ final class HexGrid extends JTable {
     private final class CellRenderer extends DefaultTableCellRenderer {
         private String characterText = "";
         private String hexText = "";
+        private boolean frameShown;
+        private boolean frameTop;
 
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                                                        boolean focus, int row, int col) {
@@ -1130,6 +1167,8 @@ final class HexGrid extends JTable {
             setToolTipText(unreadableTip(value));
             hexText = shown;
             characterText = characterLine(index, row, col);
+            frameShown = frameOn(table, index);
+            frameTop = characterEntry;
             setText("");
             return this;
         }
@@ -1146,6 +1185,25 @@ final class HexGrid extends JTable {
             int pad = 3;
             drawCentered(g, characterText, pad + fm.getAscent(), getForeground());
             drawCentered(g, hexText, pad + fm.getHeight() + fm.getAscent(), hexInk(hexText, getForeground()));
+            drawFrame(g);
+        }
+
+        /** One-pixel ring inside the input-receiving half; drawn last, never over text or grid lines. */
+        private void drawFrame(java.awt.Graphics g) {
+            if (!frameShown) return;
+            int w = getWidth();
+            int h = getHeight();
+            int mid = halfBoundary(h);
+            int x1 = 1;
+            int x2 = w - 2;
+            int y1 = frameTop ? 1 : mid + 1;
+            int y2 = frameTop ? mid - 1 : h - 2;
+            if (x2 <= x1 || y2 <= y1) return;
+            g.setColor(INPUT_FRAME);
+            g.drawLine(x1, y1, x2, y1);
+            g.drawLine(x1, y2, x2, y2);
+            g.drawLine(x1, y1, x1, y2);
+            g.drawLine(x2, y1, x2, y2);
         }
 
         private void drawCentered(java.awt.Graphics g, String text, int baseline, Color color) {
