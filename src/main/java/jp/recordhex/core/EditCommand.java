@@ -21,6 +21,8 @@ import java.nio.ByteBuffer;
 final class EditCommand {
     /** Distinguishes an insertion payload from a value payload, whose count is never negative. */
     private static final int INSERT_MARK = -1;
+    /** Distinguishes a range-deletion payload; payload carries only splice point and length. */
+    private static final int DELETE_MARK = -2;
 
     private final long anchor;
     private final byte[] payload;
@@ -32,6 +34,10 @@ final class EditCommand {
     private boolean appliedSplit;
     private boolean appliedSplitKnown;
     private LogicalBytes.SourceGap sourceGap;
+    /** Range removed by a delete, captured on apply; used to restore on undo. */
+    private LogicalBytes.RemovedRange removed;
+    /** Where redo places the caret; defaults to {@link #anchor}. Null means unset. */
+    private Long redoAnchor;
 
     private EditCommand(long anchor, byte[] payload, long token, boolean insertion) {
         this.anchor = anchor;
@@ -72,12 +78,24 @@ final class EditCommand {
         return new EditCommand(anchor, buf.array(), -1, true);
     }
 
+    /** Deletes {@code count} bytes at {@code at}, as one undo step. {@code anchor} is the restored first byte. */
+    static EditCommand deletion(long anchor, long at, long count) {
+        if (at < 0 || count < 1) throw new IllegalArgumentException();
+        ByteBuffer buf = ByteBuffer.allocate(Integer.BYTES + Long.BYTES + Long.BYTES);
+        buf.putInt(DELETE_MARK);
+        buf.putLong(at);
+        buf.putLong(count);
+        return new EditCommand(anchor, buf.array(), -1, false);
+    }
+
     EditCommand spilled(long token) {
         var copy = new EditCommand(anchor, null, token, insertion);
         copy.baked = baked;
         copy.appliedSplit = appliedSplit;
         copy.appliedSplitKnown = appliedSplitKnown;
         copy.sourceGap = sourceGap;
+        copy.removed = removed;
+        copy.redoAnchor = redoAnchor;
         return copy;
     }
 
@@ -94,6 +112,8 @@ final class EditCommand {
         appliedSplit = applied.appliedSplit;
         appliedSplitKnown = applied.appliedSplitKnown;
         sourceGap = applied.sourceGap;
+        removed = applied.removed;
+        redoAnchor = applied.redoAnchor;
     }
 
     /** This insert was undone at save time, so redo is a new 0x20 splice against the saved file. */
@@ -104,6 +124,12 @@ final class EditCommand {
     }
 
     long anchor() { return anchor; }
+
+    /** Caret target for redo; defaults to {@link #anchor}. */
+    long redoAnchor() { return redoAnchor != null ? redoAnchor : anchor; }
+
+    /** Sets redo caret target after a delete is applied. */
+    void redoAnchor(long index) { redoAnchor = index; }
 
     int inlineBytes() { return payload == null ? 0 : payload.length; }
 
@@ -130,8 +156,21 @@ final class EditCommand {
 
         private void run(ByteBuffer buf) {
             int head = buf.getInt();
-            if (head < 0) applyInsert(buf, head);
+            if (head == DELETE_MARK) applyDelete(buf);
+            else if (head < 0) applyInsert(buf, head);
             else applyValues(buf, head);
+        }
+
+        /** Delete removes a logical range on apply; undo restores the captured range. */
+        private void applyDelete(ByteBuffer buf) {
+            long at = buf.getLong();
+            long count = buf.getLong();
+            if (forward) {
+                removed = bytes.removeRange(at, count);
+            } else {
+                if (removed == null) throw new IllegalStateException("削除の取り消し情報がありません");
+                bytes.restoreRemoved(at, removed);
+            }
         }
 
         private void applyInsert(ByteBuffer buf, int head) {
