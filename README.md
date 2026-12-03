@@ -1,6 +1,8 @@
-# Record Hex Editor
+# Hexcel
 
-Record Hex Editor is a general-purpose desktop binary editor built with Java 21 and Swing. It displays one byte per cell in a hexadecimal grid. Set the bytes per row to match a file's fixed-length records, or choose any supported width for inspecting raw bytes.
+[日本語](README_ja.md)
+
+Hexcel is a cross-platform, pure Java desktop binary editor built with Java 21 and Swing. It uses only standard JDK libraries at runtime. It displays one byte per cell in a hexadecimal grid. Set the bytes per row to match a file's fixed-length records, or choose any supported width for inspecting raw bytes.
 
 ## Features
 
@@ -11,6 +13,17 @@ Record Hex Editor is a general-purpose desktop binary editor built with Java 21 
 - **Open by drag and drop.** Drop local files from Finder or Explorer onto the grid, tab area, or the empty workspace. Files open in the order supplied by the OS, existing files reuse their tab, and folders or unreadable items are skipped with a single summary. Non-file drops are ignored.
 - **Save and Save As.** The editor writes to a temporary file in the destination directory before attempting an atomic replacement. When atomic replacement is unavailable, it preserves the original and offers Save As.
 - **Named columns and saved layouts.** Name any byte column per tab and persist the record length plus column names as a per-user layout keyed by file name, then reapply it. See [Layouts](#layouts-column-names-and-record-length).
+
+## Download and run
+
+Get Hexcel from [GitHub Releases](https://github.com/hk-pG/record-hex-editor/releases).
+
+- **Windows x64** — Extract the entire `Hexcel-<version>-windows-x64.zip` archive and run `Hexcel.exe` inside the `Hexcel` folder. Keep the folder together. The Java runtime is included.
+- **macOS, Linux, or Windows with Java 21 or later** — Download `Hexcel-<version>.jar` and run `java -jar Hexcel-<version>.jar` in a desktop environment.
+
+## Release process
+
+The Release workflow builds both downloads on pull requests and manual runs and makes them available as Actions artifacts. To publish a release, push a tag of the form `v<version>` on the commit to release. The tag must match the version in `pom.xml`, for example `v0.1.1` for version `0.1.1`. The workflow publishes both downloads to GitHub Releases after packaging and tests succeed.
 
 ## Build and run
 

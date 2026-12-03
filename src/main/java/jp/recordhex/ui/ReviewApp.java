@@ -30,7 +30,7 @@ import javax.swing.event.DocumentListener;
  * switch does not rebuild the caret, the rectangle, the scroll, the search, or the undo stack.
  */
 public final class ReviewApp {
-    private static final String APP = "Record Hex Editor（操作レビュー版）";
+    private static final String APP = "Hexcel";
     private static final Charset MS932 = Charset.forName("MS932");
 
     private final Container host;
