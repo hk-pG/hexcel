@@ -3,6 +3,7 @@
   <groupId>jp.recordhex</groupId>
   <artifactId>record-hex-editor</artifactId>
   <version>0.1.1</version>
+  <name>Hexcel</name>
   <properties>
     <java.awt.headless>true</java.awt.headless>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
