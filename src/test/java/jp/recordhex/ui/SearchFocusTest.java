@@ -41,10 +41,11 @@ class SearchFocusTest {
             Robot robot = new Robot();
             robot.setAutoDelay(35);
             robot.waitForIdle();
-            awaitFocus(holder[0].grid());
+            Point[] gridAt = new Point[1];
             JTextField[] search = new JTextField[1];
             Point[] at = new Point[1];
             SwingUtilities.invokeAndWait(() -> {
+                gridAt[0] = holder[0].scrollAt(0).getViewport().getLocationOnScreen();
                 var controls = (JPanel) ((BorderLayout) frame.getContentPane().getLayout())
                         .getLayoutComponent(BorderLayout.NORTH);
                 for (Component c : controls.getComponents()) {
@@ -55,9 +56,9 @@ class SearchFocusTest {
                 }
             });
             assertNotNull(search[0], "search field");
-            robot.mouseMove(at[0].x + 5, at[0].y + 5);
-            robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
-            robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+            click(robot, gridAt[0]);
+            awaitFocus(holder[0].grid());
+            click(robot, at[0]);
             awaitFocus(search[0]);
             for (int key : new int[]{KeyEvent.VK_H, KeyEvent.VK_I, KeyEvent.VK_T, KeyEvent.VK_MINUS,
                     KeyEvent.VK_A, KeyEvent.VK_A, KeyEvent.VK_ENTER}) {
@@ -99,6 +100,12 @@ class SearchFocusTest {
             if (holder[0] != null) holder[0].session().close();
         }
     }
+    private static void click(Robot robot, Point location) {
+        robot.mouseMove(location.x + 5, location.y + 5);
+        robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+        robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+    }
+
     /** Native focus can arrive after the AWT event queue has become idle. */
     private static void awaitFocus(Component target) throws Exception {
         long start = System.nanoTime();
