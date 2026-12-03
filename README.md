@@ -33,6 +33,9 @@ For offline builds, first run `mvn package` on a connected machine or provision 
 
 The current UI uses Japanese labels. Use **File → Open** (`ファイル → 開く…`), set **Bytes per row** (`レコード長（バイト）`), and press Enter. Select a cell and type two hex digits. With **Character preview** (`文字プレビュー`) enabled, click the upper half of a cell to edit text or the lower half to enter hex. When the grid has input focus, a thin frame marks which half of the current cell will receive input — top half for text, bottom half for hex — and follows key movement, scrolling, focus, and rectangular selection; it is hidden for empty padding cells and when character preview is off.
 
+
+Row numbers are shown at the left of the grid. The status bar shows the cursor's row, column, and zero-based hex offset, along with the selection and file sizes in bytes. A named column shows its number and name on separate lines. Hover over its header to read the full name.
+
 | Action | Shortcut |
 | --- | --- |
 | Open / Save / Save As | Ctrl or ⌘ + O / S / Shift+S |

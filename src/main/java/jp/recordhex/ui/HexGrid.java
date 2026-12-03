@@ -40,6 +40,7 @@ import javax.swing.table.*;
 final class HexGrid extends JTable {
     private final EditSession session;
     private final Runnable onChange;
+    private final GridRowHeader rowHeader = new GridRowHeader(this);
     private WrapLayout layout;
     private RowWindow window;
     private long laidOutBytes = -1;
@@ -219,6 +220,7 @@ final class HexGrid extends JTable {
         if (origin > 0) window.scrollBy(origin);
         ((AbstractTableModel) getModel()).fireTableDataChanged();
         if (anchor >= 0) reveal(anchor);
+        rowHeader.refresh();
     }
 
     @Override protected void configureEnclosingScrollPane() {
@@ -338,6 +340,7 @@ final class HexGrid extends JTable {
         } finally {
             rebuilding = false;
         }
+        rowHeader.refresh();
     }
 
     // ---- per-tab column names (view only; never touches data, unsaved state, or history) ----
@@ -354,8 +357,11 @@ final class HexGrid extends JTable {
         if (column < 0) return;
         if (name == null || name.isBlank()) columnNames.remove(column);
         else columnNames.put(column, name);
-        JTableHeader header = getTableHeader();
-        if (header != null) header.repaint();
+        if (column < getColumnCount()) {
+            getColumnModel().getColumn(column).setHeaderValue(headerText(column));
+        }
+        getTableHeader().revalidate();
+        getTableHeader().repaint();
     }
 
     /** Column names for saving: only names inside the current width, keyed by zero-based column. */
@@ -448,20 +454,45 @@ final class HexGrid extends JTable {
 
     private int headerPopupColumn = -1;
 
-    /** Header cell: one-based number plus name, truncated with an ellipsis; tooltip shows full text. */
+    @Override protected JTableHeader createDefaultTableHeader() {
+        return new JTableHeader(columnModel) {
+            @Override public Dimension getPreferredSize() {
+                Dimension preferred = super.getPreferredSize();
+                if (hasVisibleColumnNames()) {
+                    preferred.height = Math.max(preferred.height, 2 * getFontMetrics(getFont()).getHeight() + 6);
+                }
+                return preferred;
+            }
+        };
+    }
+
+    private boolean hasVisibleColumnNames() {
+        return columnNames != null && !columnNames.isEmpty() && columnNames.firstKey() < getColumnCount();
+    }
+
+    /** The name gets its own line so the column number never pushes it out. */
     private final class HeaderRenderer extends DefaultTableCellRenderer {
         @Override public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                                                                 boolean focus, int row, int column) {
             super.getTableCellRendererComponent(table, value, selected, focus, row, column);
             setHorizontalAlignment(CENTER);
-            String full = value == null ? "" : value.toString();
+            setVerticalAlignment(hasVisibleColumnNames() ? TOP : CENTER);
+            String number = Integer.toString(column + 1);
             String name = columnName(column);
-            int number = column + 1;
-            setToolTipText(name.isEmpty() ? Integer.toString(number) : number + " " + name);
-            int available = table.getColumnModel().getColumn(column).getWidth() - 6;
-            setText(truncate(full, Math.max(0, available), getFontMetrics(getFont())));
+            setToolTipText(headerText(column));
+            if (name.isEmpty()) {
+                setText(number);
+            } else {
+                int width = table.getColumnModel().getColumn(column).getWidth();
+                String shown = truncate(name, Math.max(0, width - 4), getFontMetrics(getFont()));
+                setText("<html><div style='text-align:center'>" + number + "<br>" + escapeHeader(shown) + "</div></html>");
+            }
             return this;
         }
+    }
+
+    private static String escapeHeader(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     private static String truncate(String text, int available, FontMetrics metrics) {
@@ -469,7 +500,7 @@ final class HexGrid extends JTable {
         if (metrics.stringWidth(text) <= available) return text;
         String ellipsis = "…";
         int budget = available - metrics.stringWidth(ellipsis);
-        if (budget <= 0) return ellipsis;
+        if (budget <= 0) return text.substring(0, text.offsetByCodePoints(0, 1));
         int low = 0;
         int high = text.length();
         while (low < high) {
@@ -478,11 +509,46 @@ final class HexGrid extends JTable {
             else high = mid - 1;
         }
         if (low > 0 && Character.isHighSurrogate(text.charAt(low - 1))) low--;
+        if (low == 0) return text.substring(0, text.offsetByCodePoints(0, 1));
         return text.substring(0, low) + ellipsis;
     }
 
+    GridRowHeader rowHeader() { return rowHeader; }
+
+    long recordCount() { return layout.rows(session.size()); }
+
+    long rowNumber(int viewRow) { return window.logical(viewRow) + 1; }
+
+    String positionSummary() {
+        long size = session.size();
+        long cursor = selectedIndex();
+        String position = cursor < 0 ? "カーソル —" : String.format("行 %,d  列 %,d  オフセット 0x%X",
+                layout.row(cursor) + 1, layout.column(cursor) + 1, cursor);
+        return position + "   |   " + selectionSummary(size, cursor) + String.format("   |   ファイル %,d バイト", size);
+    }
+
+    private String selectionSummary(long size, long cursor) {
+        var rows = getSelectionModel();
+        var columns = getColumnModel().getSelectionModel();
+        int firstRow = rows.getMinSelectionIndex();
+        int lastRow = Math.min(rows.getMaxSelectionIndex(), getRowCount() - 1);
+        int firstColumn = columns.getMinSelectionIndex();
+        int lastColumn = Math.min(columns.getMaxSelectionIndex(), getColumnCount() - 1);
+        if (firstRow < 0 || firstColumn < 0 || lastRow < firstRow || lastColumn < firstColumn) {
+            return cursor < 0 ? "選択 —" : "選択 1 バイト";
+        }
+        long count = ((long) lastRow - firstRow + 1) * (lastColumn - firstColumn + 1);
+        if (window.logical(lastRow) == layout.rows(size) - 1) {
+            int lastByteColumn = layout.column(size - 1);
+            count -= Math.max(0, lastColumn - Math.max(lastByteColumn, firstColumn - 1));
+        }
+        if (firstRow == lastRow && firstColumn == lastColumn) return String.format("選択 %,d バイト", count);
+        return String.format("選択 行 %,d–%,d / 列 %,d–%,d（%,d バイト）",
+                rowNumber(firstRow), rowNumber(lastRow), firstColumn + 1, lastColumn + 1, count);
+    }
+
     long indexAt(int row, int col) {
-        if (row < 0 || col < 0) return -1;
+        if (row < 0 || row >= window.size() || col < 0) return -1;
         return layout.index(window.logical(row), col, session.size());
     }
 
@@ -501,6 +567,7 @@ final class HexGrid extends JTable {
         if (window.first() != first) {
             cancelInput();
             ((AbstractTableModel) getModel()).fireTableDataChanged();
+            rowHeader.refresh();
         }
         int col = layout.column(index);
         offscreenRow = -1;
@@ -596,6 +663,7 @@ final class HexGrid extends JTable {
         setAutoscrolls(false);
         try {
             if (logicalRow >= 0) placeCaret(logicalRow, column);
+            rowHeader.repaint();
             repaint();
         } finally {
             setAutoscrolls(auto);
@@ -930,6 +998,7 @@ final class HexGrid extends JTable {
             window = new RowWindow(layout.rows(session.size()), getRowHeight());
             ((AbstractTableModel) getModel()).fireTableDataChanged();
         }
+        rowHeader.refresh();
     }
 
     /** The uniform height, never shorter than the character line and the hex line. */

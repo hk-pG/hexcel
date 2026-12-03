@@ -52,6 +52,9 @@ class HexGridLayoutTest {
             HexGrid grid = grid(80, new byte[200]);
             grid.setColumnName(4, "種別 区分 🚀");
             assertEquals("5 種別 区分 🚀", headerValue(grid, 4));
+            assertTrue(render(grid, 4).getText().contains("5<br>種"), "number and name use separate lines");
+            grid.setColumnName(4, "");
+            assertEquals("5", render(grid, 4).getText());
         });
     }
 
@@ -65,9 +68,35 @@ class HexGridLayoutTest {
             assertEquals(widthBefore, column.getWidth(), "cell width not widened for a name");
             JLabel rendered = render(grid, 4);
             String shown = rendered.getText();
-            assertTrue(shown.endsWith("…") || shown.length() < headerValue(grid, 4).length(), shown);
-            assertTrue(shown.startsWith("5"), shown);
+            assertTrue(shown.contains("5<br>と"), shown);
+            assertFalse(shown.contains(longName), shown);
             assertEquals("5 " + longName, rendered.getToolTipText());
+        });
+    }
+
+    @Test void statusShowsLogicalPositionAndCountsOnlyRealBytesInSelection() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            HexGrid grid = grid(4, new byte[6]);
+            grid.changeSelection(0, 1, false, false);
+            grid.changeSelection(1, 3, false, true);
+            assertTrue(grid.positionSummary().contains("オフセット 0x1"));
+            assertTrue(grid.positionSummary().contains("行 1–2 / 列 2–4（4 バイト）"));
+            assertEquals(1, grid.rowNumber(0));
+            assertEquals(2, grid.rowNumber(1));
+        });
+    }
+
+    @Test void rowNumbersFollowTheVirtualWindow() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var source = new ByteSource() {
+                public long size() { return 3_000_000_000L; }
+                public byte get(long index) { return 0; }
+            };
+            var grid = new HexGrid(new EditSession(source, new Clipboard("test")), 1, () -> {});
+            grid.reveal(source.size() - 1);
+            assertEquals(source.size(), grid.rowNumber(grid.getSelectedRow()));
+            assertTrue(grid.positionSummary().contains("0xB2D05DFF"));
+            assertEquals(grid.getPreferredSize().height, grid.rowHeader().getPreferredSize().height);
         });
     }
 
@@ -213,7 +242,7 @@ class HexGridLayoutTest {
 
     private static JLabel render(HexGrid grid, int col) {
         TableCellRenderer renderer = grid.getTableHeader().getDefaultRenderer();
-        Object value = grid.getModel().getColumnName(col);
+        Object value = grid.getColumnModel().getColumn(col).getHeaderValue();
         Component c = renderer.getTableCellRendererComponent(grid, value, false, false, -1, col);
         return (JLabel) c;
     }
