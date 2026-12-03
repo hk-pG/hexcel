@@ -20,6 +20,11 @@ final class LayoutProperties {
     static final String LAYOUT_PREFIX = "layout.";
     static final String NAME_SUFFIX = ".name.";
 
+    /** Sane upper bound on declared layouts; a larger count is clamped, not trusted. */
+    static final int MAX_LAYOUTS = 10_000;
+    /** Cap on collected problems so a corrupt file cannot produce an unbounded report. */
+    static final int MAX_PROBLEMS = 200;
+
     private LayoutProperties() {}
 
     static LayoutLoad read(Path file) {
@@ -71,23 +76,28 @@ final class LayoutProperties {
         return null;
     }
 
-    /** Reads layout.count; -1 (with a problem) when missing or invalid. */
+    /** Reads layout.count; -1 (with a problem) when missing or invalid. Huge counts are clamped, never trusted. */
     private static int readCount(Properties props, Path file, List<String> problems) {
         String countText = props.getProperty(COUNT_KEY);
         if (countText == null || countText.strip().isEmpty()) {
-            problems.add("レイアウト設定に " + COUNT_KEY + " がありません: " + file);
+            addProblem(problems, "レイアウト設定に " + COUNT_KEY + " がありません: " + file);
             return -1;
         }
         int count;
         try {
             count = Integer.parseInt(countText.strip());
         } catch (NumberFormatException e) {
-            problems.add(COUNT_KEY + " が不正です: " + countText);
+            addProblem(problems, COUNT_KEY + " が不正です: " + countText);
             return -1;
         }
         if (count < 0) {
-            problems.add(COUNT_KEY + " が不正です: " + countText);
+            addProblem(problems, COUNT_KEY + " が不正です: " + countText);
             return -1;
+        }
+        if (count > MAX_LAYOUTS) {
+            // A corrupt or hostile count must not cause a huge loop, huge problems list, or OOM.
+            addProblem(problems, COUNT_KEY + " が大きすぎます（" + count + "）。" + MAX_LAYOUTS + " までに制限します");
+            return MAX_LAYOUTS;
         }
         return count;
     }
@@ -99,7 +109,7 @@ final class LayoutProperties {
             SavedLayout layout = parseEntry(props, n, problems);
             if (layout == null) continue;
             if (!seenKeys.add(layout.key())) {
-                problems.add("同じキーのレイアウトが複数あります: " + layout.key());
+                addProblem(problems, "同じキーのレイアウトが複数あります: " + layout.key());
                 continue;
             }
             layouts.add(layout);
@@ -111,7 +121,7 @@ final class LayoutProperties {
         String prefix = LAYOUT_PREFIX + n;
         String key = props.getProperty(prefix + ".key");
         if (key == null || key.isEmpty()) {
-            problems.add(prefix + ".key がありません");
+            addProblem(problems, prefix + ".key がありません");
             return null;
         }
         Integer width = readWidth(props, prefix, problems);
@@ -120,7 +130,7 @@ final class LayoutProperties {
         try {
             return new SavedLayout(key, width, names);
         } catch (IllegalArgumentException e) {
-            problems.add(prefix + " が不正です: " + e.getMessage());
+            addProblem(problems, prefix + " が不正です: " + e.getMessage());
             return null;
         }
     }
@@ -132,11 +142,11 @@ final class LayoutProperties {
         try {
             width = Integer.parseInt(widthText == null ? "" : widthText.strip());
         } catch (NumberFormatException e) {
-            problems.add(prefix + ".width が不正です: " + widthText);
+            addProblem(problems, prefix + ".width が不正です: " + widthText);
             return null;
         }
         if (width < SavedLayout.MIN_WIDTH || width > SavedLayout.MAX_WIDTH) {
-            problems.add(prefix + ".width が範囲外です: " + width
+            addProblem(problems, prefix + ".width が範囲外です: " + width
                     + "（" + SavedLayout.MIN_WIDTH + "〜" + SavedLayout.MAX_WIDTH + "）");
             return null;
         }
@@ -161,19 +171,25 @@ final class LayoutProperties {
         try {
             column = Integer.parseInt(suffix);
         } catch (NumberFormatException e) {
-            problems.add(property + " の列位置が不正です");
+            addProblem(problems, property + " の列位置が不正です");
             return;
         }
         String text = props.getProperty(property);
         if (column < 0 || column >= width) {
-            problems.add(property + " の列位置が保存幅の範囲外です: " + column);
+            addProblem(problems, property + " の列位置が保存幅の範囲外です: " + column);
             return;
         }
         if (text == null || text.isBlank()) {
-            problems.add(property + " の列名が空です");
+            addProblem(problems, property + " の列名が空です");
             return;
         }
         names.put(column, text);
+    }
+
+    /** Bounded problem collector. */
+    static void addProblem(List<String> problems, String message) {
+        if (problems.size() < MAX_PROBLEMS) problems.add(message);
+        else if (problems.size() == MAX_PROBLEMS) problems.add("ほかの問題は省略しました");
     }
 
 

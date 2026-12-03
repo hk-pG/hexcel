@@ -357,4 +357,58 @@ class LayoutStoreTest {
         assertEquals(1, layout.names().size());
         assertThrows(UnsupportedOperationException.class, () -> layout.names().put(1, "b"));
     }
+
+
+    // ---- huge layout.count DoS regression (blocking review finding) ----
+
+    @Test void hugeLayoutCountIsBoundedAndReportedWithoutHangOrOutOfMemory() throws Exception {
+        // version=1 + layout.count=999999999 + NO actual entries
+        Files.writeString(settings(), "version=1\nlayout.count=999999999\n", StandardCharsets.UTF_8);
+        LayoutStore store = new LayoutStore(settings());
+        LayoutLoad load = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                java.time.Duration.ofSeconds(10), store::load);
+        assertTrue(load.layouts().isEmpty());
+        assertFalse(load.problems().isEmpty(), "corrupt count is reported");
+        // problems list is bounded, not one-per-attempted-index
+        assertTrue(load.problems().size() <= LayoutProperties.MAX_PROBLEMS + 1,
+                () -> "problems unbounded: " + load.problems().size());
+        // and load never throws / never throws OutOfMemoryError
+        assertDoesNotThrow(() -> new LayoutStore(settings()).load());
+    }
+
+    @Test void countLargerThanIntIsReportedNotTrusted() throws Exception {
+        Files.writeString(settings(), "version=1\nlayout.count=99999999999999999999\n", StandardCharsets.UTF_8);
+        LayoutLoad load = new LayoutStore(settings()).load();
+        assertTrue(load.layouts().isEmpty());
+        assertFalse(load.problems().isEmpty());
+    }
+
+    @Test void countIntegerMaxValueIsClampedToSaneMax() throws Exception {
+        Files.writeString(settings(), "version=1\nlayout.count=" + Integer.MAX_VALUE + "\n", StandardCharsets.UTF_8);
+        LayoutLoad load = new LayoutStore(settings()).load();
+        assertTrue(load.layouts().isEmpty());
+        assertTrue(load.problems().size() <= LayoutProperties.MAX_PROBLEMS + 1);
+    }
+
+    @Test void hugeCountStillReadsActualPresentEntriesWithinBound() throws Exception {
+        Files.writeString(settings(), """
+                version=1
+                layout.count=999999999
+                layout.0.key=x.bin
+                layout.0.width=4
+                """, StandardCharsets.UTF_8);
+        LayoutLoad load = new LayoutStore(settings()).load();
+        // clamped to a sane max; the one real entry still loads
+        assertEquals(1, load.layouts().size());
+        assertEquals("x.bin", load.layouts().get(0).key());
+        assertTrue(load.problems().size() <= LayoutProperties.MAX_PROBLEMS + 1);
+    }
+
+    @Test void corruptStoreFileStillAllowsOpenAndIsReported() throws Exception {
+        Files.writeString(settings(), "version=1\nlayout.count=999999999\n", StandardCharsets.UTF_8);
+        // simulate ReviewApp fallback contract at the store level: no throw, empty, problems
+        LayoutLoad load = new LayoutStore(settings()).load();
+        assertTrue(load.layouts().isEmpty());
+        assertFalse(load.problems().isEmpty());
+    }
 }
