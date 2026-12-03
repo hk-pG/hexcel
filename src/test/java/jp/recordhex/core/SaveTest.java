@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Random;
 import java.util.stream.Stream;
+import jp.recordhex.testing.TestFileLinks;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -374,7 +375,7 @@ class SaveTest {
         Path real = Files.write(temp.resolve("real.bin"), new byte[] {1, 2, 3, 4});
         Path linkDir = Files.createDirectory(temp.resolve("links"));
         Path link = linkDir.resolve("link.bin");
-        Files.createSymbolicLink(link, real);
+        TestFileLinks.createOrSkip(link, real);
         try (var session = open(link)) {
             session.overwrite(0, (byte) 9);
             session.save(link);

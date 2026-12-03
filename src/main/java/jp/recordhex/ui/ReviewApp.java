@@ -33,6 +33,12 @@ public final class ReviewApp {
     private final Container host;
     private final ReviewDialogs dialogs;
     private final Clipboard clipboard;
+    private final SaveFile saveFile;
+
+    @FunctionalInterface
+    interface SaveFile {
+        void save(EditSession session, Path target) throws IOException;
+    }
     private final JMenuBar bar = new JMenuBar();
     private final List<JMenuItem> documentActions = new ArrayList<>();
     private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
@@ -65,7 +71,12 @@ public final class ReviewApp {
     }
 
     ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard) {
+        this(host, dialogs, clipboard, EditSession::save);
+    }
+
+    ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard, SaveFile saveFile) {
         this.host = Objects.requireNonNull(host);
+        this.saveFile = Objects.requireNonNull(saveFile);
         this.dialogs = Objects.requireNonNull(dialogs);
         this.clipboard = Objects.requireNonNull(clipboard);
         buildMenus();
@@ -475,7 +486,7 @@ public final class ReviewApp {
         doc.grid.prepareSave();
         boolean saved = false;
         try {
-            doc.session.save(target);
+            saveFile.save(doc.session, target);
             Path fileName = target.getFileName();
             doc.name = fileName == null ? target.toString() : fileName.toString();
             saved = true;
