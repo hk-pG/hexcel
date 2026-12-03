@@ -64,6 +64,12 @@ Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、端で巡回する。クリック�
 
 未保存のタブを閉じるときは保存、破棄、キャンセルを選ぶ。保存に失敗したときとキャンセルしたときは、そのタブと元ファイルと履歴を残す。保存できたときと破棄したときは、そのタブだけを閉じる。ウィンドウを閉じるときは、選択中のタブから同じ確認を繰り返し、キャンセルか保存失敗で残りのタブを残す。確認ダイアログは差し替えられるので、ヘッドレスのテストは本番の [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) を使う。
 
+## ドラッグ＆ドロップで開く
+
+[#52](https://github.com/hk-pG/record-hex-editor/issues/52) のドロップは、`DataFlavor.javaFileListFlavor` を持つ転送だけをローカルのファイル一覧として読む。[FileDrop](../src/main/java/jp/recordhex/ui/FileDrop.java) がイベントから `Path` の一覧を OS の順に取り出し、[ReviewApp.openDropped](../src/main/java/jp/recordhex/ui/ReviewApp.java) が既存の `openPath` を項目ごとに呼ぶ。一覧の処理は EDT で行い、ネイティブ DnD を持たないヘッドレステストは `openDropped` を直接呼ぶ。全バイトは先読みしない。
+
+通常ファイルだけを開く。フォルダー、存在しないパス、読み込みに失敗した項目は飛ばし、名前と理由をまとめて1回通知する。すべて失敗したときは現在のタブを変えない。新規ファイルは1件ずつタブになり、既存パスは `openPath` が既存タブを選ぶので、カーソル、選択、未保存の編集、履歴はそのまま残る。ドロップは開く操作だけで、移動・削除やグリッドへのバイト貼り付けには使わない。タブ領域と各グリッド、タブがないときの中央領域に DropTarget を付け、ヘッドレスでは作らない。
+
 ## 変更を確かめる場所
 
 | 何を変えたか | 出発点となるテスト |
@@ -75,5 +81,6 @@ Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、端で巡回する。クリック�
 | 文字の区切りと IME 上書き | [RecordTextTest](../src/test/java/jp/recordhex/core/RecordTextTest.java) と [EditSessionTest](../src/test/java/jp/recordhex/core/EditSessionTest.java)。表示・確定・取消は HexGridTest。 |
 | 検索の境界・中断・色 | [RecordSearchTest](../src/test/java/jp/recordhex/core/RecordSearchTest.java) と [HexGridTest](../src/test/java/jp/recordhex/ui/HexGridTest.java)。全件リストを作らず、表示中の行だけを塗る。 |
 | タブの位置・履歴・閉じる | [ReviewAppTest](../src/test/java/jp/recordhex/ui/ReviewAppTest.java)。表示順の Ctrl+Tab、同じパス、保存失敗とキャンセルをヘッドレスで確認する。 |
+| ドロップの一覧処理・失敗のまとめ | [FileDropTest](../src/test/java/jp/recordhex/ui/FileDropTest.java) と [ReviewAppTest](../src/test/java/jp/recordhex/ui/ReviewAppTest.java)。ファイル一覧以外を読まないこと、OS順と最終選択、既存タブの編集・履歴、失敗の1回通知を確認する。 |
 
 オフラインのビルド手順とレビュー用サンプルは[README](../README.md)を参照する。画面の変更は、操作手順と期待する結果を添えてmacOSでレビューし、節目に業務用Windowsで確認する。IME・表計算ソフト・保存ダイアログの実機結果は、自動テストの結果と分けて記録する。

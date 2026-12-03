@@ -88,6 +88,8 @@ public final class ReviewApp {
         tabs.addChangeListener(e -> {
             if (!adjusting) applySelection();
         });
+        FileDrop.install(host, this::openDropped);
+        FileDrop.install(tabs, this::openDropped);
         title();
         updateActions();
     }
@@ -249,6 +251,61 @@ public final class ReviewApp {
         add(ByteSource.open(key), key, key.getFileName().toString(), inheritedWidth(), inheritedCharset());
     }
 
+    /**
+     * Opens dropped paths in the order supplied by the OS. Existing paths select their tab, and
+     * each successful open leaves that tab selected, so the last opened item stays active.
+     * Failures are skipped and reported together once. If all fail, the selected tab is unchanged.
+     */
+    void openDropped(List<Path> paths) {
+        Objects.requireNonNull(paths);
+        if (!SwingUtilities.isEventDispatchThread()) {
+            List<Path> copy = new ArrayList<>(paths);
+            SwingUtilities.invokeLater(() -> openDropped(copy));
+            return;
+        }
+        List<String> failures = new ArrayList<>();
+        int opened = 0;
+        for (Path path : paths) {
+            String reason = dropFailure(path);
+            if (reason == null) {
+                try {
+                    openPath(path);
+                    opened++;
+                } catch (IOException | RuntimeException ex) {
+                    reason = reason(ex);
+                }
+            }
+            if (reason != null) failures.add(display(path) + ": " + reason);
+        }
+        if (!failures.isEmpty()) {
+            dialogs.notice("開けなかったファイル", String.join("\n", failures), opened > 0);
+        }
+    }
+
+    /** Null when the path can be opened as a file. Folders and missing entries are skipped. */
+    private static String dropFailure(Path path) {
+        if (path == null) return "パスがありません";
+        try {
+            if (!Files.exists(path)) return "ファイルが見つかりません";
+            if (Files.isDirectory(path)) return "フォルダーです";
+            if (!Files.isRegularFile(path)) return "通常のファイルではありません";
+        } catch (SecurityException ex) {
+            return "アクセスできません";
+        }
+        return null;
+    }
+
+    private static String reason(Exception ex) {
+        String message = ex.getMessage();
+        return message == null || message.isBlank() ? ex.getClass().getSimpleName() : message;
+    }
+
+    private static String display(Path path) {
+        if (path == null) return "(不明)";
+        Path name = path.getFileName();
+        return name == null ? path.toString() : name.toString();
+    }
+
     /** Review launch. The sample has no save path and keeps the historical width of 16. */
     void openSample() throws IOException {
         try (InputStream in = Objects.requireNonNull(getClass().getResourceAsStream("/samples/ms932.bin"))) {
@@ -291,6 +348,7 @@ public final class ReviewApp {
         HexGrid grid = new HexGrid(session, width, charset, () -> refresh(session));
         // JTable keeps Ctrl+Tab as its own traversal keys and would consume them before tab order.
         reserveCtrlTab(grid);
+        FileDrop.install(grid, this::openDropped);
         grid.setNotice(this::showPasteNotice);
         Doc doc = new Doc(session, grid, new JScrollPane(grid), label);
         docs.add(doc);
