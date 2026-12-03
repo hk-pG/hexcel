@@ -1,0 +1,169 @@
+package jp.recordhex.core;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Properties;
+
+/**
+ * Reads and writes saved layouts. Kept separate from the grid; the storage location is injectable.
+ * <p>
+ * On disk the settings file is a UTF-8 {@link Properties} file with a format version
+ * ({@code version=1}). Each layout {@code N} stores {@code layout.N.key} (file name only),
+ * {@code layout.N.width}, and {@code layout.N.name.<column>=text} entries for zero-based column
+ * positions; {@code layout.count} gives the number of layouts. Unicode names round-trip. No file
+ * content, absolute path, charset, or search condition is stored.
+ * <p>
+ * {@link #load()} never throws: an unreadable file, unsupported version, or invalid entry is
+ * reported as a problem and otherwise valid entries still load. {@link #saveLayout(SavedLayout)}
+ * writes a temp file in the same directory, flushes it, then atomically replaces the target; a
+ * platform without atomic replacement fails, a failed write removes the temp file, and existing
+ * settings are left intact. It refuses to overwrite a target whose current contents cannot be read.
+ */
+public class LayoutStore {
+
+    /** On-disk format version this build reads and writes. */
+    public static final int FORMAT_VERSION = 1;
+
+    /** Default per-user settings location. */
+    public static final String SETTINGS_DIRECTORY = ".record-hex-editor";
+    public static final String SETTINGS_FILE = "layouts.properties";
+
+
+    private final Path file;
+    private final List<SavedLayout> memory;
+
+    /** File-backed store at {@code file}. */
+    public LayoutStore(Path file) {
+        this.file = Objects.requireNonNull(file, "file");
+        this.memory = null;
+    }
+
+    private LayoutStore() {
+        this.file = null;
+        this.memory = new ArrayList<>();
+    }
+
+    /** Store with no file; reads and writes stay in memory. */
+    public static LayoutStore inMemory() {
+        return new LayoutStore();
+    }
+
+    /** Per-user settings file under {@code user.home}. */
+    public static LayoutStore defaultLocation() {
+        String home = System.getProperty("user.home");
+        Path base = (home == null || home.isBlank())
+                ? Path.of(SETTINGS_DIRECTORY)
+                : Path.of(home, SETTINGS_DIRECTORY);
+        return new LayoutStore(base.resolve(SETTINGS_FILE));
+    }
+
+    /** Settings file path, or null for an in-memory store. */
+    public Path file() { return file; }
+
+    /** Reads everything currently stored; never throws. */
+    public synchronized LayoutLoad load() {
+        if (memory != null) return new LayoutLoad(List.copyOf(memory), List.of());
+        try {
+            return LayoutProperties.read(file);
+        } catch (RuntimeException e) {
+            // Never let a corrupt or inaccessible store break opening a file.
+            return new LayoutLoad(List.of(), List.of("レイアウト設定を読み込めません: " + file + " (" + e + ")"));
+        }
+    }
+
+    /** Exact, case-sensitive match on the saved file name. */
+    public Optional<SavedLayout> find(String key) {
+        if (key == null || key.isEmpty()) return Optional.empty();
+        for (SavedLayout layout : load().layouts()) {
+            if (layout.key().equals(key)) return Optional.of(layout);
+        }
+        return Optional.empty();
+    }
+
+    /** Filters saved layouts by case-insensitive substring on the saved file name. */
+    public static List<SavedLayout> filter(List<SavedLayout> layouts, String query) {
+        Objects.requireNonNull(layouts, "layouts");
+        String needle = query == null ? "" : query.strip().toLowerCase(Locale.ROOT);
+        return layouts.stream()
+                .filter(l -> needle.isEmpty() || l.key().toLowerCase(Locale.ROOT).contains(needle))
+                .toList();
+    }
+
+    /**
+     * Adds or replaces the layout under {@code layout.key()}. Confirmation of an overwrite is the
+     * caller's job. On any failure the previous settings file is left unchanged.
+     */
+    public synchronized void saveLayout(SavedLayout layout) throws IOException {
+        Objects.requireNonNull(layout, "layout");
+        if (memory != null) {
+            memory.removeIf(l -> l.key().equals(layout.key()));
+            memory.add(layout);
+            memory.sort(Comparator.comparing(SavedLayout::key));
+            return;
+        }
+        LayoutLoad current = load();
+        if (!current.problems().isEmpty()) {
+            throw new IOException("既存のレイアウト設定を読み込めないため保存しません: "
+                    + String.join("; ", current.problems()));
+        }
+        List<SavedLayout> merged = new ArrayList<>(current.layouts());
+        merged.removeIf(l -> l.key().equals(layout.key()));
+        merged.add(layout);
+        merged.sort(Comparator.comparing(SavedLayout::key));
+        writeAtomic(merged);
+    }
+
+    // ---- writing ----
+
+    private void writeAtomic(List<SavedLayout> layouts) throws IOException {
+        Path target = file.toAbsolutePath();
+        Path directory = target.getParent();
+        if (directory == null) throw new IOException("保存先のディレクトリがありません: " + target);
+        Files.createDirectories(directory);
+        Path temp = Files.createTempFile(directory, "." + target.getFileName() + ".", ".tmp");
+        boolean moved = false;
+        try {
+            writeTemp(temp, layouts);
+            replace(temp, target);
+            moved = true;
+        } finally {
+            if (!moved) {
+                try { Files.deleteIfExists(temp); } catch (IOException ignored) { /* existing settings untouched */ }
+            }
+        }
+    }
+
+    private void writeTemp(Path temp, List<SavedLayout> layouts) throws IOException {
+        Properties props = LayoutProperties.write(layouts);
+        try (FileChannel channel = FileChannel.open(temp,
+                StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+            OutputStream out = Channels.newOutputStream(channel);
+            props.store(out, "record-hex-editor layouts; format version " + FORMAT_VERSION);
+            out.flush();
+            channel.force(true);
+        }
+    }
+
+    /** Moves {@code temp} onto {@code target}; no non-atomic fallback. Tests substitute a failure. */
+    protected void replace(Path temp, Path target) throws IOException {
+        try {
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            throw new IOException("この保存先では原子的な置換ができません: " + target, e);
+        }
+    }
+
+}
