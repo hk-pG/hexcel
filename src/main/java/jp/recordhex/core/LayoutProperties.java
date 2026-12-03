@@ -1,10 +1,12 @@
 package jp.recordhex.core;
 
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
@@ -38,7 +40,7 @@ final class LayoutProperties {
         if (!exists) return LayoutLoad.empty();
 
         Properties props = new Properties();
-        try (InputStream in = Files.newInputStream(file)) {
+        try (Reader in = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             props.load(in);
         } catch (IOException e) {
             return new LayoutLoad(List.of(), List.of("レイアウト設定を読み込めません: " + file + " (" + e + ")"));
@@ -157,7 +159,10 @@ final class LayoutProperties {
     private static SortedMap<Integer, String> readNames(Properties props, String prefix, int width, List<String> problems) {
         SortedMap<Integer, String> names = new TreeMap<>();
         String namePrefix = prefix + NAME_SUFFIX;
-        for (String property : props.stringPropertyNames()) {
+        // sorted + duplicate-checked: keys like name.4 and name.04 normalize to the same column
+        List<String> keys = new ArrayList<>(props.stringPropertyNames());
+        keys.sort(Comparator.naturalOrder());
+        for (String property : keys) {
             if (!property.startsWith(namePrefix)) continue;
             addName(props, property, namePrefix, width, names, problems);
         }
@@ -182,6 +187,10 @@ final class LayoutProperties {
         if (text == null || text.isBlank()) {
             addProblem(problems, property + " の列名が空です");
             return;
+        }
+        if (names.containsKey(column)) {
+            addProblem(problems, property + " の列位置が重複しています: " + column);
+            return;   // first (sorted) wins; duplicate normalized key dropped
         }
         names.put(column, text);
     }

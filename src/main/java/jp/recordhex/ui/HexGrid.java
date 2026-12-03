@@ -370,16 +370,23 @@ final class HexGrid extends JTable {
 
     /** Applies a saved layout: switches record length and column names together via {@link #rewrap}. */
     void applyLayout(int width, java.util.Map<Integer, String> names) {
-        columnNames.clear();
+        // Validate width + build the replacement map BEFORE mutating anything, so a bad input
+        // leaves the current layout untouched. Apply atomically, then rewrap.
+        if (width < 1 || width > jp.recordhex.core.SavedLayout.MAX_WIDTH) {
+            throw new IllegalArgumentException("レコード長は1〜" + jp.recordhex.core.SavedLayout.MAX_WIDTH + "です: " + width);
+        }
+        java.util.TreeMap<Integer, String> next = new java.util.TreeMap<>();
         if (names != null) {
             for (var entry : names.entrySet()) {
                 Integer column = entry.getKey();
                 String name = entry.getValue();
                 if (column != null && column >= 0 && name != null && !name.isBlank()) {
-                    columnNames.put(column, name);
+                    next.put(column, name);   // a Map cannot carry duplicate normalized keys
                 }
             }
         }
+        columnNames.clear();
+        columnNames.putAll(next);
         rewrap(width);
         JTableHeader header = getTableHeader();
         if (header != null) header.repaint();

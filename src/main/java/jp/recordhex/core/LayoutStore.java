@@ -1,8 +1,6 @@
 package jp.recordhex.core;
 
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -148,11 +146,16 @@ public class LayoutStore {
 
     private void writeTemp(Path temp, List<SavedLayout> layouts) throws IOException {
         Properties props = LayoutProperties.write(layouts);
+        // store(Writer) with UTF-8: real UTF-8 file, Unicode names round-trip, separators escaped.
+        java.io.StringWriter text = new java.io.StringWriter();
+        props.store(text, "record-hex-editor layouts; format version " + FORMAT_VERSION);
+        byte[] data = text.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         try (FileChannel channel = FileChannel.open(temp,
                 StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
-            OutputStream out = Channels.newOutputStream(channel);
-            props.store(out, "record-hex-editor layouts; format version " + FORMAT_VERSION);
-            out.flush();
+            java.nio.ByteBuffer buffer = java.nio.ByteBuffer.wrap(data);
+            while (buffer.hasRemaining()) {
+                if (channel.write(buffer) == 0) throw new IOException("一時ファイルに書き込めません");
+            }
             channel.force(true);
         }
     }

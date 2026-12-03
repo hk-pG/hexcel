@@ -411,4 +411,58 @@ class LayoutStoreTest {
         assertTrue(load.layouts().isEmpty());
         assertFalse(load.problems().isEmpty());
     }
+
+
+    @Test void duplicateNormalizedColumnKeysAreReportedAndDeterministic() throws Exception {
+        Files.writeString(settings(), """
+                version=1
+                layout.count=1
+                layout.0.key=x.bin
+                layout.0.width=8
+                layout.0.name.4=first
+                layout.0.name.04=second
+                """, StandardCharsets.UTF_8);
+        LayoutLoad load = new LayoutStore(settings()).load();
+        assertEquals(1, load.layouts().size());
+        SavedLayout layout = load.layouts().get(0);
+        assertEquals(1, layout.names().size(), "one column 4");
+        // exactly one name for column 4; which sorted key wins is deterministic, duplicate reported
+        assertFalse(load.problems().isEmpty(), "duplicate normalized key reported");
+    }
+
+
+    // ---- UTF-8 (not ISO-8859-1): raw UTF-8 readable, invalid UTF-8 not silently garbled ----
+
+    @Test void fileIsUtf8AndRawUtf8JapaneseNameIsRead() throws Exception {
+        // hand-written raw UTF-8 (no Properties unicode escaping)
+        String body = "version=1\nlayout.count=1\nlayout.0.key=x.bin\nlayout.0.width=4\nlayout.0.name.0=種別\n";
+        Files.writeString(settings(), body, StandardCharsets.UTF_8);
+        LayoutLoad load = new LayoutStore(settings()).load();
+        assertTrue(load.problems().isEmpty(), () -> load.problems().toString());
+        assertEquals("種別", load.layouts().get(0).name(0));
+    }
+
+    @Test void utf8RoundTripThroughOwnWriter() throws Exception {
+        LayoutStore store = new LayoutStore(settings());
+        java.util.TreeMap<Integer, String> names = new java.util.TreeMap<>();
+        names.put(0, "種別 区分 🚀");
+        store.saveLayout(new SavedLayout("x.bin", 4, names));
+        // file is UTF-8
+        assertTrue(Files.readString(settings(), StandardCharsets.UTF_8).contains("種別"));
+        // and reads back identical
+        assertEquals("種別 区分 🚀", store.find("x.bin").orElseThrow().name(0));
+    }
+
+    @Test void invalidUtf8IsReportedNotSilentlyGarbled() throws Exception {
+        byte[] prefix = "version=1\nlayout.count=1\nlayout.0.key=x.bin\nlayout.0.width=4\nlayout.0.name.0="
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] invalid = { (byte) 0xC3, (byte) 0x28, (byte) '\n' };   // broken UTF-8 sequence
+        byte[] all = new byte[prefix.length + invalid.length];
+        System.arraycopy(prefix, 0, all, 0, prefix.length);
+        System.arraycopy(invalid, 0, all, prefix.length, invalid.length);
+        Files.write(settings(), all);
+        LayoutLoad load = new LayoutStore(settings()).load();
+        assertTrue(load.layouts().isEmpty(), "not silently garbled");
+        assertFalse(load.problems().isEmpty(), "unreadable UTF-8 reported");
+    }
 }
