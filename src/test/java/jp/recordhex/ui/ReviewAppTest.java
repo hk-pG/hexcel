@@ -456,6 +456,135 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
+    @Test void dropOpensFromAnEmptyWorkspaceAndMultipleFilesKeepTheirOrder() throws Exception {
+        Path a = dir.resolve("a.bin");
+        Path b = dir.resolve("b.bin");
+        Path empty = dir.resolve("empty.bin");
+        Files.write(a, new byte[] {1});
+        Files.write(b, new byte[] {2});
+        Files.write(empty, new byte[0]);
+        ScriptDialogs dialogs = new ScriptDialogs();
+        ReviewApp[] holder = new ReviewApp[1];
+        SwingUtilities.invokeAndWait(() -> {
+            ReviewApp app = app(dialogs);
+            holder[0] = app;
+            app.openDropped(List.of(a));
+            assertEquals(1, app.tabCount());
+            assertEquals(0, app.selectedIndex());
+            assertTrue(app.tabTitle(0).contains("a.bin"));
+
+            app.openDropped(List.of(b, empty));
+            assertEquals(3, app.tabCount());
+            assertEquals(2, app.selectedIndex());
+            assertTrue(app.tabTitle(1).contains("b.bin"));
+            assertTrue(app.tabTitle(2).contains("empty.bin"));
+            assertEquals(0L, app.session().size());
+            assertTrue(dialogs.notices.isEmpty());
+
+            app.openDropped(List.of(empty, a));
+            assertEquals(3, app.tabCount());
+            assertEquals(0, app.selectedIndex());
+        });
+        closeQuietly(holder[0], dialogs);
+    }
+
+    @Test void droppingAnOpenFileKeepsItsSelectionEditsAndHistory() throws Exception {
+        Path a = dir.resolve("a.bin");
+        Files.write(a, new byte[] {1, 2, 3, 4});
+        ScriptDialogs dialogs = new ScriptDialogs();
+        ReviewApp[] holder = new ReviewApp[1];
+        SwingUtilities.invokeAndWait(() -> {
+            ReviewApp app = app(dialogs);
+            holder[0] = app;
+            try {
+                app.openPath(a);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            HexGrid grid = app.grid();
+            grid.reveal(0);
+            grid.changeSelection(0, 0, false, false);
+            press(grid, KeyStroke.getKeyStroke('4'));
+            press(grid, KeyStroke.getKeyStroke('1'));
+            assertEquals(0x41, app.session().get(0));
+            grid.changeSelection(0, 2, false, false);
+
+            app.openDropped(List.of(a));
+            assertEquals(1, app.tabCount());
+            assertEquals(0, app.selectedIndex());
+            assertEquals(0x41, app.session().get(0));
+            assertTrue(app.session().dirty());
+            assertEquals(0, grid.getSelectedRow());
+            assertEquals(2, grid.getSelectedColumn());
+            assertTrue(dialogs.notices.isEmpty());
+
+            app.menuItem("元に戻す").doClick();
+            assertEquals(1, app.session().get(0));
+            assertFalse(app.session().dirty());
+        });
+        closeQuietly(holder[0], dialogs);
+    }
+
+    @Test void dropSkipsFailuresAndReportsThemOnceAfterOpeningTheRest() throws Exception {
+        Path folder = Files.createDirectory(dir.resolve("folder"));
+        Path missing = dir.resolve("missing.bin");
+        Path a = dir.resolve("a.bin");
+        Path b = dir.resolve("b.bin");
+        Files.write(a, new byte[] {1});
+        Files.write(b, new byte[] {2});
+        ScriptDialogs dialogs = new ScriptDialogs();
+        ReviewApp[] holder = new ReviewApp[1];
+        SwingUtilities.invokeAndWait(() -> {
+            ReviewApp app = app(dialogs);
+            holder[0] = app;
+            try {
+                app.openSample();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            app.openDropped(List.of(folder, a, missing, b));
+            assertEquals(3, app.tabCount());
+            assertEquals(2, app.selectedIndex());
+            assertTrue(app.tabTitle(1).contains("a.bin"));
+            assertTrue(app.tabTitle(2).contains("b.bin"));
+            assertEquals(1, dialogs.notices.size());
+            String notice = dialogs.notices.get(0);
+            assertTrue(notice.contains("folder"), notice);
+            assertTrue(notice.contains("フォルダーです"), notice);
+            assertTrue(notice.contains("missing.bin"), notice);
+            assertTrue(notice.contains("ファイルが見つかりません"), notice);
+        });
+        closeQuietly(holder[0], dialogs);
+    }
+
+    @Test void droppingOnlyFailuresKeepsTheSelectedTab() throws Exception {
+        Path folder = Files.createDirectory(dir.resolve("folder"));
+        Path missing = dir.resolve("missing.bin");
+        Path a = dir.resolve("a.bin");
+        Path b = dir.resolve("b.bin");
+        Files.write(a, new byte[] {1});
+        Files.write(b, new byte[] {2});
+        ScriptDialogs dialogs = new ScriptDialogs();
+        ReviewApp[] holder = new ReviewApp[1];
+        SwingUtilities.invokeAndWait(() -> {
+            ReviewApp app = app(dialogs);
+            holder[0] = app;
+            try {
+                app.openPath(a);
+                app.openPath(b);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            app.select(0);
+            app.openDropped(List.of(folder, missing));
+            assertEquals(2, app.tabCount());
+            assertEquals(0, app.selectedIndex());
+            assertEquals((byte) 1, app.session().get(0));
+            assertEquals(1, dialogs.notices.size());
+        });
+        closeQuietly(holder[0], dialogs);
+    }
+
     @Test void closeCancelAndFailedSaveLeaveTheTab() throws Exception {
         Path folder = Files.createTempDirectory(dir, "doc");
         Path file = folder.resolve("a.bin");
@@ -771,6 +900,7 @@ class ReviewAppTest {
         int closeAsks;
         int overwriteAsks;
         final List<String> errors = new ArrayList<>();
+        final List<String> notices = new ArrayList<>();
 
         public Path chooseOpen() { return open; }
         public Path chooseSave(Path suggested) { return save; }
@@ -789,6 +919,9 @@ class ReviewAppTest {
 
         public void error(String title, String message) { errors.add(title + " " + message); }
 
-        public void notice(String title, String message, boolean warning) { errors.add(title + " " + message); }
+        public void notice(String title, String message, boolean warning) {
+            errors.add(title + " " + message);
+            notices.add(title + " " + message);
+        }
     }
 }
