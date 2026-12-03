@@ -866,20 +866,7 @@ final class HexGrid extends JTable {
     private void stepForward(Run run) {
         long size = session.size();
         long end = run.wrapping ? Math.min(Math.max(run.origin, 0), size) : size;
-        if (run.cursor < end) {
-            var scanned = RecordSearch.forward(session, run.width, run.needle, run.cursor, end, budget,
-                    beforeFound, () -> !same(run));
-            if (stop(run, scanned)) return;
-            if (scanned.status() == RecordSearch.Status.FOUND) {
-                apply(run, scanned.match());
-                return;
-            }
-            if (scanned.status() == RecordSearch.Status.MORE) {
-                run.cursor = scanned.resume();
-                SwingUtilities.invokeLater(() -> step(run));
-                return;
-            }
-        }
+        if (!walkForward(run, end)) return;
         if (!run.wrapping && run.origin > 0) {
             run.wrapping = true;
             run.cursor = 0;
@@ -892,20 +879,7 @@ final class HexGrid extends JTable {
     private void stepBackward(Run run) {
         long size = session.size();
         if (!run.wrapping) {
-            if (run.cursor >= 0) {
-                var scanned = RecordSearch.backward(session, run.width, run.needle, run.cursor, 0, budget,
-                        beforeFound, () -> !same(run));
-                if (stop(run, scanned)) return;
-                if (scanned.status() == RecordSearch.Status.FOUND) {
-                    apply(run, scanned.match());
-                    return;
-                }
-                if (scanned.status() == RecordSearch.Status.MORE) {
-                    run.cursor = scanned.resume();
-                    SwingUtilities.invokeLater(() -> step(run));
-                    return;
-                }
-            }
+            if (!walkBackward(run, 0)) return;
             if (size > 0 && run.origin < size - 1) {
                 run.wrapping = true;
                 run.cursor = size - 1;
@@ -915,22 +889,39 @@ final class HexGrid extends JTable {
             miss(run);
             return;
         }
-        long low = run.origin + 1;
-        if (run.cursor >= low) {
-            var scanned = RecordSearch.backward(session, run.width, run.needle, run.cursor, low, budget,
-                    beforeFound, () -> !same(run));
-            if (stop(run, scanned)) return;
-            if (scanned.status() == RecordSearch.Status.FOUND) {
-                apply(run, scanned.match());
-                return;
-            }
-            if (scanned.status() == RecordSearch.Status.MORE) {
-                run.cursor = scanned.resume();
-                SwingUtilities.invokeLater(() -> step(run));
-                return;
-            }
-        }
+        if (!walkBackward(run, run.origin + 1)) return;
         miss(run);
+    }
+
+    /** One budgeted forward segment. False when it found, queued more, or was interrupted. */
+    private boolean walkForward(Run run, long end) {
+        if (run.cursor >= end) return true;
+        var scanned = RecordSearch.forward(session, run.width, run.needle, run.cursor, end, budget,
+                beforeFound, () -> !same(run));
+        return advance(run, scanned);
+    }
+
+    /** One budgeted backward segment. False when it found, queued more, or was interrupted. */
+    private boolean walkBackward(Run run, long low) {
+        if (run.cursor < low) return true;
+        var scanned = RecordSearch.backward(session, run.width, run.needle, run.cursor, low, budget,
+                beforeFound, () -> !same(run));
+        return advance(run, scanned);
+    }
+
+    /** Applies a segment result. True only when the walk should continue at the next boundary. */
+    private boolean advance(Run run, RecordSearch.Step scanned) {
+        if (stop(run, scanned)) return false;
+        if (scanned.status() == RecordSearch.Status.FOUND) {
+            apply(run, scanned.match());
+            return false;
+        }
+        if (scanned.status() == RecordSearch.Status.MORE) {
+            run.cursor = scanned.resume();
+            SwingUtilities.invokeLater(() -> step(run));
+            return false;
+        }
+        return true;
     }
 
     private boolean stop(Run run, RecordSearch.Step step) {

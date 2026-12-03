@@ -843,6 +843,74 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
+    /**
+     * Issue #23 repro on the production window: edit one byte, insert a row, Undo, Redo, Undo,
+     * save, save-as, then a single Undo restores the last edit. No history entry is left empty
+     * or selection-only. Save itself is not an undo step.
+     */
+    @Test void firstUndoAfterSaveRestoresTheEditWhenAnInsertWasUndone() throws Exception {
+        byte[] initial = new byte[64];
+        initial[3] = 0x30;
+        Path path = dir.resolve("sample.bin");
+        Files.write(path, initial);
+        Path copy = dir.resolve("copy.bin");
+        ScriptDialogs dialogs = new ScriptDialogs();
+        dialogs.save = copy;
+        ReviewApp[] holder = new ReviewApp[1];
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                ReviewApp app = app(dialogs);
+                holder[0] = app;
+                app.openPath(path);
+                app.applyWidthText("64");
+                HexGrid grid = app.grid();
+
+                // 1 byte edit: 0x30 -> 0x41 at byte 3.
+                grid.changeSelection(0, 3, false, false);
+                press(grid, KeyStroke.getKeyStroke('4'));
+                press(grid, KeyStroke.getKeyStroke('1'));
+                assertEquals(0x41, app.session().get(3));
+
+                // Insert a row, Undo it, Redo it, Undo it again.
+                app.menuItem("行を挿入").doClick();
+                assertEquals(128, app.session().size());
+                app.menuItem("元に戻す").doClick();
+                assertEquals(64, app.session().size());
+                app.menuItem("やり直す").doClick();
+                assertEquals(128, app.session().size());
+                app.menuItem("元に戻す").doClick();
+                assertEquals(64, app.session().size());
+                assertEquals(0x41, app.session().get(3));
+
+                // Save (Ctrl+S) and save-as (Ctrl+Shift+S); saving is not an undo step.
+                app.menuItem("上書き保存").doClick();
+                app.menuItem("別名保存…").doClick();
+                assertFalse(app.session().dirty());
+                assertFalse(app.session().changed(3));
+                byte[] saved = Files.readAllBytes(path);
+                assertArrayEquals(saved, Files.readAllBytes(copy));
+                assertEquals(0x41, saved[3]);
+
+                // One Ctrl+Z restores the last edit.
+                app.menuItem("元に戻す").doClick();
+                assertEquals(0x30, app.session().get(3));
+                assertTrue(app.session().dirty());
+                assertTrue(app.session().changed(3));
+                assertEquals(64, app.session().size());
+                assertArrayEquals(saved, Files.readAllBytes(path));
+                assertArrayEquals(saved, Files.readAllBytes(copy));
+
+                // Nothing else is left on the undo stack for this edit.
+                app.menuItem("元に戻す").doClick();
+                assertEquals(0x30, app.session().get(3));
+                assertEquals(64, app.session().size());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        closeQuietly(holder[0], dialogs);
+    }
+
     private static ReviewApp app(ScriptDialogs dialogs) {
         return new ReviewApp(new JPanel(), dialogs, new Clipboard("tabs"));
     }
