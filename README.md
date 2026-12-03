@@ -10,6 +10,7 @@ Record Hex Editor is a general-purpose desktop binary editor built with Java 21 
 - **Search and navigation.** Search for hex bytes or encoded text within each row, highlight matches, and move between files in tabs. Virtual scrolling supports large files without loading all bytes into memory.
 - **Open by drag and drop.** Drop local files from Finder or Explorer onto the grid, tab area, or the empty workspace. Files open in the order supplied by the OS, existing files reuse their tab, and folders or unreadable items are skipped with a single summary. Non-file drops are ignored.
 - **Save and Save As.** The editor writes to a temporary file in the destination directory before attempting an atomic replacement. When atomic replacement is unavailable, it preserves the original and offers Save As.
+- **Named columns and saved layouts.** Name any byte column per tab and persist the record length plus column names as a per-user layout keyed by file name, then reapply it. See [Layouts](#layouts-column-names-and-record-length).
 
 ## Build and run
 
@@ -46,6 +47,44 @@ Set spreadsheet cells to text format before pasting copied hex values so leading
 ### Delete records
 
 Use **Edit → Delete record** (`編集 → レコードを削除`) to remove whole records (rows) at the current bytes-per-row. A single selected cell removes its row; a rectangular selection removes every row from its top edge to its bottom edge, regardless of which columns are selected. A short final row removes only its existing bytes, and deleting every row empties the file. Any uncommitted hex digit or IME composition is cancelled first, and there is no confirmation dialog. The rectangle selection is cleared; afterwards the caret moves to the first column of the original first removed row if a following record remains, otherwise to the first column of the last remaining row, or selection is cleared when the file becomes empty. Deleting is one undo step; Undo restores the original bytes at the original position, Redo deletes the same byte range again. Bytes that only shift are not marked changed. The menu item is disabled when the file is empty or no cell or logical row is selected.
+
+## Layouts (column names and record length)
+
+A **layout** is view-only: it never changes the file's bytes, the unsaved mark, or the undo/redo
+history, and it is saved independently of saving the data file.
+
+**Name a column.** Right-click a column header (`列見出し`) and choose **列名を編集**. The name is
+attached to that one-byte column position inside every record, so in width 80 the 5th column's name
+applies to the 5th column of every row. The one-based column number stays visible, a name may repeat
+across columns, Unicode (e.g. Japanese) names are supported, long names are truncated in the header
+with a tooltip showing the full text, cell width is unchanged, and clearing the name (empty input)
+restores the default column number. Names are per tab. When you shrink the record length, names on
+columns that remain in range stay at the same position, names that fall out of range are kept in the
+tab and reappear when you widen again, and only names inside the saved width are written to settings.
+
+**Save a layout.** **レイアウト → レイアウトを保存** stores the current file name (no directory,
+case-sensitive, extension included), the record length, and per-column-position names in a per-user
+settings file. Nothing else is stored: no file content, absolute path, character encoding, or search
+condition. This is separate from **上書き保存 / 別名保存** for the data file. A tab with no file name
+(e.g. the bundled sample) can only save a layout once its file name is known. Saving under an
+already-used key asks to confirm overwriting. Saving data under a different name (Save As) does not
+duplicate or re-point a layout; run **レイアウトを保存** again to associate the new name. Settings
+live in `~/.record-hex-editor/layouts.properties` (a versioned properties file; temp + atomic
+replace; an unreadable or invalid store is reported and the file still opens with current settings;
+a failed write keeps existing settings).
+
+**Automatic reapply.** Opening a **new** tab whose file name exactly matches a saved key applies the
+saved record length and column names in preference to the default or previous-tab record length.
+The same decision is used by **開く…**, a startup path argument, and drag-and-drop. `orders.bin` in
+any folder matches; `Orders.bin` or `orders.dat` do not. Re-selecting an already-open tab keeps that
+tab's working settings.
+
+**Apply a saved layout.** **レイアウト → 保存済みレイアウト** opens a searchable pull-down; filter
+by part of the saved file name (case-insensitive). Choosing one switches the record length and column
+names together on the current tab, even if the current file name differs, while preserving the
+selected logical byte when possible. Applying alone does not change saved settings or automatic
+reapply binding.
+
 
 ## Sample files
 

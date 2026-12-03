@@ -95,7 +95,7 @@ class ReviewAppTest {
         JPanel host = new JPanel();
         ReviewApp[] holder = new ReviewApp[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = new ReviewApp(host, dialogs, new Clipboard("tabs"));
+            ReviewApp app = new ReviewApp(host, dialogs, new Clipboard("tabs"), jp.recordhex.core.LayoutStore.inMemory());
             holder[0] = app;
             try {
                 for (Path file : files) app.openPath(file);
@@ -933,7 +933,7 @@ class ReviewAppTest {
     }
 
     private static ReviewApp app(ScriptDialogs dialogs) {
-        return new ReviewApp(new JPanel(), dialogs, new Clipboard("tabs"));
+        return new ReviewApp(new JPanel(), dialogs, new Clipboard("tabs"), jp.recordhex.core.LayoutStore.inMemory());
     }
 
     private static byte[] bytesOf(jp.recordhex.core.EditSession session) {

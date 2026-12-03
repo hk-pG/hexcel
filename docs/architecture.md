@@ -72,6 +72,16 @@ Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、端で巡回する。クリック�
 
 未保存のタブを閉じるときは保存、破棄、キャンセルを選ぶ。保存に失敗したときとキャンセルしたときは、そのタブと元ファイルと履歴を残す。保存できたときと破棄したときは、そのタブだけを閉じる。ウィンドウを閉じるときは、選択中のタブから同じ確認を繰り返し、キャンセルか保存失敗で残りのタブを残す。確認ダイアログは差し替えられるので、ヘッドレスのテストは本番の [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) を使う。
 
+## レイアウト（列名とレコード長の保存・再適用）
+
+[#55](https://github.com/hk-pG/record-hex-editor/issues/55) のレイアウトは表示設定で、データのバイト列・未保存マーク・編集履歴に触れない。列名はタブごとの [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) が持ち、`EditSession` には渡さない。列名はレコード内の0始まり1バイト列位置に付き、複数列で同名を許し、空欄は既定の列番号に戻す。見出しは列番号を残して名前を省略表示し、ツールチップで全文を出し、セル幅は広げない。列見出しメニューの「列名を編集」から付ける。レコード長を縮めても有効範囲の列名は同じ列位置に残り、範囲外の名前はタブ内に保持して幅を戻せば戻る。
+
+設定の読み書きはグリッドと分離した [LayoutStore](../src/main/java/jp/recordhex/core/LayoutStore.java) が担い、保存先をテストで差し替えられる。[SavedLayout](../src/main/java/jp/recordhex/core/SavedLayout.java) はキー（保存時のファイル名のみ、ディレクトリを除く、大小文字を区別、拡張子を含む完全一致）、レコード長（既存の1〜16384）、列位置ごとの名前だけを持ち、ファイル内容・絶対パス・文字コード・検索条件を含めない。ユーザー単位の設定ファイルは形式バージョン付きのUTF-8プロパティで、Unicode名を往復する。保存は同じディレクトリの一時ファイルを書き終えてから原子的に置き換え、失敗時は一時ファイルを消して既存設定を保つ。読み込み不能・不正な設定は理由を通知し、ファイルは既存の表示設定で開ける。保存時の幅に収まる名前だけを保存する。
+
+「レイアウトを保存」は現在のファイル名・レコード長・列名を設定に保存し、データの保存とは独立する。ファイル名のないサンプルはファイル名が確定してから保存できる。同じキーは上書きを確認する。別名保存だけでレイアウトを複製しない。**新規タブ**でファイルを開くとき一致する設定を継承や既定より優先し、メニュー・起動時パス・DnDで同じ判断を使う。一致しなければ既存の開き方に従い、すでに開いているタブの再選択は作業中の設定を保つ。「保存済みレイアウト」の検索付きプルダウン（保存時ファイル名の部分一致、大小文字を区別しない）から現在のタブへ適用するとレコード長と列名が一緒に切り替わり、適用先の名前が違ってもよい。適用だけでは保存や自動適用の紐づけを変えない。
+
+適用は既存のレコード長変更と `WrapLayout` の経路を使い、可能なら選択中の論理バイト位置を保持する。設定ストアと照合のテストを先に書き、次にタブ・見出し・プルダウンへ接続する。
+
 ## ドラッグ＆ドロップで開く
 
 [#52](https://github.com/hk-pG/record-hex-editor/issues/52) のドロップは、`DataFlavor.javaFileListFlavor` を持つ転送だけをローカルのファイル一覧として読む。[FileDrop](../src/main/java/jp/recordhex/ui/FileDrop.java) がイベントから `Path` の一覧を OS の順に取り出し、[ReviewApp.openDropped](../src/main/java/jp/recordhex/ui/ReviewApp.java) が既存の `openPath` を項目ごとに呼ぶ。一覧の処理は EDT で行い、ネイティブ DnD を持たないヘッドレステストは `openDropped` を直接呼ぶ。全バイトは先読みしない。
@@ -90,5 +100,6 @@ Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、端で巡回する。クリック�
 | 検索の境界・中断・色 | [RecordSearchTest](../src/test/java/jp/recordhex/core/RecordSearchTest.java) と [HexGridTest](../src/test/java/jp/recordhex/ui/HexGridTest.java)。全件リストを作らず、表示中の行だけを塗る。 |
 | タブの位置・履歴・閉じる | [ReviewAppTest](../src/test/java/jp/recordhex/ui/ReviewAppTest.java)。表示順の Ctrl+Tab、同じパス、保存失敗とキャンセルをヘッドレスで確認する。 |
 | ドロップの一覧処理・失敗のまとめ | [FileDropTest](../src/test/java/jp/recordhex/ui/FileDropTest.java) と [ReviewAppTest](../src/test/java/jp/recordhex/ui/ReviewAppTest.java)。ファイル一覧以外を読まないこと、OS順と最終選択、既存タブの編集・履歴、失敗の1回通知を確認する。 |
+| レイアウトの保存・照合・再適用 | [LayoutStoreTest](../src/test/java/jp/recordhex/core/LayoutStoreTest.java)（形式バージョン・Unicode・検証・破損・原子置換失敗・照合）、[HexGridLayoutTest](../src/test/java/jp/recordhex/ui/HexGridLayoutTest.java)（列名・省略・縮小/再拡大・非破壊）、[LayoutReviewAppTest](../src/test/java/jp/recordhex/ui/LayoutReviewAppTest.java)（保存・再起動・自動適用・検索付き適用・上書き取消・既存タブ再選択・書き込み失敗・データ不変）。 |
 
 オフラインのビルド手順とレビュー用サンプルは[README](../README.md)を参照する。画面の変更は、操作手順と期待する結果を添えてmacOSでレビューし、節目に業務用Windowsで確認する。IME・表計算ソフト・保存ダイアログの実機結果は、自動テストの結果と分けて記録する。

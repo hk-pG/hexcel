@@ -75,6 +75,12 @@ final class HexGrid extends JTable {
     private byte[] hitNeedle;
     private int hitWidth;
     private boolean[] hitCovered = new boolean[0];
+    /**
+     * Per-tab column names keyed by zero-based column inside the record. Never written to the data
+     * session; entries outside the current width are kept so shrinking then regrowing W restores them.
+     */
+    private final java.util.TreeMap<Integer, String> columnNames = new java.util.TreeMap<>();
+    private ColumnNamePrompter columnNamePrompter = (column, current) -> null;
 
     /** Background order is input, selection, padding, current hit, other hit, modified, then FF. */
     static final Color INPUT_BG = new Color(255, 227, 151);
@@ -108,6 +114,7 @@ final class HexGrid extends JTable {
         getTableHeader().setResizingAllowed(false);
         getTableHeader().setReorderingAllowed(false);
         setDefaultRenderer(Object.class, new CellRenderer());
+        installHeaderMenu();
         rewrap(width);
         getSelectionModel().addListSelectionListener(e -> {
             if (getSelectedRow() >= 0 && getSelectedColumn() >= 0) offscreenRow = -1;
@@ -304,7 +311,7 @@ final class HexGrid extends JTable {
             setModel(new AbstractTableModel() {
                 public int getRowCount() { return window.size(); }
                 public int getColumnCount() { return layout.width(); }
-                public String getColumnName(int col) { return Integer.toString(col + 1); }
+                public String getColumnName(int col) { return headerText(col); }
                 public Object getValueAt(int row, int col) {
                     long index = indexAt(row, col);
                     if (index < 0) return "";
@@ -331,6 +338,147 @@ final class HexGrid extends JTable {
         } finally {
             rebuilding = false;
         }
+    }
+
+    // ---- per-tab column names (view only; never touches data, unsaved state, or history) ----
+
+    /** Name for zero-based {@code column} inside the record, or "" when it uses the default number. */
+    String columnName(int column) { return columnNames.getOrDefault(column, ""); }
+
+    /**
+     * Sets or clears (empty/blank/null) the name for {@code column}. Same name may repeat across
+     * columns. Does not change bytes, the unsaved flag, undo/redo, selection, or cell width. A name
+     * on a column outside the current width is retained for this tab and reappears when W grows.
+     */
+    void setColumnName(int column, String name) {
+        if (column < 0) return;
+        if (name == null || name.isBlank()) columnNames.remove(column);
+        else columnNames.put(column, name);
+        JTableHeader header = getTableHeader();
+        if (header != null) header.repaint();
+    }
+
+    /** Column names for saving: only names inside the current width, keyed by zero-based column. */
+    java.util.SortedMap<Integer, String> columnNamesSnapshot() {
+        java.util.SortedMap<Integer, String> out = new java.util.TreeMap<>();
+        int width = layout == null ? Integer.MAX_VALUE : layout.width();
+        for (var entry : columnNames.entrySet()) {
+            if (entry.getKey() >= 0 && entry.getKey() < width) out.put(entry.getKey(), entry.getValue());
+        }
+        return out;
+    }
+
+    /** Applies a saved layout: switches record length and column names together via {@link #rewrap}. */
+    void applyLayout(int width, java.util.Map<Integer, String> names) {
+        // Validate width + build the replacement map BEFORE mutating anything, so a bad input
+        // leaves the current layout untouched. Apply atomically, then rewrap.
+        if (width < 1 || width > jp.recordhex.core.SavedLayout.MAX_WIDTH) {
+            throw new IllegalArgumentException("レコード長は1〜" + jp.recordhex.core.SavedLayout.MAX_WIDTH + "です: " + width);
+        }
+        java.util.TreeMap<Integer, String> next = new java.util.TreeMap<>();
+        if (names != null) {
+            for (var entry : names.entrySet()) {
+                Integer column = entry.getKey();
+                String name = entry.getValue();
+                if (column != null && column >= 0 && name != null && !name.isBlank()) {
+                    next.put(column, name);   // a Map cannot carry duplicate normalized keys
+                }
+            }
+        }
+        columnNames.clear();
+        columnNames.putAll(next);
+        rewrap(width);
+        JTableHeader header = getTableHeader();
+        if (header != null) header.repaint();
+    }
+
+    /** Opens the column-name editing flow for {@code column} (zero-based). */
+    void editColumnNameAt(int column) {
+        if (layout == null || column < 0 || column >= layout.width()) return;
+        String next = columnNamePrompter.prompt(column, columnName(column));
+        if (next != null) setColumnName(column, next);
+    }
+
+    void setColumnNamePrompter(ColumnNamePrompter prompter) {
+        this.columnNamePrompter = prompter == null ? (column, current) -> null : prompter;
+    }
+
+    /** Asks the user for a column name. Returns null to cancel, "" to clear, else the new name. */
+    @FunctionalInterface
+    interface ColumnNamePrompter {
+        String prompt(int column, String currentName);
+    }
+
+    /** Full header text: one-based column number, plus name when set. */
+    private String headerText(int column) {
+        String name = columnName(column);
+        int number = column + 1;
+        return name.isEmpty() ? Integer.toString(number) : number + " " + name;
+    }
+
+    private JPopupMenu headerMenu;
+
+    /** Column-header popup, containing 列名を編集. */
+    JPopupMenu columnNameMenu() { return headerMenu; }
+
+    private void installHeaderMenu() {
+        JTableHeader header = getTableHeader();
+        header.setDefaultRenderer(new HeaderRenderer());
+        JPopupMenu menu = new JPopupMenu();
+        headerMenu = menu;
+        JMenuItem editName = new JMenuItem("列名を編集");
+        editName.addActionListener(e -> {
+            if (headerPopupColumn >= 0) editColumnNameAt(headerPopupColumn);
+        });
+        menu.add(editName);
+        java.awt.event.MouseAdapter trigger = new java.awt.event.MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) { maybePopup(e); }
+            @Override public void mouseReleased(MouseEvent e) { maybePopup(e); }
+
+            private void maybePopup(MouseEvent e) {
+                if (!e.isPopupTrigger()) return;
+                int column = header.columnAtPoint(e.getPoint());
+                if (column < 0) return;
+                headerPopupColumn = column;
+                menu.show(header, e.getX(), e.getY());
+            }
+        };
+        header.addMouseListener(trigger);
+    }
+
+    private int headerPopupColumn = -1;
+
+    /** Header cell: one-based number plus name, truncated with an ellipsis; tooltip shows full text. */
+    private final class HeaderRenderer extends DefaultTableCellRenderer {
+        @Override public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
+                                                                boolean focus, int row, int column) {
+            super.getTableCellRendererComponent(table, value, selected, focus, row, column);
+            setHorizontalAlignment(CENTER);
+            String full = value == null ? "" : value.toString();
+            String name = columnName(column);
+            int number = column + 1;
+            setToolTipText(name.isEmpty() ? Integer.toString(number) : number + " " + name);
+            int available = table.getColumnModel().getColumn(column).getWidth() - 6;
+            setText(truncate(full, Math.max(0, available), getFontMetrics(getFont())));
+            return this;
+        }
+    }
+
+    private static String truncate(String text, int available, FontMetrics metrics) {
+        if (text == null || text.isEmpty()) return "";
+        if (metrics.stringWidth(text) <= available) return text;
+        String ellipsis = "…";
+        int budget = available - metrics.stringWidth(ellipsis);
+        if (budget <= 0) return ellipsis;
+        int low = 0;
+        int high = text.length();
+        while (low < high) {
+            int mid = (low + high + 1) >>> 1;
+            if (metrics.stringWidth(text.substring(0, mid)) <= budget) low = mid;
+            else high = mid - 1;
+        }
+        if (low > 0 && Character.isHighSurrogate(text.charAt(low - 1))) low--;
+        return text.substring(0, low) + ellipsis;
     }
 
     long indexAt(int row, int col) {
