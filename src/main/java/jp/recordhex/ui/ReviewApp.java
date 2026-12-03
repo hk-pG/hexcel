@@ -51,6 +51,7 @@ public final class ReviewApp {
     private final JTextField searchBox = new JTextField(12);
     private final JComboBox<String> searchMode = new JComboBox<>(new String[] {"文字列", "Hex"});
     private JMenuItem deleteRecordItem;
+    private final JLabel status = new JLabel("カーソル —");
     private final JTabbedPane tabs = new JTabbedPane();
     private final List<Doc> docs = new ArrayList<>();
     /** Per-user saved layouts; storage is injectable. View-only, independent of data save. */
@@ -101,6 +102,8 @@ public final class ReviewApp {
         host.setLayout(new BorderLayout());
         host.add(controls, BorderLayout.NORTH);
         host.add(tabs, BorderLayout.CENTER);
+        status.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        host.add(status, BorderLayout.SOUTH);
         if (host instanceof JFrame frame) {
             frame.setJMenuBar(bar);
             frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -394,11 +397,14 @@ public final class ReviewApp {
         // JTable keeps Ctrl+Tab as its own traversal keys and would consume them before tab order.
         reserveCtrlTab(grid);
         FileDrop.install(grid, this::openDropped);
+        FileDrop.install(grid.rowHeader(), this::openDropped);
         grid.setNotice(this::showPasteNotice);
         grid.setColumnNamePrompter((column, currentName) -> dialogs.editColumnName(column + 1, currentName));
         grid.getSelectionModel().addListSelectionListener(e -> updateActions());
         grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions());
-        Doc doc = new Doc(session, grid, new JScrollPane(grid), label);
+        JScrollPane scroll = new JScrollPane(grid);
+        scroll.setRowHeaderView(grid.rowHeader());
+        Doc doc = new Doc(session, grid, scroll, label);
         docs.add(doc);
         adjusting = true;
         try {
@@ -473,6 +479,7 @@ public final class ReviewApp {
     /** Applies a saved layout to {@code doc}: record length + column names together. Does not save. */
     private void applySavedLayout(Doc doc, SavedLayout saved) {
         doc.grid.applyLayout(saved.width(), saved.names());
+        updateActions();
         reflect();   // sync the width field and other controls to the applied layout
         doc.grid.requestFocusInWindow();
     }
@@ -541,6 +548,7 @@ public final class ReviewApp {
             int value = Integer.parseInt(width.getText().strip());
             if (value < SavedLayout.MIN_WIDTH || value > SavedLayout.MAX_WIDTH) throw new NumberFormatException();
             current.grid.rewrap(value);
+            updateActions();
             current.grid.requestFocusInWindow();
         } catch (NumberFormatException ex) {
             dialogs.error("レコード長", SavedLayout.MIN_WIDTH + "〜" + SavedLayout.MAX_WIDTH + " の整数を入力してください。");
@@ -685,7 +693,10 @@ public final class ReviewApp {
             tabs.setTitleAt(index, caption(doc));
             Path path = doc.session.file();
             tabs.setToolTipTextAt(index, path == null ? doc.name : path.toString());
-            if (doc == current) title();
+            if (doc == current) {
+                title();
+                updateActions();
+            }
             return;
         }
     }
@@ -701,6 +712,7 @@ public final class ReviewApp {
 
     private void updateActions() {
         boolean enabled = current != null;
+        status.setText(enabled ? current.grid.positionSummary() : "カーソル —");
         preview.setEnabled(enabled);
         for (JMenuItem item : documentActions) item.setEnabled(enabled);
         if (deleteRecordItem != null) {
