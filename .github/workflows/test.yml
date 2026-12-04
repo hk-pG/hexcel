@@ -20,3 +20,10 @@ jobs:
           java-version: "21"
           cache: maven
       - run: mvn -B test
+      - name: Build and check the Windows app image with the JDK
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call build-app-image.bat || exit /b 1
+          if not exist dist-app\Hexcel\Hexcel.exe exit /b 1
+          if not exist dist-app\Hexcel\runtime\release exit /b 1

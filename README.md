@@ -21,6 +21,20 @@ Get Hexcel from [GitHub Releases](https://github.com/hk-pG/record-hex-editor/rel
 - **Windows x64** — Extract the entire `Hexcel-<version>-windows-x64.zip` archive and run `Hexcel.exe` inside the `Hexcel` folder. Keep the folder together. The Java runtime is included.
 - **macOS, Linux, or Windows with Java 21 or later** — Download `Hexcel-<version>.jar` and run `java -jar Hexcel-<version>.jar` in a desktop environment.
 
+### Build a Windows app image offline
+
+With the source tree on Windows, put the `bin` directory of JDK 21 or later on `PATH`
+(`java`, `javac`, `jar`, and `jpackage`). From the repository root, run:
+
+```bat
+.\build-app-image.bat
+```
+
+Run `dist-app\Hexcel\Hexcel.exe` and keep the entire `dist-app\Hexcel` folder together.
+The image includes a Java runtime for the architecture of the JDK used to build it.
+The build needs no Maven, internet connection, or third-party libraries.
+Close Hexcel before rebuilding so the script can replace the existing image.
+
 ## Release process
 
 The Release workflow builds both downloads on pull requests and manual runs and makes them available as Actions artifacts. To publish a release, push a tag of the form `v<version>` on the commit to release. The tag must match the version in `pom.xml`, for example `v0.1.1` for version `0.1.1`. The workflow publishes both downloads to GitHub Releases after packaging and tests succeed.
