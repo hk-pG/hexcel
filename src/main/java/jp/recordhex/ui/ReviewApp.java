@@ -137,9 +137,8 @@ public final class ReviewApp {
         updateActions();
     }
 
-    private void start(String[] args) throws IOException {
+    void start(String[] args) throws IOException {
         if (args.length > 0) openPath(Path.of(args[0]));
-        else openSample();
         if (host instanceof Window window) {
             window.setSize(1080, 400);
             if (window instanceof Frame frame) frame.setLocationByPlatform(true);

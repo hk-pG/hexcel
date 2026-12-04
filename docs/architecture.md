@@ -66,7 +66,7 @@ Hex の 0-9 と A-F は従来どおり半端な 1 桁で、文字としては書
 
 ## ファイルごとのタブ
 
-[#9](https://github.com/hk-pG/record-hex-editor/issues/9) のタブは、表示順の1枚が1つの [EditSession](../src/main/java/jp/recordhex/core/EditSession.java)、[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java)、スクロールペインである。切り替えは部品を作り直さない。カーソル、矩形、縦横のスクロール、検索、Undo はそのタブに残る。W と文字コードは表示設定で、バイト列も履歴も変えない。ファイルを開く最初のタブは 80 と MS932、その次のタブは開いた時点のタブの W と文字コードを引き継ぐ。引数なしのサンプルだけは従来どおり 16 である。同じ正規化パスは読み直さず、そのタブを選ぶ。
+[#9](https://github.com/hk-pG/record-hex-editor/issues/9) のタブは、表示順の1枚が1つの [EditSession](../src/main/java/jp/recordhex/core/EditSession.java)、[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java)、スクロールペインである。切り替えは部品を作り直さない。カーソル、矩形、縦横のスクロール、検索、Undo はそのタブに残る。W と文字コードは表示設定で、バイト列も履歴も変えない。ファイルを開く最初のタブは 80 と MS932、その次のタブは開いた時点のタブの W と文字コードを引き継ぐ。引数なしで起動すると、タブのない空のウィンドウになる。同じ正規化パスは読み直さず、そのタブを選ぶ。
 
 Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、端で巡回する。クリックした順には進まない。タブを離れるとき、未確定の Hex 1桁と変換中の文字は破棄する。検索の F3 と Esc は見えているタブだけが受け取る。開く、保存、コピー、貼り付け、Undo、閉じるは OS のメニュー修飾キーに付ける。タブの移動は Ctrl+Tab のままである。
 
