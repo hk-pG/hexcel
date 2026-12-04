@@ -56,6 +56,13 @@ public final class ReviewApp {
     private final List<Doc> docs = new ArrayList<>();
     /** Per-user saved layouts; storage is injectable. View-only, independent of data save. */
     private final LayoutStore layouts;
+    private AppTheme theme = AppTheme.LIGHT;
+    private ThemeStore themeStore;
+    private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
+    private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
+    @FunctionalInterface
+    interface ThemeInstaller { void install(AppTheme theme) throws Exception; }
+    private ThemeInstaller themeInstaller = AppTheme::install;
     private Doc current;
     private boolean adjusting;
     private boolean syncing;
@@ -64,11 +71,17 @@ public final class ReviewApp {
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
             try {
-                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+                ThemeStore store = ThemeStore.preferences();
+                AppTheme initial = ThemeStore.load(store);
+                try { initial.install(); }
+                catch (Exception ex) { initial = AppTheme.LIGHT; initial.install(); }
                 JFrame frame = new JFrame();
                 Clipboard board = Toolkit.getDefaultToolkit().getSystemClipboard();
                 ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), board,
                         LayoutStore.defaultLocation());
+                app.themeStore = store;
+                app.theme = initial;
+                app.selectThemeMenu();
                 app.start(args);
                 frame.setVisible(true);
                 app.focusGrid();
@@ -170,6 +183,87 @@ public final class ReviewApp {
         savedLayouts.addActionListener(e -> applySavedLayout());
         documentActions.add(savedLayouts);
         bar.add(layout);
+        JMenu view = new JMenu("表示");
+        JMenu themes = new JMenu("テーマ");
+        ButtonGroup group = new ButtonGroup();
+        group.add(lightTheme);
+        group.add(darkTheme);
+        themes.add(lightTheme);
+        themes.add(darkTheme);
+        lightTheme.addActionListener(e -> switchTheme(AppTheme.LIGHT));
+        darkTheme.addActionListener(e -> switchTheme(AppTheme.DARK));
+        view.add(themes);
+        bar.add(view);
+    }
+
+    void configureTheme(ThemeStore store, ThemeInstaller installer) {
+        themeStore = store;
+        themeInstaller = installer;
+    }
+
+    AppTheme theme() { return theme; }
+
+    private void selectThemeMenu() {
+        lightTheme.setSelected(theme == AppTheme.LIGHT);
+        darkTheme.setSelected(theme == AppTheme.DARK);
+    }
+
+    void switchTheme(AppTheme next) {
+        if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Theme requires EDT");
+        AppTheme previous = theme;
+        if (next == previous) { selectThemeMenu(); return; }
+        try {
+            themeInstaller.install(next);
+            theme = next;
+            refreshTheme();
+        } catch (Exception ex) {
+            theme = previous;
+            try { themeInstaller.install(previous); refreshTheme(); }
+            catch (Exception rollback) { ex.addSuppressed(rollback); }
+            selectThemeMenu();
+            dialogs.error("テーマを変更できません", ex.toString());
+            return;
+        }
+        selectThemeMenu();
+        if (themeStore != null) {
+            try { themeStore.write(next.value); }
+            catch (Exception ex) {
+                dialogs.notice("テーマ設定を保存できません",
+                        "今回のテーマは使用できますが、次回起動に反映できません。\n" + ex, true);
+            }
+        }
+    }
+
+    private void refreshTheme() {
+        List<Point> positions = docs.stream().map(doc -> doc.scroll.getViewport().getViewPosition()).toList();
+        for (Window window : Window.getWindows()) SwingUtilities.updateComponentTreeUI(window);
+        SwingUtilities.updateComponentTreeUI(host);
+        SwingUtilities.updateComponentTreeUI(bar);
+        for (int i = 0; i < docs.size(); i++) {
+            Doc doc = docs.get(i);
+            colorDocument(doc.grid, doc.scroll);
+            doc.scroll.doLayout();
+            doc.scroll.getViewport().setViewPosition(positions.get(i));
+        }
+        host.revalidate();
+        host.repaint();
+    }
+
+    private void colorDocument(HexGrid grid, JScrollPane scroll) {
+        GridPalette palette = theme.palette;
+        grid.applyPalette(palette);
+        boolean light = theme == AppTheme.LIGHT;
+        scroll.getViewport().setBackground(light ? UIManager.getColor("Viewport.background") : palette.BACKGROUND());
+        scroll.getRowHeader().setBackground(light ? UIManager.getColor("Viewport.background") : palette.HEADER_BG());
+        for (String corner : new String[] {JScrollPane.UPPER_LEFT_CORNER, JScrollPane.UPPER_RIGHT_CORNER,
+                JScrollPane.LOWER_LEFT_CORNER, JScrollPane.LOWER_RIGHT_CORNER}) {
+            if (light) scroll.setCorner(corner, null);
+            else {
+                JPanel panel = new JPanel();
+                panel.setBackground(palette.HEADER_BG());
+                scroll.setCorner(corner, panel);
+            }
+        }
     }
 
     private void action(JMenu menu, String label, int key, int modifier, Runnable run, boolean needsDocument) {
@@ -404,6 +498,7 @@ public final class ReviewApp {
         grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions());
         JScrollPane scroll = new JScrollPane(grid);
         scroll.setRowHeaderView(grid.rowHeader());
+        colorDocument(grid, scroll);
         Doc doc = new Doc(session, grid, scroll, label);
         docs.add(doc);
         adjusting = true;
@@ -773,13 +868,22 @@ public final class ReviewApp {
 
     JMenuItem menuItem(String label) {
         for (int i = 0; i < bar.getMenuCount(); i++) {
-            JMenu menu = bar.getMenu(i);
-            for (int j = 0; j < menu.getItemCount(); j++) {
-                JMenuItem item = menu.getItem(j);
-                if (item != null && label.equals(item.getText())) return item;
-            }
+            JMenuItem found = findMenuItem(bar.getMenu(i), label);
+            if (found != null) return found;
         }
         throw new IllegalArgumentException(label);
+    }
+
+    private static JMenuItem findMenuItem(JMenu menu, String label) {
+        for (int j = 0; j < menu.getItemCount(); j++) {
+            JMenuItem item = menu.getItem(j);
+            if (item != null && label.equals(item.getText())) return item;
+            if (item instanceof JMenu child) {
+                JMenuItem found = findMenuItem(child, label);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     JButton closeButton(int index) {

@@ -19,9 +19,9 @@ import org.junit.jupiter.api.Test;
 
 /** EDT painting and interaction tests for the input-mode frame (#56). */
 class HexGridInputFrameTest {
-    private static final int FRAME = HexGrid.INPUT_FRAME.getRGB() & 0xffffff;
-    private static final int SELECT = HexGrid.SELECT_BG.getRGB() & 0xffffff;
-    private static final int INPUT = HexGrid.INPUT_BG.getRGB() & 0xffffff;
+    private static final int FRAME = GridPalette.LIGHT.INPUT_FRAME().getRGB() & 0xffffff;
+    private static final int SELECT = GridPalette.LIGHT.SELECT_BG().getRGB() & 0xffffff;
+    private static final int INPUT = GridPalette.LIGHT.INPUT_BG().getRGB() & 0xffffff;
 
     @Test void frameWrapsOnlyTheInputReceivingHalfOfTheSelectedCell() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
@@ -262,7 +262,7 @@ class HexGridInputFrameTest {
             grid.gainedFocus();
             BufferedImage with = render(grid);
 
-            int ink = new Color(27, 34, 40).getRGB() & 0xffffff;
+            int ink = GridPalette.LIGHT.INK().getRGB() & 0xffffff;
             int gridLine = grid.getGridColor().getRGB() & 0xffffff;
             // every ink pixel present without frame remains when framed
             for (int y = cell.y; y < cell.y + cell.height; y++) {

@@ -83,18 +83,41 @@ final class HexGrid extends JTable {
     private final java.util.TreeMap<Integer, String> columnNames = new java.util.TreeMap<>();
     private ColumnNamePrompter columnNamePrompter = (column, current) -> null;
 
-    /** Background order is input, selection, padding, current hit, other hit, modified, then FF. */
-    static final Color INPUT_BG = new Color(255, 227, 151);
-    static final Color SELECT_BG = new Color(181, 215, 247);
-    static final Color EMPTY_BG = new Color(230, 232, 235);
-    static final Color CURRENT_HIT_BG = new Color(255, 148, 48);
-    static final Color HIT_BG = new Color(214, 196, 247);
-    static final Color CHANGED_BG = new Color(198, 237, 212);
-    static final Color FF_BG = new Color(246, 218, 231);
-    static final Color ZERO_INK = new Color(112, 118, 125);
-    /** Thin frame around the input-receiving half; separate from grid lines and backgrounds. */
-    static final Color INPUT_FRAME = new Color(60, 68, 78);
-    private static final Color INK = new Color(27, 34, 40);
+    private GridPalette palette = GridPalette.LIGHT;
+
+    GridPalette palette() { return palette; }
+
+    void applyPalette(GridPalette colors) {
+        palette = Objects.requireNonNull(colors);
+        if (colors == GridPalette.LIGHT) applySystemColors();
+        else applyDarkColors(colors);
+        setGridColor(colors.GRID());
+        if (headerMenu != null) SwingUtilities.updateComponentTreeUI(headerMenu);
+        if (getDefaultRenderer(Object.class) instanceof JComponent renderer) renderer.updateUI();
+        if (getTableHeader().getDefaultRenderer() instanceof JComponent renderer) renderer.updateUI();
+        if (rowHeader != null) rowHeader.refresh();
+        revalidate();
+        repaint();
+    }
+
+    /** Preserve the original light appearance, including platform-specific header colors. */
+    private void applySystemColors() {
+        setBackground(UIManager.getColor("Table.background"));
+        setForeground(UIManager.getColor("Table.foreground"));
+        setSelectionBackground(UIManager.getColor("Table.selectionBackground"));
+        setSelectionForeground(UIManager.getColor("Table.selectionForeground"));
+        getTableHeader().setBackground(UIManager.getColor("TableHeader.background"));
+        getTableHeader().setForeground(UIManager.getColor("TableHeader.foreground"));
+    }
+
+    private void applyDarkColors(GridPalette colors) {
+        setBackground(colors.BACKGROUND());
+        setForeground(colors.INK());
+        setSelectionBackground(colors.SELECT_BG());
+        setSelectionForeground(colors.INK());
+        getTableHeader().setBackground(colors.HEADER_BG());
+        getTableHeader().setForeground(colors.HEADER_INK());
+    }
 
     HexGrid(EditSession session, int width, Runnable onChange) {
         this(session, width, charset("MS932"), onChange);
@@ -111,7 +134,7 @@ final class HexGrid extends JTable {
         setSelectionMode(ListSelectionModel.SINGLE_INTERVAL_SELECTION);
         setShowGrid(true);
         setIntercellSpacing(new Dimension(1, 1));
-        setGridColor(new Color(139, 144, 150));
+        applyPalette(palette);
         getTableHeader().setResizingAllowed(false);
         getTableHeader().setReorderingAllowed(false);
         setDefaultRenderer(Object.class, new CellRenderer());
@@ -475,6 +498,13 @@ final class HexGrid extends JTable {
         @Override public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                                                                 boolean focus, int row, int column) {
             super.getTableCellRendererComponent(table, value, selected, focus, row, column);
+            if (palette != GridPalette.LIGHT) {
+                setBackground(palette.HEADER_BG());
+                setForeground(palette.HEADER_INK());
+            } else {
+                setBackground(table.getBackground());
+                setForeground(table.getForeground());
+            }
             setHorizontalAlignment(CENTER);
             setVerticalAlignment(hasVisibleColumnNames() ? TOP : CENTER);
             String number = Integer.toString(column + 1);
@@ -1061,22 +1091,6 @@ final class HexGrid extends JTable {
 
     int searchPaintSpan() { return hitCovered.length; }
 
-    static Color background(Color plain, boolean input, boolean selected, boolean empty,
-                            boolean currentHit, boolean hit, boolean changed, boolean ff) {
-        if (input) return INPUT_BG;
-        if (selected) return SELECT_BG;
-        if (empty) return EMPTY_BG;
-        if (currentHit) return CURRENT_HIT_BG;
-        if (hit) return HIT_BG;
-        if (changed) return CHANGED_BG;
-        if (ff) return FF_BG;
-        return plain;
-    }
-
-    static Color hexInk(String hex, Color foreground) {
-        return "00".equals(hex) ? ZERO_INK : foreground;
-    }
-
     private byte[] compile(String text, boolean hex) {
         if (hex) return RecordSearch.parseHex(text);
         if (text.isEmpty()) return null;
@@ -1313,7 +1327,7 @@ final class HexGrid extends JTable {
 
     private Color cellBackground(JTable table, boolean selected, long index, String shown) {
         boolean current = coversCurrent(index);
-        return background(table.getBackground(), inputAt(index), selected, index < 0, current,
+        return palette.background(table.getBackground(), inputAt(index), selected, index < 0, current,
                 otherHit(index, current), changedAt(index), "FF".equals(shown));
     }
 
@@ -1358,10 +1372,6 @@ final class HexGrid extends JTable {
         return value == null ? "" : value.toString();
     }
 
-    private static Color ink(JTable table, Color background) {
-        return background.equals(table.getBackground()) ? table.getForeground() : INK;
-    }
-
     private static String unreadableTip(Object value) {
         return "!".equals(value) ? "ファイルを読み取れません" : null;
     }
@@ -1380,7 +1390,8 @@ final class HexGrid extends JTable {
             String shown = shownText(value);
             Color background = cellBackground(table, selected, index, shown);
             setBackground(background);
-            setForeground(ink(table, background));
+            setForeground(palette == GridPalette.LIGHT && background.equals(table.getBackground())
+                    ? table.getForeground() : palette.INK());
             setToolTipText(unreadableTip(value));
             hexText = shown;
             characterText = characterLine(index, row, col);
@@ -1396,12 +1407,12 @@ final class HexGrid extends JTable {
             FontMetrics fm = g.getFontMetrics();
             if (!previewVisible) {
                 int baseline = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
-                drawCentered(g, hexText, baseline, hexInk(hexText, getForeground()));
+                drawCentered(g, hexText, baseline, palette.hexInk(hexText, getForeground()));
                 return;
             }
             int pad = 3;
             drawCentered(g, characterText, pad + fm.getAscent(), getForeground());
-            drawCentered(g, hexText, pad + fm.getHeight() + fm.getAscent(), hexInk(hexText, getForeground()));
+            drawCentered(g, hexText, pad + fm.getHeight() + fm.getAscent(), palette.hexInk(hexText, getForeground()));
             drawFrame(g);
         }
 
@@ -1416,7 +1427,7 @@ final class HexGrid extends JTable {
             int y1 = frameTop ? 1 : mid + 1;
             int y2 = frameTop ? mid - 1 : h - 2;
             if (x2 <= x1 || y2 <= y1) return;
-            g.setColor(INPUT_FRAME);
+            g.setColor(palette.INPUT_FRAME());
             g.drawLine(x1, y1, x2, y1);
             g.drawLine(x1, y2, x2, y2);
             g.drawLine(x1, y1, x1, y2);

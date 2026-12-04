@@ -466,8 +466,8 @@ class HexGridTest {
             assertFalse(grid.isCellSelected(1, 0));
             assertFalse(grid.isCellSelected(1, 2));
             assertEquals(grid.getBackground(), background(grid, 1, 0));
-            assertEquals(new Color(198, 237, 212), background(grid, 1, 2));
-            assertEquals(new Color(198, 237, 212), background(grid, 2, 1));
+            assertEquals(GridPalette.LIGHT.CHANGED_BG(), background(grid, 1, 2));
+            assertEquals(GridPalette.LIGHT.CHANGED_BG(), background(grid, 2, 1));
             for (int i = 0; i < 6; i++) assertFalse(session.changed(i));
             for (int i = 6; i < 12; i++) assertTrue(session.changed(i));
             grid.history(false);
@@ -1082,19 +1082,19 @@ class HexGridTest {
             boolean changed = (mask & 32) != 0;
             boolean ff = (mask & 64) != 0;
             Color expected = plain;
-            if (ff) expected = HexGrid.FF_BG;
-            if (changed) expected = HexGrid.CHANGED_BG;
-            if (hit) expected = HexGrid.HIT_BG;
-            if (current) expected = HexGrid.CURRENT_HIT_BG;
-            if (empty) expected = HexGrid.EMPTY_BG;
-            if (selected) expected = HexGrid.SELECT_BG;
-            if (input) expected = HexGrid.INPUT_BG;
-            assertEquals(expected, HexGrid.background(plain, input, selected, empty, current, hit, changed, ff),
+            if (ff) expected = GridPalette.LIGHT.FF_BG();
+            if (changed) expected = GridPalette.LIGHT.CHANGED_BG();
+            if (hit) expected = GridPalette.LIGHT.HIT_BG();
+            if (current) expected = GridPalette.LIGHT.CURRENT_HIT_BG();
+            if (empty) expected = GridPalette.LIGHT.EMPTY_BG();
+            if (selected) expected = GridPalette.LIGHT.SELECT_BG();
+            if (input) expected = GridPalette.LIGHT.INPUT_BG();
+            assertEquals(expected, GridPalette.LIGHT.background(plain, input, selected, empty, current, hit, changed, ff),
                     Integer.toBinaryString(mask));
         }
-        assertEquals(HexGrid.ZERO_INK, HexGrid.hexInk("00", Color.BLACK));
-        assertEquals(Color.BLACK, HexGrid.hexInk("4_", Color.BLACK));
-        assertEquals(Color.BLACK, HexGrid.hexInk("FF", Color.BLACK));
+        assertEquals(GridPalette.LIGHT.ZERO_INK(), GridPalette.LIGHT.hexInk("00", Color.BLACK));
+        assertEquals(Color.BLACK, GridPalette.LIGHT.hexInk("4_", Color.BLACK));
+        assertEquals(Color.BLACK, GridPalette.LIGHT.hexInk("FF", Color.BLACK));
     }
 
     @Test void rendererPaintsSearchHitsUnderTheHigherColors() throws Exception {
@@ -1114,19 +1114,19 @@ class HexGridTest {
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
                 assertEquals(0, grid.selectedIndex());
-                assertEquals(HexGrid.SELECT_BG, paint(grid, 0, 0));
-                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 1));
-                assertEquals(HexGrid.FF_BG, paint(grid, 0, 2));
+                assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, 0, 0));
+                assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 1));
+                assertEquals(GridPalette.LIGHT.FF_BG(), paint(grid, 0, 2));
                 assertEquals(grid.getBackground(), paint(grid, 0, 3));
-                assertEquals(HexGrid.ZERO_INK, HexGrid.hexInk(grid.getValueAt(0, 3).toString(), Color.BLACK));
+                assertEquals(GridPalette.LIGHT.ZERO_INK(), GridPalette.LIGHT.hexInk(grid.getValueAt(0, 3).toString(), Color.BLACK));
                 grid.changeSelection(1, 3, false, false);
-                assertEquals(HexGrid.SELECT_BG, paint(grid, 1, 3));
-                assertEquals(HexGrid.EMPTY_BG, paint(grid, 1, 2));
-                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 0));
+                assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, 1, 3));
+                assertEquals(GridPalette.LIGHT.EMPTY_BG(), paint(grid, 1, 2));
+                assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
                 grid.changeSelection(0, 2, false, false);
-                assertEquals(HexGrid.SELECT_BG, paint(grid, 0, 2));
+                assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, 0, 2));
                 press(grid, KeyStroke.getKeyStroke('4'));
-                assertEquals(HexGrid.INPUT_BG, paint(grid, 0, 2));
+                assertEquals(GridPalette.LIGHT.INPUT_BG(), paint(grid, 0, 2));
                 press(grid, KeyStroke.getKeyStroke("ESCAPE"));
                 grid.setSearch("FF", true);
                 grid.findNext();
@@ -1136,10 +1136,10 @@ class HexGridTest {
                 HexGrid grid = box[0];
                 assertEquals(2, grid.selectedIndex());
                 grid.changeSelection(1, 3, false, false);
-                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 2));
-                assertEquals(HexGrid.HIT_BG, paint(grid, 1, 0));
-                assertNotEquals(HexGrid.FF_BG, paint(grid, 1, 0));
-                assertNotEquals(HexGrid.CHANGED_BG, paint(grid, 1, 0));
+                assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 2));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, 0));
+                assertNotEquals(GridPalette.LIGHT.FF_BG(), paint(grid, 1, 0));
+                assertNotEquals(GridPalette.LIGHT.CHANGED_BG(), paint(grid, 1, 0));
                 grid.setSearch("00", true);
                 grid.changeSelection(1, 3, false, false);
                 grid.findNext();
@@ -1149,10 +1149,10 @@ class HexGridTest {
                 HexGrid grid = box[0];
                 grid.changeSelection(1, 3, false, false);
                 assertEquals(3, grid.currentHit());
-                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 3));
+                assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 3));
                 var component = grid.prepareRenderer(grid.getCellRenderer(0, 3), 0, 3);
-                assertEquals(HexGrid.ZERO_INK, HexGrid.hexInk(grid.getValueAt(0, 3).toString(), component.getForeground()));
-                assertNotEquals(HexGrid.ZERO_INK, component.getForeground());
+                assertEquals(GridPalette.LIGHT.ZERO_INK(), GridPalette.LIGHT.hexInk(grid.getValueAt(0, 3).toString(), component.getForeground()));
+                assertNotEquals(GridPalette.LIGHT.ZERO_INK(), component.getForeground());
             });
         }
     }
@@ -1203,7 +1203,7 @@ class HexGridTest {
                 grid.rewrap(8);
                 assertEquals(-1, grid.currentHit());
                 grid.changeSelection(0, 0, false, false);
-                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 1));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 1));
             });
         }
     }
@@ -1263,8 +1263,8 @@ class HexGridTest {
                 box[0] = grid;
                 grid.setSearch("あ", false);
                 grid.changeSelection(0, 1, false, false);
-                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 0));
-                assertEquals(HexGrid.SELECT_BG, paint(grid, 0, 1));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 0));
+                assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, 0, 1));
                 grid.setCharset(StandardCharsets.UTF_8);
                 assertEquals(-1, grid.currentHit());
                 assertEquals(grid.getBackground(), paint(grid, 0, 0));
@@ -1333,11 +1333,11 @@ class HexGridTest {
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
                 grid.changeSelection(0, 1, false, false);
-                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 0));
-                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 2));
+                assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 2));
                 session.overwrite(0, (byte) 0x00);
-                assertEquals(HexGrid.CHANGED_BG, paint(grid, 0, 0));
-                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 2));
+                assertEquals(GridPalette.LIGHT.CHANGED_BG(), paint(grid, 0, 0));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 2));
             });
         }
     }
@@ -1515,18 +1515,18 @@ class HexGridTest {
                 assertEquals("日本語", grid.searchQuery());
                 assertFalse(grid.hexSearch());
                 grid.changeSelection(0, width - 1, false, false);
-                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 0));
-                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, word.length - 1));
-                assertEquals(HexGrid.HIT_BG, paint(grid, 1, 0));
-                assertEquals(HexGrid.HIT_BG, paint(grid, 1, word.length - 1));
+                assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
+                assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, word.length - 1));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, 0));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, word.length - 1));
                 assertEquals(grid.getBackground(), paint(grid, 1, width - 1));
                 press(grid, KeyStroke.getKeyStroke("ESCAPE"));
                 assertEquals("日本語", grid.searchQuery());
                 assertEquals(0, grid.currentHit());
                 assertEquals(width - 1, grid.selectedIndex());
                 assertFalse(grid.searchRunning());
-                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 0));
-                assertEquals(HexGrid.HIT_BG, paint(grid, 1, 0));
+                assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, 0));
                 press(grid, KeyStroke.getKeyStroke('A'));
                 assertEquals("A_", grid.getValueAt(0, width - 1));
                 press(grid, KeyStroke.getKeyStroke("ESCAPE"));
@@ -1534,8 +1534,8 @@ class HexGridTest {
                 assertEquals(0, session.get(width - 1));
                 assertEquals("日本語", grid.searchQuery());
                 assertEquals(0, grid.currentHit());
-                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 0));
-                assertEquals(HexGrid.HIT_BG, paint(grid, 1, word.length - 1));
+                assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, word.length - 1));
             });
         }
     }
@@ -1566,9 +1566,9 @@ class HexGridTest {
                 assertEquals(16, grid.selectedIndex());
                 assertEquals("11", grid.searchQuery());
                 grid.changeSelection(2, 1, false, false);
-                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 2, 0));
-                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 0));
-                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 1));
+                assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 2, 0));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 0));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 1));
                 grid.changeSelection(2, 0, false, false);
                 grid.searchBudget(500);
                 grid.onSearchChunk(() -> {
@@ -1585,9 +1585,9 @@ class HexGridTest {
                 assertEquals("11", grid.searchQuery());
                 assertFalse(grid.searchRunning());
                 grid.changeSelection(2, 1, false, false);
-                assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 2, 0));
-                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 0));
-                assertEquals(HexGrid.HIT_BG, paint(grid, 0, 1));
+                assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 2, 0));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 0));
+                assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 1));
                 assertNotEquals(size - 1, grid.selectedIndex());
             });
         }

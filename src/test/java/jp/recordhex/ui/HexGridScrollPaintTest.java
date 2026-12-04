@@ -149,28 +149,28 @@ class HexGridScrollPaintTest {
             assertEquals(last, grid.selectedIndex());
             assertEquals(last, grid.indexAt(grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals("5A", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
-            assertEquals(HexGrid.SELECT_BG, paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
+            assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
 
             press(grid, KeyStroke.getKeyStroke('F'));
             assertEquals("F_", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
-            assertEquals(HexGrid.INPUT_BG, paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
+            assertEquals(GridPalette.LIGHT.INPUT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
             assertFalse(session.dirty());
 
             grid.reveal(0);
             assertEquals(0, grid.selectedIndex());
             assertEquals("11", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
-            assertEquals(HexGrid.SELECT_BG, paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
+            assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals(0x5A, session.get(last));
 
             grid.reveal(last);
             assertEquals(last, grid.selectedIndex());
             assertEquals("5A", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
-            assertEquals(HexGrid.SELECT_BG, paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
+            assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
 
             grid.rewrap(3000);
             assertEquals(last, grid.selectedIndex());
             assertEquals("5A", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
-            assertEquals(HexGrid.SELECT_BG, paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
+            assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
             grid.rewrap(80);
             assertEquals(last, grid.selectedIndex());
             assertEquals(0x5A, session.get(last));
@@ -192,16 +192,16 @@ class HexGridScrollPaintTest {
                 int row = grid.getSelectedRow();
                 int col = grid.getSelectedColumn();
                 assertEquals("3C", grid.getValueAt(row, col));
-                assertEquals(HexGrid.SELECT_BG, paint(grid, row, col));
-                assertEquals(HexGrid.FF_BG, paint(grid, 6 / width, 6 % width));
+                assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, row, col));
+                assertEquals(GridPalette.LIGHT.FF_BG(), paint(grid, 6 / width, 6 % width));
             }
             press(grid, KeyStroke.getKeyStroke('A'));
             assertEquals("A_", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
-            assertEquals(HexGrid.INPUT_BG, paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
+            assertEquals(GridPalette.LIGHT.INPUT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
             grid.rewrap(16);
             assertEquals(5, grid.selectedIndex());
             assertEquals("3C", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
-            assertEquals(HexGrid.SELECT_BG, paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
+            assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals(0x3C, session.get(5));
             assertFalse(session.dirty());
             assertEquals((byte) 0xFF, session.get(6));
@@ -215,39 +215,39 @@ class HexGridScrollPaintTest {
             session.overwrite(2, (byte) 0x44);
             HexGrid grid = new HexGrid(session, 4, () -> {});
             grid.changeSelection(1, 3, false, false);
-            assertEquals(HexGrid.FF_BG, paint(grid, 0, 1));
-            assertEquals(HexGrid.CHANGED_BG, paint(grid, 0, 2));
-            assertEquals(HexGrid.EMPTY_BG, paint(grid, 1, 1));
+            assertEquals(GridPalette.LIGHT.FF_BG(), paint(grid, 0, 1));
+            assertEquals(GridPalette.LIGHT.CHANGED_BG(), paint(grid, 0, 2));
+            assertEquals(GridPalette.LIGHT.EMPTY_BG(), paint(grid, 1, 1));
             Component zero = renderer(grid, 0, 0);
             assertEquals(grid.getBackground(), zero.getBackground());
-            assertEquals(HexGrid.ZERO_INK, HexGrid.hexInk("00", zero.getForeground()));
+            assertEquals(GridPalette.LIGHT.ZERO_INK(), GridPalette.LIGHT.hexInk("00", zero.getForeground()));
 
             grid.changeSelection(0, 1, false, false);
-            assertEquals(HexGrid.SELECT_BG, paint(grid, 0, 1));
-            assertNotEquals(HexGrid.FF_BG, paint(grid, 0, 1));
+            assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, 0, 1));
+            assertNotEquals(GridPalette.LIGHT.FF_BG(), paint(grid, 0, 1));
 
             grid.changeSelection(0, 2, false, false);
-            assertEquals(HexGrid.SELECT_BG, paint(grid, 0, 2));
-            assertNotEquals(HexGrid.CHANGED_BG, paint(grid, 0, 2));
+            assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, 0, 2));
+            assertNotEquals(GridPalette.LIGHT.CHANGED_BG(), paint(grid, 0, 2));
             grid.changeSelection(1, 1, false, false);
-            assertEquals(HexGrid.SELECT_BG, paint(grid, 1, 1));
-            assertNotEquals(HexGrid.EMPTY_BG, paint(grid, 1, 1));
+            assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, 1, 1));
+            assertNotEquals(GridPalette.LIGHT.EMPTY_BG(), paint(grid, 1, 1));
 
             grid.changeSelection(0, 0, false, false);
             press(grid, KeyStroke.getKeyStroke('4'));
             Component editing = renderer(grid, 0, 0);
             assertEquals("4_", grid.getValueAt(0, 0));
-            assertEquals(HexGrid.INPUT_BG, editing.getBackground());
-            assertNotEquals(HexGrid.SELECT_BG, editing.getBackground());
-            assertNotEquals(HexGrid.ZERO_INK, editing.getForeground());
+            assertEquals(GridPalette.LIGHT.INPUT_BG(), editing.getBackground());
+            assertNotEquals(GridPalette.LIGHT.SELECT_BG(), editing.getBackground());
+            assertNotEquals(GridPalette.LIGHT.ZERO_INK(), editing.getForeground());
             assertNotEquals(grid.getForeground(), editing.getForeground());
-            assertEquals(HexGrid.ZERO_INK, HexGrid.hexInk("00", editing.getForeground()));
-            assertNotEquals(HexGrid.ZERO_INK, HexGrid.hexInk("4_", editing.getForeground()));
+            assertEquals(GridPalette.LIGHT.ZERO_INK(), GridPalette.LIGHT.hexInk("00", editing.getForeground()));
+            assertNotEquals(GridPalette.LIGHT.ZERO_INK(), GridPalette.LIGHT.hexInk("4_", editing.getForeground()));
             assertNull(((JComponent) editing).getToolTipText());
 
             press(grid, KeyStroke.getKeyStroke("ESCAPE"));
             assertEquals("00", grid.getValueAt(0, 0));
-            assertEquals(HexGrid.SELECT_BG, paint(grid, 0, 0));
+            assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, 0, 0));
             assertEquals(0, session.get(0));
             assertEquals((byte) 0x44, session.get(2));
         });

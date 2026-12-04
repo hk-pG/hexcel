@@ -35,6 +35,12 @@ The image includes a Java runtime for the architecture of the JDK used to build 
 The build needs no Maven, internet connection, or third-party libraries.
 Close Hexcel before rebuilding so the script can replace the existing image.
 
+## Theme
+
+Choose **View → Theme → Light / Dark** (`表示 → テーマ → ライト / ダーク`). The choice applies immediately to every tab, including newly opened tabs, and is saved per user for the next launch. The first launch uses Light; unavailable or invalid settings also fall back to Light. Light uses the system look and feel; Dark uses the JDK's Metal look and feel with Hexcel colors. The setting is independent of saved layouts. If saving preferences fails, the selected theme remains active and a warning explains that it cannot be restored next time.
+
+Switching keeps committed edits, undo/redo, selection, scroll positions, searches, and column names. An unfinished hex digit or IME composition follows the existing focus-loss cancellation rule. Window frames, native Open / Save As dialogs, and IME candidate windows follow the OS and JDK. Automatic OS theme detection is not supported.
+
 ## Release process
 
 The Release workflow builds both downloads on pull requests and manual runs and makes them available as Actions artifacts. To publish a release, push a tag of the form `v<version>` on the commit to release. The tag must match the version in `pom.xml`, for example `v0.1.1` for version `0.1.1`. The workflow publishes both downloads to GitHub Releases after packaging and tests succeed.
