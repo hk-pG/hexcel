@@ -32,6 +32,57 @@ import static org.junit.jupiter.api.Assertions.*;
 class ReviewAppTest {
     @TempDir Path dir;
 
+    @Test void startWithoutArgumentsKeepsAnEmptyWorkspace() throws Exception {
+        Path file = dir.resolve("opened.bin");
+        Files.write(file, new byte[] {0x41});
+        ScriptDialogs dialogs = new ScriptDialogs();
+        dialogs.open = file;
+        SwingUtilities.invokeAndWait(() -> {
+            ReviewApp app = app(dialogs);
+            try {
+                app.start(new String[0]);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            assertEquals(0, app.tabCount());
+            assertEquals("Hexcel", app.titleText());
+            assertNull(app.session());
+            assertTrue(app.menuItem("開く…").isEnabled());
+            assertTrue(app.menuItem("テーマ").isEnabled());
+            for (String label : List.of("上書き保存", "別名保存…", "閉じる", "元に戻す", "やり直す",
+                    "コピー", "貼り付け", "検索欄へ移動", "行を挿入", "レコードを削除",
+                    "レイアウトを保存", "保存済みレイアウト")) {
+                assertFalse(app.menuItem(label).isEnabled(), label);
+            }
+            try {
+                app.menuItem("開く…").doClick();
+                assertEquals(1, app.tabCount());
+                assertArrayEquals(new byte[] {0x41}, bytesOf(app.session()));
+            } finally {
+                app.closeAll();
+            }
+        });
+    }
+
+    @Test void startWithAPathOpensTheFile() throws Exception {
+        Path file = dir.resolve("startup.bin");
+        Files.write(file, new byte[] {0x41, 0x42});
+        ScriptDialogs dialogs = new ScriptDialogs();
+        SwingUtilities.invokeAndWait(() -> {
+            ReviewApp app = app(dialogs);
+            try {
+                app.start(new String[] {file.toString()});
+                assertEquals(1, app.tabCount());
+                assertEquals(file.toAbsolutePath().normalize(), app.session().file());
+                assertArrayEquals(new byte[] {0x41, 0x42}, bytesOf(app.session()));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            } finally {
+                app.closeAll();
+            }
+        });
+    }
+
     @Test void ctrlTabFollowsDisplayOrderAndKeepsASingleTabDigit() throws Exception {
         Path[] files = new Path[4];
         for (int i = 0; i < files.length; i++) {
@@ -485,6 +536,11 @@ class ReviewAppTest {
         SwingUtilities.invokeAndWait(() -> {
             ReviewApp app = app(dialogs);
             holder[0] = app;
+            try {
+                app.start(new String[0]);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
             app.openDropped(List.of(a));
             assertEquals(1, app.tabCount());
             assertEquals(0, app.selectedIndex());

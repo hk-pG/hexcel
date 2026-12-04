@@ -54,7 +54,7 @@ mvn package
 java -jar target/record-hex-editor-0.1.1.jar
 ```
 
-With no arguments, the editor opens a bundled sample. To open a file directly, pass its path as an argument.
+With no arguments, the editor starts with an empty window and no tabs. To open a file directly, pass its path as an argument.
 
 ```sh
 java -jar target/record-hex-editor-0.1.1.jar path/to/file.bin
@@ -102,7 +102,7 @@ tab and reappear when you widen again, and only names inside the saved width are
 case-sensitive, extension included), the record length, and per-column-position names in a per-user
 settings file. Nothing else is stored: no file content, absolute path, character encoding, or search
 condition. This is separate from **上書き保存 / 別名保存** for the data file. A tab with no file name
-(e.g. the bundled sample) can only save a layout once its file name is known. Saving under an
+can only save a layout once its file name is known. Saving under an
 already-used key asks to confirm overwriting. Saving data under a different name (Save As) does not
 duplicate or re-point a layout; run **レイアウトを保存** again to associate the new name. Settings
 live in `~/.record-hex-editor/layouts.properties` (a versioned properties file; temp + atomic
