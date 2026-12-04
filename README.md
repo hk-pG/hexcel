@@ -51,13 +51,13 @@ Requires JDK 21 and Maven 3.9 or later to build. The application runs on Java 21
 
 ```sh
 mvn package
-java -jar target/record-hex-editor-0.1.1.jar
+java -jar target/record-hex-editor-0.2.0.jar
 ```
 
 With no arguments, the editor starts with an empty window and no tabs. To open a file directly, pass its path as an argument.
 
 ```sh
-java -jar target/record-hex-editor-0.1.1.jar path/to/file.bin
+java -jar target/record-hex-editor-0.2.0.jar path/to/file.bin
 ```
 
 For offline builds, first run `mvn package` on a connected machine or provision the Maven dependencies and plugins in the local repository. Then run `mvn -o test` or `mvn -o package`. In Eclipse, import the checkout as an existing Maven project.
