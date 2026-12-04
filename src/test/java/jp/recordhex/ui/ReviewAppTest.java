@@ -848,8 +848,8 @@ class ReviewAppTest {
             HexGrid grid = app.grid();
             assertEquals(0, grid.currentHit());
             grid.changeSelection(0, width - 1, false, false);
-            assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 0));
-            assertEquals(HexGrid.HIT_BG, paint(grid, 1, 0));
+            assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
+            assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, 0));
             fire(app, "escape-tab");
             assertEquals("日本語", app.searchText());
             assertEquals("日本語", grid.searchQuery());
@@ -857,9 +857,9 @@ class ReviewAppTest {
             assertEquals(0, grid.currentHit());
             assertEquals((long) width - 1, grid.selectedIndex());
             assertFalse(grid.searchRunning());
-            assertEquals(HexGrid.CURRENT_HIT_BG, paint(grid, 0, 0));
-            assertEquals(HexGrid.HIT_BG, paint(grid, 1, 0));
-            assertEquals(HexGrid.HIT_BG, paint(grid, 1, word.length - 1));
+            assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
+            assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, 0));
+            assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, word.length - 1));
         });
         closeQuietly(holder[0], dialogs);
     }
