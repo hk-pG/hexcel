@@ -74,9 +74,13 @@ Row numbers are shown at the left of the grid. The status bar shows the cursor's
 | Open / Save / Save As | Ctrl or ⌘ + O / S / Shift+S |
 | Undo / Redo | Ctrl or ⌘ + Z / Shift+Z |
 | Copy / Paste | Ctrl or ⌘ + C / V |
+| Insert row | Ctrl or ⌘ + Shift+= (also keypad Add, Plus, and Japanese keyboard ; / Shift+;) |
+| Delete records | Ctrl or ⌘ + - (also keypad Subtract) |
 | Focus search | Ctrl or ⌘ + F |
 | Next / previous match | F3 / Shift+F3 |
 | Next / previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
+
+Row shortcuts defer to text input while a text field (including search or a column-name editor) has focus. On macOS, both Control and Command work for row operations.
 
 Set spreadsheet cells to text format before pasting copied hex values so leading zeros such as `01` stay intact.
 

@@ -773,6 +773,80 @@ class ReviewAppTest {
         closeQuietly(window[0], windowDialogs);
     }
 
+    @Test void rowShortcutsEditBytesAndRespectSelectionAndTextFocus() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            ScriptDialogs dialogs = new ScriptDialogs();
+            ReviewApp app = app(dialogs);
+            var originalManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+            class FocusManager extends java.awt.DefaultKeyboardFocusManager {
+                java.awt.Component owner;
+                @Override public java.awt.Component getFocusOwner() { return owner; }
+            }
+            var focus = new FocusManager();
+            KeyboardFocusManager.setCurrentKeyboardFocusManager(focus);
+            try {
+                byte[] original = {1, 2, 3, 4, 5, 6, 7, 8};
+                app.openSource(ByteSource.of(original), null, "rows");
+                app.applyWidthText("4");
+                var insert = (ReviewApp.RowShortcutMenuItem) app.menuItem("行を挿入");
+                var delete = (ReviewApp.RowShortcutMenuItem) app.menuItem("レコードを削除");
+                assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS,
+                        ReviewApp.menuShortcutMask() | InputEvent.SHIFT_DOWN_MASK), insert.getAccelerator());
+                assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, ReviewApp.menuShortcutMask()),
+                        delete.getAccelerator());
+                for (int modifier : new int[] {InputEvent.CTRL_DOWN_MASK, ReviewApp.menuShortcutMask()}) {
+                    for (int[] entry : new int[][] {
+                            {KeyEvent.VK_EQUALS, InputEvent.SHIFT_DOWN_MASK},
+                            {KeyEvent.VK_ADD, 0}, {KeyEvent.VK_ADD, InputEvent.SHIFT_DOWN_MASK},
+                            {KeyEvent.VK_PLUS, 0}, {KeyEvent.VK_PLUS, InputEvent.SHIFT_DOWN_MASK},
+                            {KeyEvent.VK_SEMICOLON, 0}, {KeyEvent.VK_SEMICOLON, InputEvent.SHIFT_DOWN_MASK},
+                            {KeyEvent.VK_MINUS, 0}, {KeyEvent.VK_SUBTRACT, 0}}) {
+                        boolean inserting = entry[0] != KeyEvent.VK_MINUS && entry[0] != KeyEvent.VK_SUBTRACT;
+                        var key = KeyStroke.getKeyStroke(entry[0], modifier | entry[1]);
+                        Object name = app.tabs().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(key);
+                        assertNotNull(name, key.toString());
+                        Action action = app.tabs().getActionMap().get(name);
+                        app.grid().reveal(0);
+                        focus.owner = app.grid();
+                        assertTrue(action.isEnabled(), key.toString());
+                        action.actionPerformed(new ActionEvent(app.tabs(), 0, ""));
+                        assertArrayEquals(inserting ? new byte[] {1, 2, 3, 4, 32, 32, 32, 32, 5, 6, 7, 8}
+                                : new byte[] {5, 6, 7, 8}, bytesOf(app.session()));
+                        app.menuItem("元に戻す").doClick(0);
+                        assertArrayEquals(original, bytesOf(app.session()));
+
+                        // Search/width/header editors are all JTextComponents, even when read-only.
+                        for (var text : new javax.swing.text.JTextComponent[] {
+                                new javax.swing.JTextField(), new javax.swing.JTextArea()}) {
+                            focus.owner = text;
+                            assertFalse(action.isEnabled());
+                            action.actionPerformed(new ActionEvent(app.tabs(), 0, ""));
+                            var item = inserting ? insert : delete;
+                            assertFalse(item.processKeyBinding(key, new KeyEvent(text, KeyEvent.KEY_PRESSED,
+                                    0, modifier | entry[1], entry[0], KeyEvent.CHAR_UNDEFINED),
+                                    JComponent.WHEN_IN_FOCUSED_WINDOW, true));
+                            assertArrayEquals(original, bytesOf(app.session()));
+                        }
+                        focus.owner = app.grid();
+                        if (!inserting) {
+                            app.grid().clearSelection();
+                            assertFalse(action.isEnabled());
+                            action.actionPerformed(new ActionEvent(app.tabs(), 0, ""));
+                            assertArrayEquals(original, bytesOf(app.session()));
+                        }
+                    }
+                }
+                app.closeAll();
+                assertFalse(app.tabs().getActionMap().get("insert-record").isEnabled());
+                assertFalse(app.tabs().getActionMap().get("delete-record").isEnabled());
+            } finally {
+                KeyboardFocusManager.setCurrentKeyboardFocusManager(originalManager);
+                dialogs.close = CloseChoice.DISCARD;
+                app.closeAll();
+            }
+        });
+    }
+
     @Test void menuShortcutsUseThePlatformModifier() throws Exception {
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];

@@ -160,13 +160,16 @@ public final class ReviewApp {
         action(edit, "コピー", KeyEvent.VK_C, shortcut, () -> { if (current != null) current.grid.copy(); }, true);
         action(edit, "貼り付け", KeyEvent.VK_V, shortcut, () -> { if (current != null) current.grid.paste(); }, true);
         action(edit, "検索欄へ移動", KeyEvent.VK_F, shortcut, this::focusSearch, true);
-        JMenuItem insertRow = edit.add("行を挿入");
+        JMenuItem insertRow = edit.add(new RowShortcutMenuItem("行を挿入"));
+        insertRow.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, shortcut | InputEvent.SHIFT_DOWN_MASK));
         insertRow.addActionListener(e -> { if (current != null) current.grid.insertRecord(); });
         documentActions.add(insertRow);
-        JMenuItem deleteRecord = edit.add("レコードを削除");
+        JMenuItem deleteRecord = edit.add(new RowShortcutMenuItem("レコードを削除"));
+        deleteRecord.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, shortcut));
         deleteRecord.addActionListener(e -> { if (current != null) current.grid.deleteRecord(); });
         documentActions.add(deleteRecord);
         this.deleteRecordItem = deleteRecord;
+        bindRowShortcuts(insertRow, deleteRecord);
         // re-evaluate enablement when the menu opens; selection may have changed
         edit.addMenuListener(new javax.swing.event.MenuListener() {
             public void menuSelected(javax.swing.event.MenuEvent e) { updateActions(); }
@@ -271,6 +274,48 @@ public final class ReviewApp {
         item.setAccelerator(KeyStroke.getKeyStroke(key, modifier));
         item.addActionListener(e -> run.run());
         if (needsDocument) documentActions.add(item);
+    }
+
+    /** Menu accelerators must defer to search, width and column-name text editors. */
+    static final class RowShortcutMenuItem extends JMenuItem {
+        RowShortcutMenuItem(String label) { super(label); }
+
+        @Override protected boolean processKeyBinding(KeyStroke key, KeyEvent event, int condition, boolean pressed) {
+            return !textHasFocus() && super.processKeyBinding(key, event, condition, pressed);
+        }
+    }
+
+    private static boolean textHasFocus() {
+        return KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner()
+                instanceof javax.swing.text.JTextComponent;
+    }
+
+    private void bindRowShortcuts(JMenuItem insert, JMenuItem delete) {
+        InputMap map = tabs.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+        ActionMap actions = tabs.getActionMap();
+        // Control remains available on macOS alongside the toolkit's Command modifier.
+        for (int modifier : new int[] {InputEvent.CTRL_DOWN_MASK, menuShortcutMask()}) {
+            bindRowShortcut(map, actions, insert, "insert-record", KeyEvent.VK_EQUALS,
+                    modifier | InputEvent.SHIFT_DOWN_MASK);
+            for (int key : new int[] {KeyEvent.VK_ADD, KeyEvent.VK_PLUS, KeyEvent.VK_SEMICOLON}) {
+                bindRowShortcut(map, actions, insert, "insert-record", key, modifier);
+                bindRowShortcut(map, actions, insert, "insert-record", key, modifier | InputEvent.SHIFT_DOWN_MASK);
+            }
+            for (int key : new int[] {KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT}) {
+                bindRowShortcut(map, actions, delete, "delete-record", key, modifier);
+            }
+        }
+    }
+
+    private static void bindRowShortcut(InputMap map, ActionMap actions, JMenuItem item,
+                                        String name, int key, int modifiers) {
+        map.put(KeyStroke.getKeyStroke(key, modifiers), name);
+        actions.put(name, new AbstractAction() {
+            @Override public boolean isEnabled() { return item.isEnabled() && !textHasFocus(); }
+            @Override public void actionPerformed(ActionEvent e) {
+                if (isEnabled()) item.doClick(0);
+            }
+        });
     }
 
     private void buildControls() {
