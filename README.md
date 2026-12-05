@@ -138,6 +138,7 @@ Extract the [sample archive](samples/review-data.zip), open a file, and enter it
 
 ## Development
 
+- [Contribution guide](CONTRIBUTING.md) for branch names, how to split pull requests, and review and merge criteria
 - [Architecture](docs/architecture.md) and [editor behavior](docs/design.md)
 - [Manual testing and acceptance checklist (Japanese)](docs/manual-testing.ja.md)
 - [Contributor and agent guidance](AGENTS.md) and [project roadmap](https://github.com/hk-pG/record-hex-editor/issues/1)
