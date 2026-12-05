@@ -48,6 +48,19 @@
   - Windows（非POSIX環境）での実機保存とファイルロック競合は CI 上の `assumeTrue` でスキップされるため未確認。関連: #72, #74
 ```
 
+### レビュー指摘の再発防止と記録
+
+レビューや実機確認で見つけた課題は、その場で直して終わりにするのではなく、性質に応じて次の先へ落とす。
+
+- **元のPR内で完結する軽微な修正**: 修正経緯、確認した条件、テスト結果を元のPRコメント・本文に残す。
+- **別作業・仕様判断・複数回繰り返す論点**: GitHub Issue を起票（または既存の関連 Issue へ追記）し、次の記録項目を揃えて元PRから参照できるようにする。
+  - **元PR・対象コミット**: 指摘が出た PR とコミット SHA（および後続修正 PR）
+  - **観測条件**: OS・JDK・ファイルシステム・データ規模や操作手順
+  - **利用者への影響**: そのまま放置した場合に何が起きるか
+  - **守るべき契約**: 正常系・異常系・境界で保つ仕様（対象外やOS依存前提を含む）
+  - **対策先と検証結果**: 機械判定できる回帰は自動テスト（または `nonfunctional` / CI）へ落とし、実装者の判断基準や環境前提は [AGENTS.md](AGENTS.md) や [設計意図](docs/architecture.md) へ理由付きで反映する
+  - **未確認事項・OS固有前提**: スキップ条件や実機確認が残る環境（例: #74、#75、#72）
+
 ## CodexによるGitHubレビュー
 
 自動レビューを使う場合はCodex設定で `hk-pG/record-hex-editor` を選び、**Review code → Automatic review → All PRs** を指定する。Review triggerでPRをレビューするタイミングを選ぶ。設定後に対象イベントが発生したPRでCodexの反応・レビュー結果を確認する。既存PRで個別に依頼する場合は、PRコメントに `@codex review` と書く。[Codex設定](https://chatgpt.com/settings/code-review) · [公式手順](https://developers.openai.com/codex/integrations/github/)

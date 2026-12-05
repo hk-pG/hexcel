@@ -48,6 +48,8 @@
 
 未確定のHex 1桁はグリッドの一時状態のままなので、保存の前に破棄する。OS標準のFileDialogと上書き確認は画面側で、ヘッドレスのテストは保存処理へパスを渡す。
 
+POSIX ファイルシステムでは、[SaveIo.preservePermissions](../src/main/java/jp/recordhex/core/SaveIo.java) が一時ファイルを書き終えた後・原子的置換の前に `rwx` 9ビットを設定し、置換失敗時は一時ファイルを消して元ファイルとセッションを保持する（ACL・所有者・拡張属性は対象外、非 POSIX 環境では変更しない）。現行実装の優先順は、開いていた元ファイルが存在すれば上書き・新規の別名保存・既存ファイルへの別名保存のいずれも元ファイルのモードを引き継ぎ、元ファイルが無い（メモリ起点や元ファイル削除済み）場合のみ既存保存先のモードを維持し、新規作成時は一時ファイルの既定モードになる（[SaveTest.savedFileInheritsOriginalMode](../src/test/java/jp/recordhex/core/SaveTest.java)）。
+
 ## 文字プレビューと IME 上書き
 
 [#4](https://github.com/hk-pG/record-hex-editor/issues/4) の文字コードは表示設定で、MS932 と UTF-8 を切り替えてもバイト位置は動かない。JTable の 1 行はこれまでどおり 1 レコードで、セルの上段に文字、下段に Hex を描く。表示行を 2 倍にすると [RowWindow](../src/main/java/jp/recordhex/core/RowWindow.java) と論理行の対応が崩れるため、2 段はセルの中に置く。列幅は Hex 2 桁が収まる幅のままで、行高だけ文字と Hex の 2 行分にする。
