@@ -101,5 +101,6 @@ Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、端で巡回する。クリック�
 | タブの位置・履歴・閉じる | [ReviewAppTest](../src/test/java/jp/recordhex/ui/ReviewAppTest.java)。表示順の Ctrl+Tab、同じパス、保存失敗とキャンセルをヘッドレスで確認する。 |
 | ドロップの一覧処理・失敗のまとめ | [FileDropTest](../src/test/java/jp/recordhex/ui/FileDropTest.java) と [ReviewAppTest](../src/test/java/jp/recordhex/ui/ReviewAppTest.java)。ファイル一覧以外を読まないこと、OS順と最終選択、既存タブの編集・履歴、失敗の1回通知を確認する。 |
 | レイアウトの保存・照合・再適用 | [LayoutStoreTest](../src/test/java/jp/recordhex/core/LayoutStoreTest.java)（形式バージョン・Unicode・検証・破損・原子置換失敗・照合）、[HexGridLayoutTest](../src/test/java/jp/recordhex/ui/HexGridLayoutTest.java)（列名・省略・縮小/再拡大・非破壊）、[LayoutReviewAppTest](../src/test/java/jp/recordhex/ui/LayoutReviewAppTest.java)（保存・再起動・自動適用・検索付き適用・上書き取消・既存タブ再選択・書き込み失敗・データ不変）。 |
+| 大量貼り付け等の非機能試験（任意実行） | `mvn -o -Pnonfunctional test` で [TsvPasteMemoryCheck](../src/test/java/jp/recordhex/nonfunctional/TsvPasteMemoryCheck.java) を実行する。先頭 `GG` + 後続 4列×45万行の合成 TSV を `-Xmx96m` の別 JVM（Java 21 以降）で `EditSession.paste` に渡し、1行1列エラー・編集内容と履歴の保持・実行時間（`target/nonfunctional/tsv-paste-memory.txt`）を記録する。`*Test` 規約外のクラス名のため、通常の `mvn -o test` には混入しない。 |
 
 オフラインのビルド手順とレビュー用サンプルは[README](../README.md)を参照する。画面の変更は、操作手順と期待する結果を添えてmacOSでレビューし、節目に業務用Windowsで確認する。IME・表計算ソフト・保存ダイアログの実機結果は、自動テストの結果と分けて記録する。

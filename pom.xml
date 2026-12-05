@@ -148,5 +148,26 @@
         </plugins>
       </build>
     </profile>
+    <profile>
+      <id>nonfunctional</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <version>3.5.4</version>
+            <configuration>
+              <systemPropertyVariables>
+                <java.awt.headless>${java.awt.headless}</java.awt.headless>
+              </systemPropertyVariables>
+              <!-- Check class names do not match *Test, so mvn -o test ignores them even without clean. -->
+              <includes>
+                <include>jp/recordhex/nonfunctional/*Check.java</include>
+              </includes>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
   </profiles>
 </project>
