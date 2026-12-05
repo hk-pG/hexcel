@@ -1,49 +1,146 @@
-# Record Hex Editor
+# Hexcel
 
-メインフレーム由来の固定長レコードを、1バイト1セルのHexグリッドで確認・修正するJava 21 / Swingアプリです。業務での利用先はWindowsとExcel、日々の操作レビューはmacOSとONLYOFFICE等を想定しています。
+[日本語](README_ja.md)
 
-現在の操作レビュー版（0.1.1）で試せるのは、単一ファイルのHex直接入力・Undo/Redo・1セルコピー・レコード長変更です。引数なしで起動すると35バイトのサンプルを16バイト幅で開きます。ファイルは読み取り専用で開き、レビュー中の上書きはメモリ内に保持します。
+Hexcel is a cross-platform, pure Java desktop binary editor built with Java 21 and Swing. It uses only standard JDK libraries at runtime. It displays one byte per cell in a hexadecimal grid. Set the bytes per row to match a file's fixed-length records, or choose any supported width for inspecting raw bytes.
 
-## 開発に参加する
+## Features
 
-1. [初版の仕様](docs/design.md)で、編集結果・境界・保存時の振る舞いを確認します。
-2. [実装計画と操作レビュー（Issue #1）](https://github.com/hk-pG/record-hex-editor/issues/1)から担当Issueを開き、前提と完了条件を確認します。
-3. [アーキテクチャ](docs/architecture.md)で変更先と代表テストを特定します。作業時の共通方針は[AGENTS.md](AGENTS.md)にあります。
+- **Byte editing.** Type two hex digits to overwrite a byte. Insert a row filled with `20` hex (spaces) below the cursor. Delete whole records from the edit menu. Undo and redo work across saves while the file remains open.
+- **Optional text view.** Toggle between square hex cells and a two-line view with decoded text above each byte. The text view supports UTF-8 and MS932 and lets you overwrite bytes by typing text or committing an IME composition.
+- **Rectangular copy and paste.** Exchange tab-separated hex values with spreadsheets. Blank fields leave bytes unchanged on paste. An invalid value rejects the entire paste and reports its row and column. Valid values that fall beyond the row width or end of the file are clipped with a warning.
+- **Search and navigation.** Search for hex bytes or encoded text within each row, highlight matches, and move between files in tabs. Virtual scrolling supports large files without loading all bytes into memory.
+- **Open by drag and drop.** Drop local files from Finder or Explorer onto the grid, tab area, or the empty workspace. Files open in the order supplied by the OS, existing files reuse their tab, and folders or unreadable items are skipped with a single summary. Non-file drops are ignored.
+- **Save and Save As.** The editor writes to a temporary file in the destination directory before attempting an atomic replacement. When atomic replacement is unavailable, it preserves the original and offers Save As.
+- **Named columns and saved layouts.** Name any byte column per tab and persist the record length plus column names as a per-user layout keyed by file name, then reapply it. See [Layouts](#layouts-column-names-and-record-length).
 
-ブランチ名、PRの分け方、レビューとマージの基準は[コントリビューションガイド](CONTRIBUTING.md)を参照してください。
+## Download and run
 
-## ビルドと起動
+Get Hexcel from [GitHub Releases](https://github.com/hk-pG/record-hex-editor/releases).
 
-JDK 21・Maven 3.9系を使います。閉域内では、このPOMが使うMavenプラグイン、JUnit Jupiter 5.14.1、Surefireのプロバイダーを含む推移依存をローカルリポジトリに用意してください。持ち込み用キャッシュは同じPOMで一度 `mvn package` を実行し、空のビルド出力からオフラインで検証できます。
+- **Windows x64** — Extract the entire `Hexcel-<version>-windows-x64.zip` archive and run `Hexcel.exe` inside the `Hexcel` folder. Keep the folder together. The Java runtime is included.
+- **macOS, Linux, or Windows with Java 21 or later** — Download `Hexcel-<version>.jar` and run `java -jar Hexcel-<version>.jar` in a desktop environment.
 
-```sh
-mvn -o test
-mvn -o package
-java -jar target/record-hex-editor-0.1.1.jar
+### Build a Windows app image offline
+
+With the source tree on Windows, put the `bin` directory of JDK 21 or later on `PATH`
+(`java`, `javac`, `jar`, and `jpackage`). From the repository root, run:
+
+```bat
+.\build-app-image.bat
 ```
 
-JAR単体をダウンロードした場合は、保存先で `java -jar record-hex-editor-0.1.1.jar` を実行します。ファイルパスを引数に渡すと80バイト幅で開きます。Eclipse 2025-12では「Existing Maven Projects」から取り込めます。
+Run `dist-app\Hexcel\Hexcel.exe` and keep the entire `dist-app\Hexcel` folder together.
+The image includes a Java runtime for the architecture of the JDK used to build it.
+The build needs no Maven, internet connection, or third-party libraries.
+Close Hexcel before rebuilding so the script can replace the existing image.
 
-## 1回目のGUIレビュー
+## Theme
 
-| 操作 | 観察すること |
-|---|---|
-| 起動直後、先頭の `00` を選んで `4` を入力 | セルに `4_` が出る。タイトルに未保存マークは付かない。 |
-| 続けて `1` を入力 | セルが `41` になって次のセルへ進む。タイトルに `*` が付く。 |
-| macOSは ⌘Z、Windowsは Ctrl+Z | 元のセルに戻り、`00` とタイトルが元に戻る。Shiftを加えるとやり直せる。 |
-| 1行目の最後で `4` を入力し、下矢印を押す | 未確定の1桁が消える。カーソルは同じ列の次行へ移る。 |
-| レコード長を `8` に変え、Enterを押す | 選んでいたバイトを保持して折り返す。末尾の空きセルに入力しても内容は変わらない。 |
+Choose **View → Theme → Light / Dark** (`表示 → テーマ → ライト / ダーク`). The choice applies immediately to every tab, including newly opened tabs, and is saved per user for the next launch. The first launch uses Light; unavailable or invalid settings also fall back to Light. Light uses the system look and feel; Dark uses the JDK's Metal look and feel with Hexcel colors. The setting is independent of saved layouts. If saving preferences fails, the selected theme remains active and a warning explains that it cannot be restored next time.
 
-フィードバックには「どのセルで何を押したか」「実際の表示・移動」「期待した動き」があると、同じケースを回帰テストにできます。色、文字サイズ、キー操作はmacOS実機で確認し、節目にWindowsでも比較します。
+Switching keeps committed edits, undo/redo, selection, scroll positions, searches, and column names. An unfinished hex digit or IME composition follows the existing focus-loss cancellation rule. Window frames, native Open / Save As dialogs, and IME candidate windows follow the OS and JDK. Automatic OS theme detection is not supported.
 
-## 大きめのサンプルで試す
+## Release process
 
-[samples/review-data.zip](samples/review-data.zip) を展開し、アプリの「ファイル → 開く…」で `.bin` を開きます。画面上部のレコード長に表の値を入力し、Enterで確定してください。
+The Release workflow builds both downloads on pull requests and manual runs and makes them available as Actions artifacts. To publish a release, push a tag of the form `v<version>` on the commit to release. The tag must match the version in `pom.xml`, for example `v0.1.1` for version `0.1.1`. The workflow publishes both downloads to GitHub Releases after packaging and tests succeed.
 
-| ファイル | レコード長 | 内容 | 確認に向く操作 |
-|---|---:|---|---|
-| ms932-w80.bin | 80 | 20,000行（1,600,000バイト） | 縦スクロール、行末で2桁入力して次行へ進み、Undo |
-| ms932-w3000.bin | 3000 | 10,000行＋末尾17バイト（30,000,017バイト） | 実運用幅での横移動、末尾の空きセル |
-| utf8-w10000.bin | 10000 | 320行（3,200,000バイト） | 広いレコードの先頭・中央・右端への移動 |
+## Build and run
 
-各完全行の先頭8バイトはASCIIの10進連番、末尾8バイトは同じ番号のASCIIの16進表記です。33〜40列には `00 01 0A 10 20 7F 80 FF` が並びます。実データを含まない合成サンプルです。
+Requires JDK 21 and Maven 3.9 or later to build. The application runs on Java 21 using the standard JDK libraries.
+
+```sh
+mvn package
+java -jar target/record-hex-editor-0.2.0.jar
+```
+
+With no arguments, the editor starts with an empty window and no tabs. To open a file directly, pass its path as an argument.
+
+```sh
+java -jar target/record-hex-editor-0.2.0.jar path/to/file.bin
+```
+
+For offline builds, first run `mvn package` on a connected machine or provision the Maven dependencies and plugins in the local repository. Then run `mvn -o test` or `mvn -o package`. In Eclipse, import the checkout as an existing Maven project.
+
+## Quick start
+
+The current UI uses Japanese labels. Use **File → Open** (`ファイル → 開く…`), set **Bytes per row** (`レコード長（バイト）`), and press Enter. Select a cell and type two hex digits. With **Character preview** (`文字プレビュー`) enabled, click the upper half of a cell to edit text or the lower half to enter hex. When the grid has input focus, a thin frame marks which half of the current cell will receive input — top half for text, bottom half for hex — and follows key movement, scrolling, focus, and rectangular selection; it is hidden for empty padding cells and when character preview is off.
+
+
+Row numbers are shown at the left of the grid. The status bar shows the cursor's row, column, and zero-based hex offset, along with the selection and file sizes in bytes. A named column shows its number and name on separate lines. Hover over its header to read the full name.
+
+| Action | Shortcut |
+| --- | --- |
+| Open / Save / Save As | Ctrl or ⌘ + O / S / Shift+S |
+| Undo / Redo | Ctrl or ⌘ + Z / Shift+Z |
+| Copy / Paste | Ctrl or ⌘ + C / V |
+| Insert row | Ctrl or ⌘ + Shift+= (also keypad Add, Plus, and Japanese keyboard ; / Shift+;) |
+| Delete records | Ctrl or ⌘ + - (also keypad Subtract) |
+| Focus search | Ctrl or ⌘ + F |
+| Next / previous match | F3 / Shift+F3 |
+| Next / previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
+
+Row shortcuts defer to text input while a text field (including search or a column-name editor) has focus. On macOS, both Control and Command work for row operations.
+
+Set spreadsheet cells to text format before pasting copied hex values so leading zeros such as `01` stay intact.
+
+### Delete records
+
+Use **Edit → Delete record** (`編集 → レコードを削除`) to remove whole records (rows) at the current bytes-per-row. A single selected cell removes its row; a rectangular selection removes every row from its top edge to its bottom edge, regardless of which columns are selected. A short final row removes only its existing bytes, and deleting every row empties the file. Any uncommitted hex digit or IME composition is cancelled first, and there is no confirmation dialog. The rectangle selection is cleared; afterwards the caret moves to the first column of the original first removed row if a following record remains, otherwise to the first column of the last remaining row, or selection is cleared when the file becomes empty. Deleting is one undo step; Undo restores the original bytes at the original position, Redo deletes the same byte range again. Bytes that only shift are not marked changed. The menu item is disabled when the file is empty or no cell or logical row is selected.
+
+## Layouts (column names and record length)
+
+A **layout** is view-only: it never changes the file's bytes, the unsaved mark, or the undo/redo
+history, and it is saved independently of saving the data file.
+
+**Name a column.** Right-click a column header (`列見出し`) and choose **列名を編集**. The name is
+attached to that one-byte column position inside every record, so in width 80 the 5th column's name
+applies to the 5th column of every row. The one-based column number stays visible, a name may repeat
+across columns, Unicode (e.g. Japanese) names are supported, long names are truncated in the header
+with a tooltip showing the full text, cell width is unchanged, and clearing the name (empty input)
+restores the default column number. Names are per tab. When you shrink the record length, names on
+columns that remain in range stay at the same position, names that fall out of range are kept in the
+tab and reappear when you widen again, and only names inside the saved width are written to settings.
+
+**Save a layout.** **レイアウト → レイアウトを保存** stores the current file name (no directory,
+case-sensitive, extension included), the record length, and per-column-position names in a per-user
+settings file. Nothing else is stored: no file content, absolute path, character encoding, or search
+condition. This is separate from **上書き保存 / 別名保存** for the data file. A tab with no file name
+can only save a layout once its file name is known. Saving under an
+already-used key asks to confirm overwriting. Saving data under a different name (Save As) does not
+duplicate or re-point a layout; run **レイアウトを保存** again to associate the new name. Settings
+live in `~/.record-hex-editor/layouts.properties` (a versioned properties file; temp + atomic
+replace; an unreadable or invalid store is reported and the file still opens with current settings;
+a failed write keeps existing settings).
+
+**Automatic reapply.** Opening a **new** tab whose file name exactly matches a saved key applies the
+saved record length and column names in preference to the default or previous-tab record length.
+The same decision is used by **開く…**, a startup path argument, and drag-and-drop. `orders.bin` in
+any folder matches; `Orders.bin` or `orders.dat` do not. Re-selecting an already-open tab keeps that
+tab's working settings.
+
+**Apply a saved layout.** **レイアウト → 保存済みレイアウト** opens a searchable pull-down; filter
+by part of the saved file name (case-insensitive). Choosing one switches the record length and column
+names together on the current tab, even if the current file name differs, while preserving the
+selected logical byte when possible. Applying alone does not change saved settings or automatic
+reapply binding.
+
+
+## Sample files
+
+Extract the [sample archive](samples/review-data.zip), open a file, and enter its width in bytes per row.
+
+| File | Bytes per row | Useful for |
+| --- | ---: | --- |
+| `ms932-w80.bin` | 80 | Vertical scrolling and MS932 preview |
+| `ms932-w3000.bin` | 3,000 | Horizontal scrolling and a partial final row (about 30 MB) |
+| `utf8-w10000.bin` | 10,000 | Very wide rows and UTF-8 preview |
+
+## Development
+
+- [Contribution guide](CONTRIBUTING.md) for branch names, how to split pull requests, and review and merge criteria
+- [Architecture](docs/architecture.md) and [editor behavior](docs/design.md)
+- [Manual testing and acceptance checklist (Japanese)](docs/manual-testing.ja.md)
+- [Contributor and agent guidance](AGENTS.md) and [project roadmap](https://github.com/hk-pG/record-hex-editor/issues/1)
+
+Run `scripts/health-check.sh` on macOS or Linux, or `scripts/health-check.ps1` on Windows, to collect JaCoCo coverage, PMD and CPD findings, and ArchUnit dependency metrics. This optional profile requires its Maven dependencies to be available locally or downloadable on the first run. HTML reports are written to `target/site/jacoco` and `target/reports`.

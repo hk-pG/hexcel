@@ -2,8 +2,10 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>jp.recordhex</groupId>
   <artifactId>record-hex-editor</artifactId>
-  <version>0.1.1</version>
+  <version>0.2.0</version>
+  <name>Hexcel</name>
   <properties>
+    <java.awt.headless>true</java.awt.headless>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>21</maven.compiler.release>
   </properties>
@@ -33,7 +35,7 @@
         <version>3.5.4</version>
         <configuration>
           <systemPropertyVariables>
-            <java.awt.headless>true</java.awt.headless>
+            <java.awt.headless>${java.awt.headless}</java.awt.headless>
           </systemPropertyVariables>
         </configuration>
       </plugin>
@@ -47,4 +49,104 @@
       </plugin>
     </plugins>
   </build>
+  <profiles>
+    <profile>
+      <id>metrics</id>
+      <dependencies>
+        <dependency>
+          <groupId>com.tngtech.archunit</groupId>
+          <artifactId>archunit-junit5</artifactId>
+          <version>1.5.1</version>
+          <scope>test</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.slf4j</groupId>
+          <artifactId>slf4j-nop</artifactId>
+          <version>2.0.19</version>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>build-helper-maven-plugin</artifactId>
+            <version>3.6.0</version>
+            <executions>
+              <execution>
+                <id>add-metrics-tests</id>
+                <phase>generate-test-sources</phase>
+                <goals>
+                  <goal>add-test-source</goal>
+                </goals>
+                <configuration>
+                  <sources>
+                    <source>src/metrics-test/java</source>
+                  </sources>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <version>3.5.4</version>
+            <configuration>
+              <systemPropertyVariables>
+                <java.awt.headless>${java.awt.headless}</java.awt.headless>
+              </systemPropertyVariables>
+              <!-- Defaults, plus the metrics class. Its name does not match *Test, so a class file left in target/ is ignored by mvn test without this profile. -->
+              <includes>
+                <include>**/Test*.java</include>
+                <include>**/*Test.java</include>
+                <include>**/*Tests.java</include>
+                <include>**/*TestCase.java</include>
+                <include>**/ArchitectureMetricsCheck.java</include>
+              </includes>
+            </configuration>
+          </plugin>
+          <plugin>
+            <groupId>org.jacoco</groupId>
+            <artifactId>jacoco-maven-plugin</artifactId>
+            <version>0.8.16</version>
+            <executions>
+              <execution>
+                <id>prepare-agent</id>
+                <goals>
+                  <goal>prepare-agent</goal>
+                </goals>
+              </execution>
+              <execution>
+                <id>report</id>
+                <phase>test</phase>
+                <goals>
+                  <goal>report</goal>
+                </goals>
+                <configuration>
+                  <formats>
+                    <format>HTML</format>
+                    <format>XML</format>
+                  </formats>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-pmd-plugin</artifactId>
+            <version>3.28.0</version>
+            <configuration>
+              <failOnViolation>false</failOnViolation>
+              <linkXRef>false</linkXRef>
+              <minimumTokens>100</minimumTokens>
+              <targetJdk>21</targetJdk>
+              <rulesets>
+                <ruleset>${project.basedir}/config/pmd-metrics.xml</ruleset>
+              </rulesets>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

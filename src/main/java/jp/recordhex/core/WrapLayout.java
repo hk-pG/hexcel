@@ -27,4 +27,21 @@ public record WrapLayout(int width) {
         long start = row * width;
         return column < length - start ? start + column : -1;
     }
+
+    /** Byte range {@code [start, end)} of rows {@code firstRow..lastRow} inclusive. */
+    public record Range(long start, long end) {}
+
+    /**
+     * Full byte range covered by logical rows {@code firstRow} to {@code lastRow} inclusive,
+     * regardless of column. A short final row contributes only its existing bytes.
+     * The range is clipped to {@code length}; start and end are {@code long}.
+     */
+    public Range recordRange(long firstRow, long lastRow, long length) {
+        if (length < 0) throw new IllegalArgumentException("Negative length");
+        if (firstRow < 0 || lastRow < firstRow || lastRow >= rows(length)) throw new IndexOutOfBoundsException();
+        long start = Math.multiplyExact(firstRow, width);
+        long lastRowStart = Math.multiplyExact(lastRow, width);
+        long end = lastRowStart + Math.min(width, length - lastRowStart);
+        return new Range(start, end);
+    }
 }
