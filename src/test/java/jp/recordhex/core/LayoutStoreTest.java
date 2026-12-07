@@ -44,6 +44,51 @@ class LayoutStoreTest {
         assertEquals("", layout.name(1)); // absent
     }
 
+    @Test void upgradesV1AndRoundTripsSortedExportFields() throws Exception {
+        Files.writeString(settings(), """
+                version=1
+                layout.count=1
+                layout.0.key=legacy.bin
+                layout.0.width=8
+                layout.0.name.0=旧列名
+                """);
+        LayoutStore store = new LayoutStore(settings());
+        SavedLayout legacy = store.find("legacy.bin").orElseThrow();
+        assertEquals(8, legacy.width());
+        assertEquals("旧列名", legacy.name(0));
+        assertTrue(legacy.fields().isEmpty());
+
+        var text = new LayoutField("種別", 0, 3, LayoutField.Type.TEXT, 0, 0);
+        var packed = new LayoutField("金額", 3, 2, LayoutField.Type.PACKED, 3, 2);
+        var hex = new LayoutField("予備", 5, 1, LayoutField.Type.HEX, 0, 0);
+        SavedLayout updated = new SavedLayout("current.bin", 6, new TreeMap<>(), List.of(hex, packed, text));
+        store.saveLayout(updated);
+
+        LayoutStore reloaded = new LayoutStore(settings());
+        assertTrue(reloaded.load().problems().isEmpty());
+        assertEquals(legacy, reloaded.find("legacy.bin").orElseThrow());
+        assertEquals(updated, reloaded.find("current.bin").orElseThrow());
+        assertEquals(List.of(text, packed, hex), reloaded.find("current.bin").orElseThrow().fields());
+    }
+
+    @Test void rejectsBlankDuplicateReservedOverlappingAndOutOfBoundsFields() {
+        var text = LayoutField.Type.TEXT;
+        assertThrows(IllegalArgumentException.class, () -> new LayoutField("　", 0, 1, text, 0, 0));
+        assertThrows(IllegalArgumentException.class, () ->
+                new LayoutField("金額", 0, 1, LayoutField.Type.PACKED, 2, 1));
+        assertThrows(IllegalArgumentException.class, () ->
+                new LayoutField("金額", 0, 2, LayoutField.Type.PACKED, 2, 3));
+        var first = new LayoutField("名前", 0, 2, text, 0, 0);
+        for (LayoutField invalid : List.of(
+                new LayoutField("名前", 2, 1, text, 0, 0),
+                new LayoutField(LayoutField.RECORD_HEADER, 2, 1, text, 0, 0),
+                new LayoutField("重複", 1, 1, text, 0, 0),
+                new LayoutField("範囲外", 3, 2, text, 0, 0),
+                new LayoutField("範囲外", Integer.MAX_VALUE, 2, text, 0, 0))) {
+            assertThrows(IllegalArgumentException.class, () -> LayoutField.validate(4, List.of(first, invalid)));
+        }
+    }
+
     @Test void writesFormatVersionAndNoForbiddenFields() throws Exception {
         LayoutStore store = new LayoutStore(settings());
         TreeMap<Integer, String> names = new TreeMap<>();
@@ -51,7 +96,7 @@ class LayoutStoreTest {
         store.saveLayout(new SavedLayout("orders.bin", 80, names));
         String text = Files.readString(settings(), StandardCharsets.UTF_8);
         // Either raw UTF-8 or Properties unicode escaping is acceptable; assert version + structure.
-        assertTrue(text.contains("version=1"), text);
+        assertTrue(text.contains("version=2"), text);
         assertTrue(text.contains("layout.count=1"), text);
         assertTrue(text.contains("layout.0.key=orders.bin"), text);
         assertTrue(text.contains("layout.0.width=80"), text);

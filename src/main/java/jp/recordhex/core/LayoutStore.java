@@ -19,9 +19,9 @@ import java.util.Properties;
  * Reads and writes saved layouts. Kept separate from the grid; the storage location is injectable.
  * <p>
  * On disk the settings file is a UTF-8 {@link Properties} file with a format version
- * ({@code version=1}). Each layout {@code N} stores {@code layout.N.key} (file name only),
+ * (v1 and v2 are readable; new writes use v2). Each layout {@code N} stores {@code layout.N.key} (file name only),
  * {@code layout.N.width}, and {@code layout.N.name.<column>=text} entries for zero-based column
- * positions; {@code layout.count} gives the number of layouts. Unicode names round-trip. No file
+ * positions. V2 also stores ordered export field definitions. {@code layout.count} gives the number of layouts. Unicode names round-trip. No file
  * content, absolute path, charset, or search condition is stored.
  * <p>
  * {@link #load()} never throws: an unreadable file, unsupported version, or invalid entry is
@@ -33,7 +33,7 @@ import java.util.Properties;
 public class LayoutStore {
 
     /** On-disk format version this build reads and writes. */
-    public static final int FORMAT_VERSION = 1;
+    public static final int FORMAT_VERSION = 2;
 
     /** Default per-user settings location. */
     public static final String SETTINGS_DIRECTORY = ".record-hex-editor";

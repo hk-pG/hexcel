@@ -53,29 +53,33 @@ final class LayoutProperties {
     }
 
     private static LayoutLoad parseProperties(Properties props, Path file, List<String> problems) {
-        String versionProblem = checkVersion(props, file);
-        if (versionProblem != null) return new LayoutLoad(List.of(), List.of(versionProblem));
+        int version;
+        try {
+            version = readVersion(props, file);
+        } catch (IllegalArgumentException e) {
+            return new LayoutLoad(List.of(), List.of(e.getMessage()));
+        }
         int count = readCount(props, file, problems);
         if (count < 0) return new LayoutLoad(List.of(), problems);
-        return readEntries(props, count, problems);
+        return readEntries(props, count, version, problems);
     }
 
-    /** Returns a problem string when the format version is missing, malformed, or unsupported. */
-    private static String checkVersion(Properties props, Path file) {
+    private static int readVersion(Properties props, Path file) {
         String version = props.getProperty(VERSION_KEY);
         if (version == null || version.strip().isEmpty()) {
-            return "レイアウト設定に形式バージョンがありません: " + file;
+            throw new IllegalArgumentException("レイアウト設定に形式バージョンがありません: " + file);
         }
         int format;
         try {
             format = Integer.parseInt(version.strip());
         } catch (NumberFormatException e) {
-            return "レイアウト設定の形式バージョンが不正です: " + version;
+            throw new IllegalArgumentException("レイアウト設定の形式バージョンが不正です: " + version, e);
         }
-        if (format != LayoutStore.FORMAT_VERSION) {
-            return "未対応のレイアウト形式バージョンです: " + format + "（対応は " + LayoutStore.FORMAT_VERSION + "）";
+        if (format != 1 && format != LayoutStore.FORMAT_VERSION) {
+            throw new IllegalArgumentException("未対応のレイアウト形式バージョンです: " + format
+                    + "（対応は 1 と " + LayoutStore.FORMAT_VERSION + "）");
         }
-        return null;
+        return format;
     }
 
     /** Reads layout.count; -1 (with a problem) when missing or invalid. Huge counts are clamped, never trusted. */
@@ -104,11 +108,11 @@ final class LayoutProperties {
         return count;
     }
 
-    private static LayoutLoad readEntries(Properties props, int count, List<String> problems) {
+    private static LayoutLoad readEntries(Properties props, int count, int version, List<String> problems) {
         List<SavedLayout> layouts = new ArrayList<>();
         Set<String> seenKeys = new TreeSet<>();
         for (int n = 0; n < count; n++) {
-            SavedLayout layout = parseEntry(props, n, problems);
+            SavedLayout layout = parseEntry(props, n, version, problems);
             if (layout == null) continue;
             if (!seenKeys.add(layout.key())) {
                 addProblem(problems, "同じキーのレイアウトが複数あります: " + layout.key());
@@ -119,7 +123,7 @@ final class LayoutProperties {
         return new LayoutLoad(layouts, problems);
     }
 
-    private static SavedLayout parseEntry(Properties props, int n, List<String> problems) {
+    private static SavedLayout parseEntry(Properties props, int n, int version, List<String> problems) {
         String prefix = LAYOUT_PREFIX + n;
         String key = props.getProperty(prefix + ".key");
         if (key == null || key.isEmpty()) {
@@ -130,7 +134,8 @@ final class LayoutProperties {
         if (width == null) return null;
         SortedMap<Integer, String> names = readNames(props, prefix, width, problems);
         try {
-            return new SavedLayout(key, width, names);
+            List<LayoutField> fields = version == 1 ? List.of() : LayoutFieldProperties.read(props, prefix, width);
+            return new SavedLayout(key, width, names, fields);
         } catch (IllegalArgumentException e) {
             addProblem(problems, prefix + " が不正です: " + e.getMessage());
             return null;
@@ -211,6 +216,7 @@ final class LayoutProperties {
             String prefix = LAYOUT_PREFIX + n;
             props.setProperty(prefix + ".key", layout.key());
             props.setProperty(prefix + ".width", Integer.toString(layout.width()));
+            LayoutFieldProperties.write(props, prefix, layout.fields());
             for (var entry : layout.names().entrySet()) {
                 props.setProperty(prefix + NAME_SUFFIX + entry.getKey(), entry.getValue());
             }

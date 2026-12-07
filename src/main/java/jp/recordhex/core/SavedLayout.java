@@ -1,12 +1,13 @@
 package jp.recordhex.core;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
 /**
- * One saved per-file layout: a record length plus per-column names.
+ * One saved per-file layout: a record length, per-column names, and export fields.
  * <p>
  * {@code key} is the file name only (no directory), matched case-sensitively with exact equality;
  * it is the saved file name at save time, not the file's current name when the layout is applied.
@@ -15,7 +16,7 @@ import java.util.TreeMap;
  * columns may share a name, and only names inside {@code 0..width-1} are kept. A saved layout holds
  * no file content, absolute path, charset, or search condition.
  */
-public record SavedLayout(String key, int width, SortedMap<Integer, String> names) {
+public record SavedLayout(String key, int width, SortedMap<Integer, String> names, List<LayoutField> fields) {
 
     /** Smallest record length, matching {@link WrapLayout}. */
     public static final int MIN_WIDTH = 1;
@@ -45,6 +46,11 @@ public record SavedLayout(String key, int width, SortedMap<Integer, String> name
             copy.put(column, name);
         }
         names = Collections.unmodifiableSortedMap(copy);
+        fields = LayoutField.validate(width, fields);
+    }
+
+    public SavedLayout(String key, int width, SortedMap<Integer, String> names) {
+        this(key, width, names, List.of());
     }
 
     /** Convenience for a layout with no column names. */
