@@ -30,9 +30,6 @@ final class EditCommand {
     private final boolean insertion;
     /** True when this insert's bytes are in the saved baseline and undo removes that source range. */
     private boolean baked;
-    /** Split actually used the last time this unsaved insert was applied. The payload copy can be stale. */
-    private boolean appliedSplit;
-    private boolean appliedSplitKnown;
     private LogicalBytes.SourceGap sourceGap;
     /** Range removed by a delete, captured on apply; used to restore on undo. */
     private LogicalBytes.RemovedRange removed;
@@ -68,13 +65,12 @@ final class EditCommand {
     }
 
     /** {@code anchor} is the first byte of the new row and may fall past the end once undone. */
-    static EditCommand insertion(long anchor, long at, int count, boolean split) {
+    static EditCommand insertion(long anchor, long at, int count) {
         if (at < 0 || count < 1) throw new IllegalArgumentException();
-        ByteBuffer buf = ByteBuffer.allocate(Integer.BYTES + Long.BYTES + Integer.BYTES + 1);
+        ByteBuffer buf = ByteBuffer.allocate(Integer.BYTES + Long.BYTES + Integer.BYTES);
         buf.putInt(INSERT_MARK);
         buf.putLong(at);
         buf.putInt(count);
-        buf.put((byte) (split ? 1 : 0));
         return new EditCommand(anchor, buf.array(), -1, true);
     }
 
@@ -91,8 +87,6 @@ final class EditCommand {
     EditCommand spilled(long token) {
         var copy = new EditCommand(anchor, null, token, insertion);
         copy.baked = baked;
-        copy.appliedSplit = appliedSplit;
-        copy.appliedSplitKnown = appliedSplitKnown;
         copy.sourceGap = sourceGap;
         copy.removed = removed;
         copy.redoAnchor = redoAnchor;
@@ -109,8 +103,6 @@ final class EditCommand {
     /** Copies apply-time state onto the instance that was spilled before {@link #apply}. */
     void takeRuntimeFrom(EditCommand applied) {
         baked = applied.baked;
-        appliedSplit = applied.appliedSplit;
-        appliedSplitKnown = applied.appliedSplitKnown;
         sourceGap = applied.sourceGap;
         removed = applied.removed;
         redoAnchor = applied.redoAnchor;
@@ -177,10 +169,9 @@ final class EditCommand {
             if (head != INSERT_MARK) throw new IllegalStateException("未知の履歴です");
             long at = buf.getLong();
             int count = buf.getInt();
-            buf.get(); // split at edit time; a later save reapplies against the live spans
             if (baked) moveSavedInsert(at, count);
             else if (forward) redoUnsavedInsert(at, count);
-            else undoUnsavedInsert(at, count);
+            else bytes.removeGap(at, count);
         }
 
         /** A saved insert removes or restores a baseline range. Moved bytes keep their source offsets. */
@@ -202,14 +193,7 @@ final class EditCommand {
                 sourceGap = hole;
                 return;
             }
-            appliedSplit = bytes.splitsSpan(at);
-            appliedSplitKnown = true;
-            bytes.insertGap(at, count, appliedSplit);
-        }
-
-        private void undoUnsavedInsert(long at, int count) {
-            if (!appliedSplitKnown) throw new IllegalStateException("挿入の分割位置が未適用です");
-            bytes.removeGap(at, count, appliedSplit);
+            bytes.insertGap(at, count);
         }
 
         private void applyValues(ByteBuffer buf, int count) {

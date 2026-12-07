@@ -1,8 +1,7 @@
 package jp.recordhex.core;
 
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
+import java.util.TreeMap;
 
 /**
  * The bytes the user currently sees.
@@ -42,7 +41,7 @@ final class LogicalBytes {
 
     private ByteSource source;
     private final ArrayList<Span> spans = new ArrayList<>();
-    private final HashMap<Long, Byte> overrides = new HashMap<>();
+    private final TreeMap<Long, Byte> overrides = new TreeMap<>();
     private long size;
     private long inserted;
 
@@ -136,14 +135,12 @@ final class LogicalBytes {
         var pieces = new ArrayList<Long>();
         long insertedRemoved = 0;
         for (Span span : spans) insertedRemoved += cutSpan(span, at, end, rebuilt, pieces);
-        HeldOverrides held = holdOverrides(at, end, removedLength);
+        HeldOverrides held = removeOverrides(at, end);
         spans.clear();
         spans.addAll(rebuilt);
-        overrides.clear();
-        overrides.putAll(held.kept);
         size -= count;
         inserted -= insertedRemoved;
-        retarget(0);
+        mergeAdjacent();
         return new RemovedRange(
                 longs(pieces), held.offsets, held.values, removedBytes, removedSource, at, count);
     }
@@ -190,18 +187,7 @@ final class LogicalBytes {
     private void restoreOriginalSpans(long at, RemovedRange removed) {
         long count = removed.count;
         shiftOverrides(at, count);
-        int index;
-        if (at == size) {
-            index = spans.size();
-        } else {
-            index = find(at);
-            Span span = spans.get(index);
-            long offset = at - span.logicalStart;
-            if (offset > 0) {
-                spans.add(index + 1, span.suffix(offset));
-                index++;
-            }
-        }
+        int index = splitAt(at);
         long[] pieces = removed.pieces;
         long insertedRestored = 0;
         for (int p = 0; p + 2 < pieces.length; p += 3) {
@@ -212,7 +198,6 @@ final class LogicalBytes {
         size += count;
         inserted += insertedRestored;
         for (int i = 0; i < removed.heldOffsets.length; i++) overrides.put(at + removed.heldOffsets[i], removed.heldValues[i]);
-        retarget(0);
         mergeAdjacent();
     }
 
@@ -221,43 +206,33 @@ final class LogicalBytes {
         long count = removed.count;
         int countInt = Math.toIntExact(count);
         shiftOverrides(at, count);
-        int index;
-        if (at == size) {
-            index = spans.size();
-        } else {
-            index = find(at);
-            Span span = spans.get(index);
-            long offset = at - span.logicalStart;
-            if (offset > 0) {
-                if (span.inserted()) throw new IllegalStateException("基準の復元が未保存の挿入と重なります");
-                spans.add(index + 1, span.suffix(offset));
-                index++;
-            }
-        }
+        int index = splitAt(at);
         spans.add(index, new Span(at, -1, count));
         size += count;
         inserted += count;
-        retarget(0);
-        for (int i = 0; i < countInt; i++) setValue(at + i, removed.removedBytes[i]);
         mergeAdjacent();
+        for (int i = 0; i < countInt; i++) setValue(at + i, removed.removedBytes[i]);
     }
 
-    /** Merges contiguous source spans, then re-lays-out. Inserted span boundaries are kept. */
+    /** Joins compatible spans at splice boundaries, then re-lays-out. */
     private void mergeAdjacent() {
         for (int i = 0; i + 1 < spans.size(); ) {
-            Span first = spans.get(i);
-            Span second = spans.get(i + 1);
-            // contiguous source spans rejoin; inserted span boundaries are kept so insert-undo matches
-            boolean contiguousSource = !first.inserted() && !second.inserted()
-                    && first.sourceStart + first.length == second.sourceStart;
-            if (!contiguousSource) {
-                i++;
-                continue;
-            }
-            first.length += second.length;
-            spans.remove(i + 1);
+            if (!mergeAt(i)) i++;
         }
         retarget(0);
+    }
+
+    private boolean mergeAt(int left) {
+        if (left < 0 || left + 1 >= spans.size()) return false;
+        Span first = spans.get(left);
+        Span second = spans.get(left + 1);
+        boolean contiguous = first.inserted()
+                ? second.inserted()
+                : first.sourceStart + first.length == second.sourceStart;
+        if (!contiguous) return false;
+        first.length += second.length;
+        spans.remove(left + 1);
+        return true;
     }
 
     /** {@code [start, end)} in the baseline, or null when {@code at} is not the edge of a source span. */
@@ -307,40 +282,34 @@ final class LogicalBytes {
         else overrides.put(index, value);
     }
 
-    /** True when {@code at} falls strictly inside a span, so an insert there divides it. */
-    boolean splitsSpan(long at) {
-        if (at <= 0 || at >= size) return false;
-        return at != spanAt(at).logicalStart;
-    }
-
-    /**
-     * Inserts {@code count} bytes of 0x20 at {@code at}. {@code split} must match
-     * {@link #splitsSpan(long)} so undo can join the same span again.
-     */
-    void insertGap(long at, int count, boolean split) {
+    /** Inserts 0x20 bytes, extending a neighboring inserted span when possible. */
+    void insertGap(long at, int count) {
         if (count < 1 || at < 0 || at > size) throw new IndexOutOfBoundsException();
-        if (split != splitsSpan(at)) throw new IllegalStateException("挿入の分割位置が履歴と一致しません");
         shiftOverrides(at, count);
-        int from;
-        if (at == size) {
-            spans.add(new Span(at, -1, count));
-            from = spans.size() - 1;
+        int index = at == size ? spans.size() : find(at);
+        if (index < spans.size() && spans.get(index).inserted()) {
+            spans.get(index).length += count;
+        } else if (index > 0 && (at == size || spans.get(index).logicalStart == at)
+                && spans.get(index - 1).inserted()) {
+            spans.get(--index).length += count;
         } else {
-            int index = find(at);
-            Span span = spans.get(index);
-            long offset = at - span.logicalStart;
-            if (offset == 0) {
-                spans.add(index, new Span(at, -1, count));
-            } else {
-                Span right = span.suffix(offset);
-                spans.add(index + 1, new Span(at, -1, count));
-                spans.add(index + 2, right);
-            }
-            from = index;
+            index = splitAt(at);
+            spans.add(index, new Span(at, -1, count));
         }
         size += count;
         inserted += count;
-        retarget(from);
+        retarget(index);
+    }
+
+    /** Returns the splice index, splitting the span containing {@code at} if needed. */
+    private int splitAt(long at) {
+        if (at == size) return spans.size();
+        int index = find(at);
+        Span span = spans.get(index);
+        long offset = at - span.logicalStart;
+        if (offset == 0) return index;
+        spans.add(index + 1, span.suffix(offset));
+        return index + 1;
     }
 
     /**
@@ -352,13 +321,11 @@ final class LogicalBytes {
         long end = endOfDroppedRange(at, count);
         var rebuilt = new ArrayList<Span>();
         long[] pieces = sourcePieces(at, end, rebuilt);
-        HeldOverrides held = holdOverrides(at, end, count);
+        HeldOverrides held = removeOverrides(at, end);
         spans.clear();
         spans.addAll(rebuilt);
-        overrides.clear();
-        overrides.putAll(held.kept);
         size -= count;
-        retarget(0);
+        mergeAdjacent();
         return new SourceGap(pieces, held.offsets, held.values);
     }
 
@@ -406,26 +373,17 @@ final class LogicalBytes {
     }
 
     /** Overrides inside the range are parked. Later keys shift back by the removed length. */
-    private HeldOverrides holdOverrides(long at, long end, int count) {
-        var kept = new HashMap<Long, Byte>();
+    private HeldOverrides removeOverrides(long at, long end) {
         var offsets = new ArrayList<Long>();
         var values = new ArrayList<Byte>();
-        for (var entry : overrides.entrySet()) {
-            classifyOverride(entry.getKey(), entry.getValue(), at, end, count, kept, offsets, values);
+        var removed = overrides.subMap(at, true, end, false);
+        for (var entry : removed.entrySet()) {
+            offsets.add(entry.getKey() - at);
+            values.add(entry.getValue());
         }
-        return new HeldOverrides(kept, longs(offsets), bytesOf(values));
-    }
-
-    private static void classifyOverride(long key, byte value, long at, long end, int count,
-            HashMap<Long, Byte> kept, ArrayList<Long> offsets, ArrayList<Byte> values) {
-        if (key >= at && key < end) {
-            offsets.add(key - at);
-            values.add(value);
-        } else if (key >= end) {
-            kept.put(key - count, value);
-        } else {
-            kept.put(key, value);
-        }
+        removed.clear();
+        shiftOverrides(end, at - end);
+        return new HeldOverrides(longs(offsets), bytesOf(values));
     }
 
     private static long[] longs(ArrayList<Long> values) {
@@ -440,36 +398,14 @@ final class LogicalBytes {
         return out;
     }
 
-    private static final class HeldOverrides {
-        private final HashMap<Long, Byte> kept;
-        private final long[] offsets;
-        private final byte[] values;
-
-        private HeldOverrides(HashMap<Long, Byte> kept, long[] offsets, byte[] values) {
-            this.kept = kept;
-            this.offsets = offsets;
-            this.values = values;
-        }
-    }
+    private record HeldOverrides(long[] offsets, byte[] values) {}
 
     /** Puts back the source bytes removed by {@link #dropSourceGap}. */
     void restoreSourceGap(long at, SourceGap gap) {
         int count = gap.byteCount();
         if (count < 1 || at < 0 || at > size) throw new IndexOutOfBoundsException();
         shiftOverrides(at, count);
-        int index;
-        if (at == size) {
-            index = spans.size();
-        } else {
-            index = find(at);
-            Span span = spans.get(index);
-            long offset = at - span.logicalStart;
-            if (offset > 0) {
-                if (span.inserted()) throw new IllegalStateException("基準の復元が未保存の挿入と重なります");
-                spans.add(index + 1, span.suffix(offset));
-                index++;
-            }
-        }
+        int index = splitAt(at);
         for (int p = 0; p < gap.pieces.length; p += 2) {
             spans.add(index + p / 2, new Span(at, gap.pieces[p], gap.pieces[p + 1]));
         }
@@ -478,40 +414,29 @@ final class LogicalBytes {
         retarget(0);
     }
 
-    /** Removes an insertion previously made at {@code at}. Joins a span that this insert divided. */
-    void removeGap(long at, int count, boolean split) {
+    /** Removes an insertion from its current span. Adjacent insert commands can share the span. */
+    void removeGap(long at, int count) {
         if (count < 1 || at < 0 || at > size - count) throw new IndexOutOfBoundsException();
         int index = find(at);
         Span span = spans.get(index);
-        if (!span.inserted() || span.logicalStart != at || span.length != count) {
+        long end = at + count;
+        if (!span.inserted() || end > span.logicalStart + span.length) {
             throw new IllegalStateException("挿入の取り消しが履歴と一致しません");
         }
-        long end = at + count;
-        for (long key : overrides.keySet()) {
-            if (key >= at && key < end) throw new IllegalStateException("挿入範囲に未取消の上書きがあります");
+        Long firstOverride = overrides.ceilingKey(at);
+        if (firstOverride != null && firstOverride < end) {
+            throw new IllegalStateException("挿入範囲に未取消の上書きがあります");
         }
-        spans.remove(index);
+        span.length -= count;
+        int from = index;
+        if (span.length == 0) {
+            spans.remove(index);
+            if (mergeAt(index - 1)) from--;
+        }
         size -= count;
         inserted -= count;
-        if (split) joinSplit(index - 1);
         shiftOverrides(end, -count);
-        retarget(Math.max(index - 1, 0));
-    }
-
-    private void joinSplit(int left) {
-        if (left < 0 || left + 1 >= spans.size()) {
-            throw new IllegalStateException("分割の復元に隣の区間がありません");
-        }
-        Span first = spans.get(left);
-        Span second = spans.get(left + 1);
-        boolean bothInserted = first.inserted() && second.inserted();
-        boolean contiguousSource = !first.inserted() && !second.inserted()
-                && first.sourceStart + first.length == second.sourceStart;
-        if (!bothInserted && !contiguousSource) {
-            throw new IllegalStateException("分割の復元が区間の並びに一致しません");
-        }
-        first.length += second.length;
-        spans.remove(left + 1);
+        retarget(from);
     }
 
     private long sourceCoverage() {
@@ -521,10 +446,10 @@ final class LogicalBytes {
     }
 
     private void shiftOverrides(long from, long delta) {
-        if (delta == 0 || overrides.isEmpty()) return;
-        var keys = new ArrayList<Long>();
-        for (long key : overrides.keySet()) if (key >= from) keys.add(key);
-        keys.sort(delta > 0 ? Comparator.reverseOrder() : Comparator.naturalOrder());
+        if (overrides.isEmpty() || overrides.lastKey() < from) return;
+        var tail = overrides.tailMap(from, true);
+        // Shift away from the occupied keys first. Snapshot before mutating the map.
+        var keys = new ArrayList<>(delta > 0 ? tail.descendingKeySet() : tail.navigableKeySet());
         for (long key : keys) overrides.put(key + delta, overrides.remove(key));
     }
 
