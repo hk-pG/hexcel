@@ -38,6 +38,7 @@ import javax.swing.*;
 import javax.swing.table.*;
 
 final class HexGrid extends JTable {
+    private static final int PREVIEW_PADDING = 3;
     private final EditSession session;
     private final Runnable onChange;
     private final GridRowHeader rowHeader = new GridRowHeader(this);
@@ -140,6 +141,8 @@ final class HexGrid extends JTable {
         setDefaultRenderer(Object.class, new CellRenderer());
         installHeaderMenu();
         rewrap(width);
+        addPropertyChangeListener("font", event -> resizeCells());
+        getTableHeader().addPropertyChangeListener("font", event -> resizeCells());
         getSelectionModel().addListSelectionListener(e -> {
             if (getSelectedRow() >= 0 && getSelectedColumn() >= 0) offscreenRow = -1;
             cancelIfMoved();
@@ -189,7 +192,33 @@ final class HexGrid extends JTable {
     private int cellHeight(int side) {
         if (!previewVisible) return side;
         int line = Math.max(1, getFontMetrics(getFont()).getHeight());
-        return line * 2 + 8;
+        return 2 * (line + 2 * PREVIEW_PADDING) + getRowMargin();
+    }
+
+    private int cellSide() {
+        FontMetrics metrics = getFontMetrics(getFont());
+        int digitWidth = "0123456789ABCDEF_".chars().map(metrics::charWidth).max().orElseThrow();
+        JTableHeader header = getTableHeader();
+        int headingWidth = header.getFontMetrics(header.getFont()).stringWidth(Integer.toString(layout.width()));
+        return Math.max(Math.max(2 * digitWidth, metrics.getHeight()), headingWidth) + 10;
+    }
+
+    private void resizeCells() {
+        int side = cellSide();
+        int height = cellHeight(side);
+        if (height != getRowHeight()) setRowHeight(height);
+        resizeColumns(side);
+        rowHeader.refresh();
+    }
+
+    private void resizeColumns(int side) {
+        for (int i = 0; i < getColumnCount(); i++) {
+            TableColumn column = getColumnModel().getColumn(i);
+            column.setMinWidth(side);
+            column.setMaxWidth(side);
+            column.setPreferredWidth(side);
+            column.setWidth(side);
+        }
     }
 
     @Override protected void processMouseEvent(MouseEvent e) {
@@ -239,10 +268,14 @@ final class HexGrid extends JTable {
         if (rebuilding || window == null || layout == null) return;
         long anchor = selectedIndex();
         long origin = window.first();
-        window = new RowWindow(layout.rows(session.size()), getRowHeight());
-        if (origin > 0) window.scrollBy(origin);
-        ((AbstractTableModel) getModel()).fireTableDataChanged();
-        if (anchor >= 0) reveal(anchor);
+        RowWindow resized = new RowWindow(layout.rows(session.size()), getRowHeight());
+        resized.scrollBy(origin);
+        boolean sameMapping = resized.first() == origin && resized.size() == window.size();
+        window = resized;
+        if (!sameMapping) {
+            ((AbstractTableModel) getModel()).fireTableDataChanged();
+            if (anchor >= 0) reveal(anchor);
+        }
         rowHeader.refresh();
     }
 
@@ -326,11 +359,7 @@ final class HexGrid extends JTable {
         rebuilding = true;
         try {
             layout = new WrapLayout(width);
-            FontMetrics metrics = getFontMetrics(getFont());
-            int digitWidth = "0123456789ABCDEF_".chars().map(metrics::charWidth).max().orElseThrow();
-            JTableHeader header = getTableHeader();
-            int headingWidth = header.getFontMetrics(header.getFont()).stringWidth(Integer.toString(width));
-            int side = Math.max(Math.max(2 * digitWidth, metrics.getHeight()), headingWidth) + 10;
+            int side = cellSide();
             setRowHeight(cellHeight(side));
             window = new RowWindow(layout.rows(session.size()), getRowHeight());
             setModel(new AbstractTableModel() {
@@ -348,13 +377,7 @@ final class HexGrid extends JTable {
                     }
                 }
             });
-            for (int i = 0; i < width; i++) {
-                TableColumn column = getColumnModel().getColumn(i);
-                column.setMinWidth(side);
-                column.setMaxWidth(side);
-                column.setPreferredWidth(side);
-                column.setWidth(side);
-            }
+            resizeColumns(side);
             setCellSelectionEnabled(true);
             setSelectionMode(ListSelectionModel.SINGLE_INTERVAL_SELECTION);
             invalidatePreview();
@@ -1385,6 +1408,9 @@ final class HexGrid extends JTable {
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                                                        boolean focus, int row, int col) {
             super.getTableCellRendererComponent(table, value, selected, focus, row, col);
+            // The native renderer border paints after paintComponent. In preview mode the input
+            // frame is the only focus border, so a Look and Feel cannot paint over either line.
+            if (previewVisible) setBorder(null);
             setHorizontalAlignment(CENTER);
             long index = indexAt(row, col);
             String shown = shownText(value);
@@ -1410,10 +1436,25 @@ final class HexGrid extends JTable {
                 drawCentered(g, hexText, baseline, palette.hexInk(hexText, getForeground()));
                 return;
             }
-            int pad = 3;
-            drawCentered(g, characterText, pad + fm.getAscent(), getForeground());
-            drawCentered(g, hexText, pad + fm.getHeight() + fm.getAscent(), palette.hexInk(hexText, getForeground()));
+            int mid = halfBoundary(getHeight());
+            paintPreviewBand(g, characterText, 0, mid, getForeground());
+            paintPreviewBand(g, hexText, mid, getHeight() - mid, palette.hexInk(hexText, getForeground()));
             drawFrame(g);
+        }
+
+        private void paintPreviewBand(java.awt.Graphics g, String text, int y, int height, Color color) {
+            if (text.isEmpty()) return;
+            // Clip fallback glyphs and long IME compositions to the interior of their own band.
+            java.awt.Graphics band = g.create();
+            try {
+                int pad = PREVIEW_PADDING;
+                band.clipRect(pad, y + pad, getWidth() - 2 * pad, height - 2 * pad);
+                FontMetrics fm = band.getFontMetrics();
+                int baseline = y + (height - fm.getHeight()) / 2 + fm.getAscent();
+                drawCentered(band, text, baseline, color);
+            } finally {
+                band.dispose();
+            }
         }
 
         /** One-pixel ring inside the input-receiving half; drawn last, never over text or grid lines. */
