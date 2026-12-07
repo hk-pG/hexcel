@@ -640,6 +640,47 @@ class EditSessionTest {
         }
     }
 
+    @Test void undoDeleteWithinCombinedInsertThenUndoEachInsertAcrossSave(@TempDir Path temp) throws Exception {
+        byte[] initial = {1, 2, 3, 4, 5, 6};
+        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"))) {
+            session.insertRecord(1, 4); // pads bytes 6–7 and adds bytes 8–11
+            session.insertRecord(2, 4);
+            session.deleteRecords(4, 4, 2); // cuts bytes 8–9 out of the first insertion
+
+            assertEquals(8L, session.undo());
+            assertEquals(16, session.size());
+            assertTrue(session.changed(6));
+            assertTrue(session.changed(8));
+            assertTrue(session.changed(15));
+            assertFalse(session.changed(5));
+
+            assertEquals(11L, session.undo());
+            assertEquals(12, session.size());
+            assertEquals(5L, session.undo());
+            assertArrayEquals(initial, bytes(session));
+            assertFalse(session.dirty());
+
+            assertEquals(8L, session.redo());
+            assertEquals(12L, session.redo());
+            byte[] saved = bytes(session);
+            session.save(temp.resolve("inserts.bin"));
+            assertFalse(session.dirty());
+
+            assertEquals(11L, session.undo());
+            assertEquals(12, session.size());
+            assertFalse(session.changed(8));
+            assertEquals(5L, session.undo());
+            assertArrayEquals(initial, bytes(session));
+            assertTrue(session.dirty());
+            assertEquals(8L, session.redo());
+            assertEquals(12L, session.redo());
+            assertArrayEquals(saved, bytes(session));
+            assertFalse(session.changed(6));
+            assertFalse(session.changed(15));
+            assertFalse(session.dirty());
+        }
+    }
+
     @Test void insertsAndOverwritesMatchAReferenceTape() throws Exception {
         byte[] source = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
         int width = 4;
