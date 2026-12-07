@@ -215,7 +215,7 @@ public final class EditSession implements AutoCloseable {
         int count = Math.addExact(pad, width);
         Math.addExact(fileSize, count);
         long caret = Math.addExact(at, pad);
-        EditCommand incoming = EditCommand.insertion(caret, at, count, bytes.splitsSpan(at));
+        EditCommand incoming = EditCommand.insertion(caret, at, count);
         EditCommand stored = reserve(incoming);
         incoming.apply(bytes, true, spill);
         stored.takeRuntimeFrom(incoming);
