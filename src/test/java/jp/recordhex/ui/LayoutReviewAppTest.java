@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
+import jp.recordhex.core.LayoutField;
 import jp.recordhex.core.LayoutStore;
 import jp.recordhex.core.SavedLayout;
 import org.junit.jupiter.api.Test;
@@ -186,6 +187,29 @@ class LayoutReviewAppTest {
             assertEquals(33, app[0].grid().getColumnCount());
             assertEquals("keepme", app[0].grid().columnName(1));
         });
+    }
+
+    @Test void preservesFieldsWhenAutomaticallyOrManuallyAppliedLayoutsAreResaved() throws Exception {
+        var fields = List.of(new LayoutField("種別", 1, 2, LayoutField.Type.TEXT, 0, 0));
+        LayoutStore store = new LayoutStore(dir.resolve("layouts.properties"));
+        store.saveLayout(new SavedLayout("orders.bin", 16, new java.util.TreeMap<>(), fields));
+        Path original = file("orders.bin");
+        Path other = file("other.bin");
+        LayoutDialogs dialogs = new LayoutDialogs();
+        dialogs.chooseSavedLayout = layouts -> layouts.get(0);
+        dialogs.confirmOverwriteLayout = true;
+        onEdt(() -> {
+            ReviewApp app = app(dialogs, store);
+            app.openPath(original);
+            app.grid().setColumnName(1, "更新した列名");
+            app.menuItem("レイアウトを保存").doClick();
+            app.openPath(other);
+            app.menuItem("保存済みレイアウト").doClick();
+            app.menuItem("レイアウトを保存").doClick();
+        });
+        assertEquals("更新した列名", store.find("orders.bin").orElseThrow().name(1));
+        assertEquals(fields, store.find("orders.bin").orElseThrow().fields());
+        assertEquals(fields, store.find("other.bin").orElseThrow().fields());
     }
 
     // ---- same-key overwrite confirmation ----

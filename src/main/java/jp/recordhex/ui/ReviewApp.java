@@ -3,6 +3,7 @@ package jp.recordhex.ui;
 import jp.recordhex.core.AtomicReplaceException;
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.EditSession;
+import jp.recordhex.core.LayoutField;
 import jp.recordhex.core.LayoutLoad;
 import jp.recordhex.core.LayoutStore;
 import jp.recordhex.core.PasteResult;
@@ -594,7 +595,8 @@ public final class ReviewApp {
         }
         String key = name.toString();
         try {
-            SavedLayout layout = new SavedLayout(key, doc.grid.getColumnCount(), doc.grid.columnNamesSnapshot());
+            SavedLayout layout = new SavedLayout(key, doc.grid.getColumnCount(),
+                    doc.grid.columnNamesSnapshot(), doc.fields);
             LayoutLoad load = layouts.load();
             notifyLayoutProblems(load);
             boolean exists = load.layouts().stream().anyMatch(l -> l.key().equals(key));
@@ -615,9 +617,10 @@ public final class ReviewApp {
         applySavedLayout(doc, chosen);
     }
 
-    /** Applies a saved layout to {@code doc}: record length + column names together. Does not save. */
+    /** Applies a saved layout to {@code doc}: record length, column names, and export fields together. Does not save. */
     private void applySavedLayout(Doc doc, SavedLayout saved) {
         doc.grid.applyLayout(saved.width(), saved.names());
+        doc.fields = saved.fields();
         updateActions();
         reflect();   // sync the width field and other controls to the applied layout
         doc.grid.requestFocusInWindow();
@@ -938,6 +941,7 @@ public final class ReviewApp {
         final EditSession session;
         final HexGrid grid;
         final JScrollPane scroll;
+        List<LayoutField> fields = List.of();
         JLabel label;
         String name;
 
