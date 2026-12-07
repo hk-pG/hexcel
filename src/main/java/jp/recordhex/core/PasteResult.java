@@ -4,8 +4,10 @@ package jp.recordhex.core;
  * Outcome of one TSV paste. {@code row} and {@code column} are 1-based coordinates in the pasted text.
  */
 public record PasteResult(Kind kind, int row, int column, String value,
-                          boolean trimmedRight, boolean trimmedEnd) {
-    public enum Kind { APPLIED, INVALID_CELL, NO_TEXT }
+        boolean trimmedRight, boolean trimmedEnd) {
+    public enum Kind {
+        APPLIED, INVALID_CELL, NO_TEXT
+    }
 
     static PasteResult applied(boolean trimmedRight, boolean trimmedEnd) {
         return new PasteResult(Kind.APPLIED, 0, 0, null, trimmedRight, trimmedEnd);
@@ -22,9 +24,9 @@ public record PasteResult(Kind kind, int row, int column, String value,
     /** Null when the paste needs no dialog. */
     public String message() {
         return switch (kind) {
-            case NO_TEXT -> "クリップボードに貼り付けられる文字列がありません。";
-            case INVALID_CELL -> row + "行" + column + "列の値が不正です: " + preview(value);
-            case APPLIED -> trimMessage();
+        case NO_TEXT -> "クリップボードに貼り付けられる文字列がありません。";
+        case INVALID_CELL -> row + "行" + column + "列の値が不正です: " + preview(value);
+        case APPLIED -> trimMessage();
         };
     }
 

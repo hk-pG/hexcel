@@ -161,7 +161,8 @@ final class LayoutProperties {
     }
 
     /** Reads layout.N.name.<column> entries; invalid column or empty name entries are reported + dropped. */
-    private static SortedMap<Integer, String> readNames(Properties props, String prefix, int width, List<String> problems) {
+    private static SortedMap<Integer, String> readNames(Properties props, String prefix, int width,
+            List<String> problems) {
         SortedMap<Integer, String> names = new TreeMap<>();
         String namePrefix = prefix + NAME_SUFFIX;
         // sorted + duplicate-checked: keys like name.4 and name.04 normalize to the same column
@@ -175,7 +176,7 @@ final class LayoutProperties {
     }
 
     private static void addName(Properties props, String property, String namePrefix, int width,
-                         SortedMap<Integer, String> names, List<String> problems) {
+            SortedMap<Integer, String> names, List<String> problems) {
         String suffix = property.substring(namePrefix.length());
         int column;
         try {
@@ -195,17 +196,17 @@ final class LayoutProperties {
         }
         if (names.containsKey(column)) {
             addProblem(problems, property + " の列位置が重複しています: " + column);
-            return;   // first (sorted) wins; duplicate normalized key dropped
+            return; // first (sorted) wins; duplicate normalized key dropped
         }
         names.put(column, text);
     }
 
     /** Bounded problem collector. */
     static void addProblem(List<String> problems, String message) {
-        if (problems.size() < MAX_PROBLEMS) problems.add(message);
+        if (problems.size() < MAX_PROBLEMS)
+            problems.add(message);
         else if (problems.size() == MAX_PROBLEMS) problems.add("ほかの問題は省略しました");
     }
-
 
     static Properties write(List<SavedLayout> layouts) {
         Properties props = new Properties();

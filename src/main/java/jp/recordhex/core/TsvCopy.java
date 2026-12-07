@@ -22,7 +22,7 @@ final class TsvCopy {
      * A record width below 1 then throws from {@link WrapLayout}.
      */
     static Region region(long originRow, int originColumn, int rowCount, int columnCount,
-                         int recordWidth, long fileSize) {
+            int recordWidth, long fileSize) {
         if (originRow < 0 || originColumn < 0 || rowCount < 1 || columnCount < 1) {
             throw new IllegalArgumentException();
         }
@@ -74,6 +74,7 @@ final class TsvCopy {
         }
 
         private int rows() { return rows; }
+
         private int columns() { return columns; }
 
         /**

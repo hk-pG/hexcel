@@ -69,20 +69,22 @@ public final class RecordText {
     }
 
     private static void writeCells(String[] cells, int offset, Segment segment) {
-        for (int i = 0; i < segment.length(); i++) cells[offset + i] = cellText(segment, i);
+        for (int i = 0; i < segment.length(); i++)
+            cells[offset + i] = cellText(segment, i);
     }
 
     /** Display for one classified byte. The role decides the cell; the segment only supplies the character. */
     private static String cellText(Segment segment, int index) {
         return switch (segment.roleAt(index)) {
-            case LEAD -> segment.text();
-            case CONTINUATION -> "";
-            case INVALID -> REPLACEMENT;
+        case LEAD -> segment.text();
+        case CONTINUATION -> "";
+        case INVALID -> REPLACEMENT;
         };
     }
 
     private static void writeRoles(ByteRole[] roles, int offset, Segment segment) {
-        for (int i = 0; i < segment.length(); i++) roles[offset + i] = segment.roleAt(i);
+        for (int i = 0; i < segment.length(); i++)
+            roles[offset + i] = segment.roleAt(i);
     }
 
     private static CharsetDecoder reporting(Charset charset) {

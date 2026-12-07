@@ -13,20 +13,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LayoutStoreTest {
 
-    @TempDir Path dir;
+    @TempDir
+    Path dir;
 
     private Path settings() { return dir.resolve("layouts.properties"); }
 
     // ---- round trip ----
 
-    @Test void roundTripsWidthKeyAndUnicodeNames() throws Exception {
+    @Test
+    void roundTripsWidthKeyAndUnicodeNames() throws Exception {
         LayoutStore store = new LayoutStore(settings());
         TreeMap<Integer, String> names = new TreeMap<>();
-        names.put(4, "種別");                 // 5th column
+        names.put(4, "種別"); // 5th column
         names.put(0, "ID");
         names.put(79, "メモ 🚀");
-        names.put(4, "種別");                  // overwrite same key keeps one
-        names.put(10, "種別");                 // same name on several columns
+        names.put(4, "種別"); // overwrite same key keeps one
+        names.put(10, "種別"); // same name on several columns
         store.saveLayout(new SavedLayout("orders.bin", 80, names));
 
         // A fresh store reads the same file from disk.
@@ -44,7 +46,8 @@ class LayoutStoreTest {
         assertEquals("", layout.name(1)); // absent
     }
 
-    @Test void upgradesV1AndRoundTripsSortedExportFields() throws Exception {
+    @Test
+    void upgradesV1AndRoundTripsSortedExportFields() throws Exception {
         Files.writeString(settings(), """
                 version=1
                 layout.count=1
@@ -71,13 +74,12 @@ class LayoutStoreTest {
         assertEquals(List.of(text, packed, hex), reloaded.find("current.bin").orElseThrow().fields());
     }
 
-    @Test void rejectsBlankDuplicateReservedOverlappingAndOutOfBoundsFields() {
+    @Test
+    void rejectsBlankDuplicateReservedOverlappingAndOutOfBoundsFields() {
         var text = LayoutField.Type.TEXT;
         assertThrows(IllegalArgumentException.class, () -> new LayoutField("　", 0, 1, text, 0, 0));
-        assertThrows(IllegalArgumentException.class, () ->
-                new LayoutField("金額", 0, 1, LayoutField.Type.PACKED, 2, 1));
-        assertThrows(IllegalArgumentException.class, () ->
-                new LayoutField("金額", 0, 2, LayoutField.Type.PACKED, 2, 3));
+        assertThrows(IllegalArgumentException.class, () -> new LayoutField("金額", 0, 1, LayoutField.Type.PACKED, 2, 1));
+        assertThrows(IllegalArgumentException.class, () -> new LayoutField("金額", 0, 2, LayoutField.Type.PACKED, 2, 3));
         var first = new LayoutField("名前", 0, 2, text, 0, 0);
         for (LayoutField invalid : List.of(
                 new LayoutField("名前", 2, 1, text, 0, 0),
@@ -89,7 +91,8 @@ class LayoutStoreTest {
         }
     }
 
-    @Test void writesFormatVersionAndNoForbiddenFields() throws Exception {
+    @Test
+    void writesFormatVersionAndNoForbiddenFields() throws Exception {
         LayoutStore store = new LayoutStore(settings());
         TreeMap<Integer, String> names = new TreeMap<>();
         names.put(0, "種別");
@@ -104,7 +107,8 @@ class LayoutStoreTest {
         assertFalse(text.toLowerCase().contains("utf-8"));
     }
 
-    @Test void savedLayoutHoldsNoPathContentCharsetOrSearch() throws Exception {
+    @Test
+    void savedLayoutHoldsNoPathContentCharsetOrSearch() throws Exception {
         LayoutStore store = new LayoutStore(settings());
         store.saveLayout(SavedLayout.ofWidth("orders.bin", 80));
         String text = Files.readString(settings(), StandardCharsets.ISO_8859_1);
@@ -114,7 +118,8 @@ class LayoutStoreTest {
 
     // ---- matching ----
 
-    @Test void findIsExactCaseSensitiveOnFileNameOnly() throws Exception {
+    @Test
+    void findIsExactCaseSensitiveOnFileNameOnly() throws Exception {
         LayoutStore store = new LayoutStore(settings());
         store.saveLayout(SavedLayout.ofWidth("orders.bin", 80));
         assertTrue(store.find("orders.bin").isPresent());
@@ -127,14 +132,16 @@ class LayoutStoreTest {
         assertFalse(store.find(null).isPresent());
     }
 
-    @Test void sameKeyFromDifferentDirectoryMatchesButDirectoryIsNotStored() throws Exception {
+    @Test
+    void sameKeyFromDifferentDirectoryMatchesButDirectoryIsNotStored() throws Exception {
         LayoutStore store = new LayoutStore(settings());
         store.saveLayout(SavedLayout.ofWidth("orders.bin", 80));
         // Key is a bare file name; the app supplies it; a different folder still matches by name.
         assertTrue(store.find("orders.bin").isPresent());
     }
 
-    @Test void searchFiltersByPartialCaseInsensitiveMatchOnSavedName() throws Exception {
+    @Test
+    void searchFiltersByPartialCaseInsensitiveMatchOnSavedName() throws Exception {
         LayoutStore store = LayoutStore.inMemory();
         store.saveLayout(SavedLayout.ofWidth("orders.bin", 80));
         store.saveLayout(SavedLayout.ofWidth("ORDERS-2024.dat", 16));
@@ -147,11 +154,14 @@ class LayoutStoreTest {
         assertEquals(1, LayoutStore.filter(store.load().layouts(), "readme").size());
         assertEquals(0, LayoutStore.filter(store.load().layouts(), "nope").size());
         // search("ORDERS") (uppercase) still finds a lowercase key
-        assertTrue(LayoutStore.filter(store.load().layouts(), "ORDERS").stream().anyMatch(l -> l.key().equals("orders.bin")));
-        assertTrue(LayoutStore.filter(store.load().layouts(), "orders").stream().anyMatch(l -> l.key().equals("ORDERS-2024.dat")));
+        assertTrue(LayoutStore.filter(store.load().layouts(), "ORDERS").stream()
+                .anyMatch(l -> l.key().equals("orders.bin")));
+        assertTrue(LayoutStore.filter(store.load().layouts(), "orders").stream()
+                .anyMatch(l -> l.key().equals("ORDERS-2024.dat")));
     }
 
-    @Test void searchOnLoadedFileWorks() throws Exception {
+    @Test
+    void searchOnLoadedFileWorks() throws Exception {
         LayoutStore store = new LayoutStore(settings());
         store.saveLayout(SavedLayout.ofWidth("orders.bin", 80));
         store.saveLayout(SavedLayout.ofWidth("notes.txt", 40));
@@ -161,7 +171,8 @@ class LayoutStoreTest {
 
     // ---- upsert ----
 
-    @Test void saveUnderSameKeyOverwritesThatEntryAndKeepsOthers() throws Exception {
+    @Test
+    void saveUnderSameKeyOverwritesThatEntryAndKeepsOthers() throws Exception {
         LayoutStore store = new LayoutStore(settings());
         store.saveLayout(SavedLayout.ofWidth("orders.bin", 80));
         store.saveLayout(SavedLayout.ofWidth("notes.txt", 40));
@@ -179,7 +190,8 @@ class LayoutStoreTest {
 
     // ---- validation ----
 
-    @Test void savedLayoutValidatesWidthAndColumnPositions() {
+    @Test
+    void savedLayoutValidatesWidthAndColumnPositions() {
         assertThrows(IllegalArgumentException.class, () -> SavedLayout.ofWidth("x.bin", 0));
         assertThrows(IllegalArgumentException.class, () -> SavedLayout.ofWidth("x.bin", -1));
         assertThrows(IllegalArgumentException.class, () -> SavedLayout.ofWidth("x.bin", SavedLayout.MAX_WIDTH + 1));
@@ -203,53 +215,62 @@ class LayoutStoreTest {
         assertThrows(IllegalArgumentException.class, () -> SavedLayout.ofWidth("a/b.bin", 80));
     }
 
-    @Test void maxWidthMatchesEditorRange() {
+    @Test
+    void maxWidthMatchesEditorRange() {
         assertEquals(1, SavedLayout.MIN_WIDTH);
         assertEquals(16384, SavedLayout.MAX_WIDTH);
     }
 
     // ---- corrupted / invalid settings ----
 
-    @Test void missingFileIsEmptyWithNoProblems() {
+    @Test
+    void missingFileIsEmptyWithNoProblems() {
         LayoutLoad load = new LayoutStore(settings()).load();
         assertTrue(load.layouts().isEmpty());
         assertTrue(load.problems().isEmpty());
     }
 
-    @Test void garbageFileReportsProblemAndLoadsNothing() throws Exception {
-        Files.write(settings(), ("this is not a layouts file\n" + "\\" + "uZZZZ nope").getBytes(StandardCharsets.UTF_8));
+    @Test
+    void garbageFileReportsProblemAndLoadsNothing() throws Exception {
+        Files.write(settings(),
+                ("this is not a layouts file\n" + "\\" + "uZZZZ nope").getBytes(StandardCharsets.UTF_8));
         LayoutLoad load = new LayoutStore(settings()).load();
         assertTrue(load.layouts().isEmpty());
         assertFalse(load.problems().isEmpty(), "corruption must be reported");
     }
 
-    @Test void emptyFileReportsProblem() throws Exception {
+    @Test
+    void emptyFileReportsProblem() throws Exception {
         Files.write(settings(), new byte[0]);
         LayoutLoad load = new LayoutStore(settings()).load();
         assertTrue(load.layouts().isEmpty());
         assertFalse(load.problems().isEmpty());
     }
 
-    @Test void missingVersionReportsProblem() throws Exception {
+    @Test
+    void missingVersionReportsProblem() throws Exception {
         Files.writeString(settings(), "layout.count=0\n", StandardCharsets.UTF_8);
         LayoutLoad load = new LayoutStore(settings()).load();
         assertTrue(load.layouts().isEmpty());
         assertFalse(load.problems().isEmpty());
     }
 
-    @Test void unsupportedVersionReportsProblem() throws Exception {
+    @Test
+    void unsupportedVersionReportsProblem() throws Exception {
         Files.writeString(settings(), "version=999\nlayout.count=0\n", StandardCharsets.UTF_8);
         LayoutLoad load = new LayoutStore(settings()).load();
         assertTrue(load.layouts().isEmpty());
         assertFalse(load.problems().isEmpty());
     }
 
-    @Test void nonNumericVersionReportsProblem() throws Exception {
+    @Test
+    void nonNumericVersionReportsProblem() throws Exception {
         Files.writeString(settings(), "version=abc\nlayout.count=0\n", StandardCharsets.UTF_8);
         assertFalse(new LayoutStore(settings()).load().problems().isEmpty());
     }
 
-    @Test void invalidWidthEntryIsReportedAndSkippedWhileOthersLoad() throws Exception {
+    @Test
+    void invalidWidthEntryIsReportedAndSkippedWhileOthersLoad() throws Exception {
         StringBuilder sb = new StringBuilder();
         sb.append("version=1\nlayout.count=2\n");
         sb.append("layout.0.key=good.bin\nlayout.0.width=80\n");
@@ -260,7 +281,8 @@ class LayoutStoreTest {
         assertFalse(load.problems().isEmpty());
     }
 
-    @Test void outOfRangeWidthEntryIsReportedAndSkipped() throws Exception {
+    @Test
+    void outOfRangeWidthEntryIsReportedAndSkipped() throws Exception {
         Files.writeString(settings(),
                 "version=1\nlayout.count=1\nlayout.0.key=x.bin\nlayout.0.width=99999\n",
                 StandardCharsets.UTF_8);
@@ -269,7 +291,8 @@ class LayoutStoreTest {
         assertFalse(load.problems().isEmpty());
     }
 
-    @Test void nameColumnOutsideSavedWidthIsReportedAndDropped() throws Exception {
+    @Test
+    void nameColumnOutsideSavedWidthIsReportedAndDropped() throws Exception {
         Files.writeString(settings(), """
                 version=1
                 layout.count=1
@@ -287,7 +310,8 @@ class LayoutStoreTest {
         assertEquals(2, load.problems().size(), () -> load.problems().toString());
     }
 
-    @Test void nonNumericNameColumnIsReportedAndDropped() throws Exception {
+    @Test
+    void nonNumericNameColumnIsReportedAndDropped() throws Exception {
         Files.writeString(settings(), """
                 version=1
                 layout.count=1
@@ -301,14 +325,16 @@ class LayoutStoreTest {
         assertFalse(load.problems().isEmpty());
     }
 
-    @Test void missingKeyEntryIsReportedAndSkipped() throws Exception {
+    @Test
+    void missingKeyEntryIsReportedAndSkipped() throws Exception {
         Files.writeString(settings(), "version=1\nlayout.count=1\nlayout.0.width=4\n", StandardCharsets.UTF_8);
         LayoutLoad load = new LayoutStore(settings()).load();
         assertTrue(load.layouts().isEmpty());
         assertFalse(load.problems().isEmpty());
     }
 
-    @Test void duplicateKeysAreReported() throws Exception {
+    @Test
+    void duplicateKeysAreReported() throws Exception {
         Files.writeString(settings(), """
                 version=1
                 layout.count=2
@@ -322,14 +348,16 @@ class LayoutStoreTest {
         assertFalse(load.problems().isEmpty());
     }
 
-    @Test void missingCountReportsProblem() throws Exception {
+    @Test
+    void missingCountReportsProblem() throws Exception {
         Files.writeString(settings(), "version=1\n", StandardCharsets.UTF_8);
         assertFalse(new LayoutStore(settings()).load().problems().isEmpty());
     }
 
     // ---- atomic write + failure ----
 
-    @Test void saveCreatesParentDirectory() throws Exception {
+    @Test
+    void saveCreatesParentDirectory() throws Exception {
         Path nested = dir.resolve("a").resolve("b").resolve("layouts.properties");
         LayoutStore store = new LayoutStore(nested);
         store.saveLayout(SavedLayout.ofWidth("x.bin", 80));
@@ -337,7 +365,8 @@ class LayoutStoreTest {
         assertTrue(store.find("x.bin").isPresent());
     }
 
-    @Test void saveReplacesAtomicallyAndLeavesNoTempFile() throws Exception {
+    @Test
+    void saveReplacesAtomicallyAndLeavesNoTempFile() throws Exception {
         LayoutStore store = new LayoutStore(settings());
         store.saveLayout(SavedLayout.ofWidth("x.bin", 80));
         store.saveLayout(SavedLayout.ofWidth("y.bin", 40));
@@ -346,13 +375,15 @@ class LayoutStoreTest {
         }
     }
 
-    @Test void writeFailureKeepsExistingSettingsAndRemovesTemp() throws Exception {
+    @Test
+    void writeFailureKeepsExistingSettingsAndRemovesTemp() throws Exception {
         LayoutStore store = new LayoutStore(settings());
         store.saveLayout(SavedLayout.ofWidth("x.bin", 80));
         byte[] before = Files.readAllBytes(settings());
 
         LayoutStore failing = new LayoutStore(settings()) {
-            @Override protected void replace(Path temp, Path target) throws IOException {
+            @Override
+            protected void replace(Path temp, Path target) throws IOException {
                 throw new IOException("injected replace failure");
             }
         };
@@ -369,7 +400,8 @@ class LayoutStoreTest {
         assertTrue(store.find("x.bin").isPresent());
     }
 
-    @Test void saveRefusesToOverwriteUnreadableExistingSettings() throws Exception {
+    @Test
+    void saveRefusesToOverwriteUnreadableExistingSettings() throws Exception {
         Files.writeString(settings(), "garbage not a settings file\n", StandardCharsets.UTF_8);
         byte[] before = Files.readAllBytes(settings());
         LayoutStore store = new LayoutStore(settings());
@@ -379,7 +411,8 @@ class LayoutStoreTest {
 
     // ---- in-memory store ----
 
-    @Test void inMemoryStoreRoundTripsWithoutAFile() throws Exception {
+    @Test
+    void inMemoryStoreRoundTripsWithoutAFile() throws Exception {
         LayoutStore store = LayoutStore.inMemory();
         assertNull(store.file());
         store.saveLayout(SavedLayout.ofWidth("x.bin", 80));
@@ -391,11 +424,13 @@ class LayoutStoreTest {
 
     // ---- helper accessor on SavedLayout used above ----
 
-    @Test void nameAccessorReturnsEmptyForUnnamedColumn() {
+    @Test
+    void nameAccessorReturnsEmptyForUnnamedColumn() {
         assertEquals("", SavedLayout.ofWidth("x.bin", 4).name(0));
     }
 
-    @Test void namesMapIsImmutableCopy() {
+    @Test
+    void namesMapIsImmutableCopy() {
         TreeMap<Integer, String> names = new TreeMap<>(Map.of(0, "a"));
         SavedLayout layout = new SavedLayout("x.bin", 4, names);
         names.put(1, "b");
@@ -403,10 +438,10 @@ class LayoutStoreTest {
         assertThrows(UnsupportedOperationException.class, () -> layout.names().put(1, "b"));
     }
 
-
     // ---- huge layout.count DoS regression (blocking review finding) ----
 
-    @Test void hugeLayoutCountIsBoundedAndReportedWithoutHangOrOutOfMemory() throws Exception {
+    @Test
+    void hugeLayoutCountIsBoundedAndReportedWithoutHangOrOutOfMemory() throws Exception {
         // version=1 + layout.count=999999999 + NO actual entries
         Files.writeString(settings(), "version=1\nlayout.count=999999999\n", StandardCharsets.UTF_8);
         LayoutStore store = new LayoutStore(settings());
@@ -421,21 +456,24 @@ class LayoutStoreTest {
         assertDoesNotThrow(() -> new LayoutStore(settings()).load());
     }
 
-    @Test void countLargerThanIntIsReportedNotTrusted() throws Exception {
+    @Test
+    void countLargerThanIntIsReportedNotTrusted() throws Exception {
         Files.writeString(settings(), "version=1\nlayout.count=99999999999999999999\n", StandardCharsets.UTF_8);
         LayoutLoad load = new LayoutStore(settings()).load();
         assertTrue(load.layouts().isEmpty());
         assertFalse(load.problems().isEmpty());
     }
 
-    @Test void countIntegerMaxValueIsClampedToSaneMax() throws Exception {
+    @Test
+    void countIntegerMaxValueIsClampedToSaneMax() throws Exception {
         Files.writeString(settings(), "version=1\nlayout.count=" + Integer.MAX_VALUE + "\n", StandardCharsets.UTF_8);
         LayoutLoad load = new LayoutStore(settings()).load();
         assertTrue(load.layouts().isEmpty());
         assertTrue(load.problems().size() <= LayoutProperties.MAX_PROBLEMS + 1);
     }
 
-    @Test void hugeCountStillReadsActualPresentEntriesWithinBound() throws Exception {
+    @Test
+    void hugeCountStillReadsActualPresentEntriesWithinBound() throws Exception {
         Files.writeString(settings(), """
                 version=1
                 layout.count=999999999
@@ -449,7 +487,8 @@ class LayoutStoreTest {
         assertTrue(load.problems().size() <= LayoutProperties.MAX_PROBLEMS + 1);
     }
 
-    @Test void corruptStoreFileStillAllowsOpenAndIsReported() throws Exception {
+    @Test
+    void corruptStoreFileStillAllowsOpenAndIsReported() throws Exception {
         Files.writeString(settings(), "version=1\nlayout.count=999999999\n", StandardCharsets.UTF_8);
         // simulate ReviewApp fallback contract at the store level: no throw, empty, problems
         LayoutLoad load = new LayoutStore(settings()).load();
@@ -457,8 +496,8 @@ class LayoutStoreTest {
         assertFalse(load.problems().isEmpty());
     }
 
-
-    @Test void duplicateNormalizedColumnKeysAreReportedAndDeterministic() throws Exception {
+    @Test
+    void duplicateNormalizedColumnKeysAreReportedAndDeterministic() throws Exception {
         Files.writeString(settings(), """
                 version=1
                 layout.count=1
@@ -475,10 +514,10 @@ class LayoutStoreTest {
         assertFalse(load.problems().isEmpty(), "duplicate normalized key reported");
     }
 
-
     // ---- UTF-8 (not ISO-8859-1): raw UTF-8 readable, invalid UTF-8 not silently garbled ----
 
-    @Test void fileIsUtf8AndRawUtf8JapaneseNameIsRead() throws Exception {
+    @Test
+    void fileIsUtf8AndRawUtf8JapaneseNameIsRead() throws Exception {
         // hand-written raw UTF-8 (no Properties unicode escaping)
         String body = "version=1\nlayout.count=1\nlayout.0.key=x.bin\nlayout.0.width=4\nlayout.0.name.0=種別\n";
         Files.writeString(settings(), body, StandardCharsets.UTF_8);
@@ -487,7 +526,8 @@ class LayoutStoreTest {
         assertEquals("種別", load.layouts().get(0).name(0));
     }
 
-    @Test void utf8RoundTripThroughOwnWriter() throws Exception {
+    @Test
+    void utf8RoundTripThroughOwnWriter() throws Exception {
         LayoutStore store = new LayoutStore(settings());
         java.util.TreeMap<Integer, String> names = new java.util.TreeMap<>();
         names.put(0, "種別 区分 🚀");
@@ -498,10 +538,11 @@ class LayoutStoreTest {
         assertEquals("種別 区分 🚀", store.find("x.bin").orElseThrow().name(0));
     }
 
-    @Test void invalidUtf8IsReportedNotSilentlyGarbled() throws Exception {
+    @Test
+    void invalidUtf8IsReportedNotSilentlyGarbled() throws Exception {
         byte[] prefix = "version=1\nlayout.count=1\nlayout.0.key=x.bin\nlayout.0.width=4\nlayout.0.name.0="
                 .getBytes(StandardCharsets.UTF_8);
-        byte[] invalid = { (byte) 0xC3, (byte) 0x28, (byte) '\n' };   // broken UTF-8 sequence
+        byte[] invalid = { (byte) 0xC3, (byte) 0x28, (byte) '\n' }; // broken UTF-8 sequence
         byte[] all = new byte[prefix.length + invalid.length];
         System.arraycopy(prefix, 0, all, 0, prefix.length);
         System.arraycopy(invalid, 0, all, prefix.length, invalid.length);

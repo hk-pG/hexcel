@@ -55,7 +55,8 @@ final class HexGrid extends JTable {
     private boolean suppressCommit;
     private long cachedRow = Long.MIN_VALUE;
     private String[] cachedPreview = new String[0];
-    private Consumer<PasteResult> notice = result -> {};
+    private Consumer<PasteResult> notice = result -> {
+    };
     private final InputMethodRequests inputMethodRequests = new CharacterInput();
     private boolean rebuilding;
     private boolean scrolling;
@@ -68,8 +69,10 @@ final class HexGrid extends JTable {
     private long runId;
     private boolean searching;
     private int budget = 32 * 1024;
-    private Runnable chunkHook = () -> {};
-    private Runnable beforeFound = () -> {};
+    private Runnable chunkHook = () -> {
+    };
+    private Runnable beforeFound = () -> {
+    };
     private RuntimeException searchFailure;
     private long hitRow = Long.MIN_VALUE;
     private long hitRevision = -1;
@@ -89,8 +92,10 @@ final class HexGrid extends JTable {
 
     void applyPalette(GridPalette colors) {
         palette = Objects.requireNonNull(colors);
-        if (colors == GridPalette.LIGHT) applySystemColors();
-        else applyDarkColors(colors);
+        if (colors == GridPalette.LIGHT)
+            applySystemColors();
+        else
+            applyDarkColors(colors);
         setGridColor(colors.GRID());
         if (headerMenu != null) SwingUtilities.updateComponentTreeUI(headerMenu);
         if (getDefaultRenderer(Object.class) instanceof JComponent renderer) renderer.updateUI();
@@ -150,6 +155,7 @@ final class HexGrid extends JTable {
         });
         addFocusListener(new FocusAdapter() {
             public void focusGained(FocusEvent e) { focused = true; repaint(); }
+
             public void focusLost(FocusEvent e) { focused = false; cancelInput(); }
         });
         for (char digit : "0123456789abcdefABCDEF".toCharArray()) {
@@ -192,7 +198,8 @@ final class HexGrid extends JTable {
         return line * 2 + 8;
     }
 
-    @Override protected void processMouseEvent(MouseEvent e) {
+    @Override
+    protected void processMouseEvent(MouseEvent e) {
         boolean press = e.getID() == MouseEvent.MOUSE_PRESSED && SwingUtilities.isLeftMouseButton(e);
         if (press) applyMousePress(e);
         super.processMouseEvent(e);
@@ -220,9 +227,12 @@ final class HexGrid extends JTable {
     }
 
     /** Pixel row inside a cell where the top half ends and the bottom half begins. */
-    static int halfBoundary(int height) { return height / 2; }
+    static int halfBoundary(int height) {
+        return height / 2;
+    }
 
-    @Override protected void processKeyEvent(KeyEvent e) {
+    @Override
+    protected void processKeyEvent(KeyEvent e) {
         char c = e.getKeyChar();
         if (characterEntry && e.getID() == KeyEvent.KEY_TYPED && !e.isControlDown()
                 && !e.isMetaDown() && !e.isAltDown() && c != KeyEvent.CHAR_UNDEFINED
@@ -234,7 +244,8 @@ final class HexGrid extends JTable {
         super.processKeyEvent(e);
     }
 
-    @Override public void setRowHeight(int rowHeight) {
+    @Override
+    public void setRowHeight(int rowHeight) {
         super.setRowHeight(rowHeight);
         if (rebuilding || window == null || layout == null) return;
         long anchor = selectedIndex();
@@ -246,12 +257,14 @@ final class HexGrid extends JTable {
         rowHeader.refresh();
     }
 
-    @Override protected void configureEnclosingScrollPane() {
+    @Override
+    protected void configureEnclosingScrollPane() {
         super.configureEnclosingScrollPane();
         installBoundaryScroll();
     }
 
-    @Override protected void unconfigureEnclosingScrollPane() {
+    @Override
+    protected void unconfigureEnclosingScrollPane() {
         JScrollPane pane = enclosingScrollPane();
         if (pane != null && pane.getVerticalScrollBar().getModel() instanceof BoundaryModel model) {
             pane.getVerticalScrollBar().setModel(new DefaultBoundedRangeModel(
@@ -302,9 +315,11 @@ final class HexGrid extends JTable {
         return new Rectangle(x, cell.y, 1, band);
     }
 
-    @Override public InputMethodRequests getInputMethodRequests() { return inputMethodRequests; }
+    @Override
+    public InputMethodRequests getInputMethodRequests() { return inputMethodRequests; }
 
-    @Override protected void processInputMethodEvent(InputMethodEvent event) {
+    @Override
+    protected void processInputMethodEvent(InputMethodEvent event) {
         if (previewVisible && event.getID() == InputMethodEvent.INPUT_METHOD_TEXT_CHANGED) applyInputMethodText(event);
         event.consume();
         super.processInputMethodEvent(event);
@@ -335,12 +350,16 @@ final class HexGrid extends JTable {
             window = new RowWindow(layout.rows(session.size()), getRowHeight());
             setModel(new AbstractTableModel() {
                 public int getRowCount() { return window.size(); }
+
                 public int getColumnCount() { return layout.width(); }
+
                 public String getColumnName(int col) { return headerText(col); }
+
                 public Object getValueAt(int row, int col) {
                     long index = indexAt(row, col);
                     if (index < 0) return "";
-                    if (index == pendingIndex) return Integer.toHexString(high).toUpperCase(java.util.Locale.ROOT) + "_";
+                    if (index == pendingIndex)
+                        return Integer.toHexString(high).toUpperCase(java.util.Locale.ROOT) + "_";
                     try {
                         return HexFormat.of().withUpperCase().toHexDigits(session.get(index));
                     } catch (UncheckedIOException e) {
@@ -369,7 +388,9 @@ final class HexGrid extends JTable {
     // ---- per-tab column names (view only; never touches data, unsaved state, or history) ----
 
     /** Name for zero-based {@code column} inside the record, or "" when it uses the default number. */
-    String columnName(int column) { return columnNames.getOrDefault(column, ""); }
+    String columnName(int column) {
+        return columnNames.getOrDefault(column, "");
+    }
 
     /**
      * Sets or clears (empty/blank/null) the name for {@code column}. Same name may repeat across
@@ -378,8 +399,10 @@ final class HexGrid extends JTable {
      */
     void setColumnName(int column, String name) {
         if (column < 0) return;
-        if (name == null || name.isBlank()) columnNames.remove(column);
-        else columnNames.put(column, name);
+        if (name == null || name.isBlank())
+            columnNames.remove(column);
+        else
+            columnNames.put(column, name);
         if (column < getColumnCount()) {
             getColumnModel().getColumn(column).setHeaderValue(headerText(column));
         }
@@ -410,7 +433,7 @@ final class HexGrid extends JTable {
                 Integer column = entry.getKey();
                 String name = entry.getValue();
                 if (column != null && column >= 0 && name != null && !name.isBlank()) {
-                    next.put(column, name);   // a Map cannot carry duplicate normalized keys
+                    next.put(column, name); // a Map cannot carry duplicate normalized keys
                 }
             }
         }
@@ -461,8 +484,11 @@ final class HexGrid extends JTable {
         });
         menu.add(editName);
         java.awt.event.MouseAdapter trigger = new java.awt.event.MouseAdapter() {
-            @Override public void mousePressed(MouseEvent e) { maybePopup(e); }
-            @Override public void mouseReleased(MouseEvent e) { maybePopup(e); }
+            @Override
+            public void mousePressed(MouseEvent e) { maybePopup(e); }
+
+            @Override
+            public void mouseReleased(MouseEvent e) { maybePopup(e); }
 
             private void maybePopup(MouseEvent e) {
                 if (!e.isPopupTrigger()) return;
@@ -477,9 +503,11 @@ final class HexGrid extends JTable {
 
     private int headerPopupColumn = -1;
 
-    @Override protected JTableHeader createDefaultTableHeader() {
+    @Override
+    protected JTableHeader createDefaultTableHeader() {
         return new JTableHeader(columnModel) {
-            @Override public Dimension getPreferredSize() {
+            @Override
+            public Dimension getPreferredSize() {
                 Dimension preferred = super.getPreferredSize();
                 if (hasVisibleColumnNames()) {
                     preferred.height = Math.max(preferred.height, 2 * getFontMetrics(getFont()).getHeight() + 6);
@@ -495,8 +523,9 @@ final class HexGrid extends JTable {
 
     /** The name gets its own line so the column number never pushes it out. */
     private final class HeaderRenderer extends DefaultTableCellRenderer {
-        @Override public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
-                                                                boolean focus, int row, int column) {
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
+                boolean focus, int row, int column) {
             super.getTableCellRendererComponent(table, value, selected, focus, row, column);
             if (palette != GridPalette.LIGHT) {
                 setBackground(palette.HEADER_BG());
@@ -515,7 +544,8 @@ final class HexGrid extends JTable {
             } else {
                 int width = table.getColumnModel().getColumn(column).getWidth();
                 String shown = truncate(name, Math.max(0, width - 4), getFontMetrics(getFont()));
-                setText("<html><div style='text-align:center'>" + number + "<br>" + escapeHeader(shown) + "</div></html>");
+                setText("<html><div style='text-align:center'>" + number + "<br>" + escapeHeader(shown)
+                        + "</div></html>");
             }
             return this;
         }
@@ -535,8 +565,10 @@ final class HexGrid extends JTable {
         int high = text.length();
         while (low < high) {
             int mid = (low + high + 1) >>> 1;
-            if (metrics.stringWidth(text.substring(0, mid)) <= budget) low = mid;
-            else high = mid - 1;
+            if (metrics.stringWidth(text.substring(0, mid)) <= budget)
+                low = mid;
+            else
+                high = mid - 1;
         }
         if (low > 0 && Character.isHighSurrogate(text.charAt(low - 1))) low--;
         if (low == 0) return text.substring(0, text.offsetByCodePoints(0, 1));
@@ -552,8 +584,9 @@ final class HexGrid extends JTable {
     String positionSummary() {
         long size = session.size();
         long cursor = selectedIndex();
-        String position = cursor < 0 ? "カーソル —" : String.format("行 %,d  列 %,d  オフセット 0x%X",
-                layout.row(cursor) + 1, layout.column(cursor) + 1, cursor);
+        String position = cursor < 0 ? "カーソル —"
+                : String.format("行 %,d  列 %,d  オフセット 0x%X",
+                        layout.row(cursor) + 1, layout.column(cursor) + 1, cursor);
         return position + "   |   " + selectionSummary(size, cursor) + String.format("   |   ファイル %,d バイト", size);
     }
 
@@ -740,7 +773,8 @@ final class HexGrid extends JTable {
      * At the top of the pixel view there is no previous row, so Swing reports a zero unit increment
      * and never asks to scroll. One row remains available when the logical window starts later in the file.
      */
-    @Override public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+    @Override
+    public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
         int increment = super.getScrollableUnitIncrement(visibleRect, orientation, direction);
         if (orientation == SwingConstants.VERTICAL && direction < 0 && increment <= 0
                 && visibleRect != null && visibleRect.y <= 0 && window != null && window.first() > 0) {
@@ -759,7 +793,8 @@ final class HexGrid extends JTable {
             super(source.getValue(), source.getExtent(), source.getMinimum(), source.getMaximum());
         }
 
-        @Override public void setValue(int value) {
+        @Override
+        public void setValue(int value) {
             if (scrolling) {
                 super.setValue(value);
                 return;
@@ -782,7 +817,8 @@ final class HexGrid extends JTable {
      * Rows to slide and the viewport y when that slide is applied in full.
      * A remainder shorter than one row stays inside the viewport; it is not rounded up to a row.
      */
-    record PixelScroll(long rows, int viewY) {}
+    record PixelScroll(long rows, int viewY) {
+    }
 
     /**
      * Decides how a pixel delta past the current view wraps into whole rows.
@@ -856,7 +892,8 @@ final class HexGrid extends JTable {
 
     private void cancelIfMoved() {
         long selected = selectedIndex();
-        if (pendingIndex >= 0 && selected != pendingIndex) cancelInput();
+        if (pendingIndex >= 0 && selected != pendingIndex)
+            cancelInput();
         else if (compositionIndex >= 0 && selected != compositionIndex) cancelInput();
     }
 
@@ -1076,9 +1113,15 @@ final class HexGrid extends JTable {
 
     void searchBudget(int budget) { this.budget = Math.max(1, budget); }
 
-    void onSearchChunk(Runnable hook) { chunkHook = hook == null ? () -> {} : hook; }
+    void onSearchChunk(Runnable hook) {
+        chunkHook = hook == null ? () -> {
+        } : hook;
+    }
 
-    void beforeSearchMatch(Runnable hook) { beforeFound = hook == null ? () -> {} : hook; }
+    void beforeSearchMatch(Runnable hook) {
+        beforeFound = hook == null ? () -> {
+        } : hook;
+    }
 
     boolean searchRunning() { return searching; }
 
@@ -1087,7 +1130,9 @@ final class HexGrid extends JTable {
     long currentHit() { return currentHit; }
 
     /** One current hit, never a file-sized list. The paint cache is a single visible row. */
-    int retainedHitCount() { return currentHit < 0 ? 0 : 1; }
+    int retainedHitCount() {
+        return currentHit < 0 ? 0 : 1;
+    }
 
     int searchPaintSpan() { return hitCovered.length; }
 
@@ -1157,8 +1202,10 @@ final class HexGrid extends JTable {
                 retire(run);
                 return;
             }
-            if (run.forward) stepForward(run);
-            else stepBackward(run);
+            if (run.forward)
+                stepForward(run);
+            else
+                stepBackward(run);
         } catch (RuntimeException e) {
             retire(run);
             searchFailure = e;
@@ -1301,7 +1348,8 @@ final class HexGrid extends JTable {
                     same = false;
                 }
                 if (!same) continue;
-                for (int i = 0; i < n; i++) covered[column + i] = true;
+                for (int i = 0; i < n; i++)
+                    covered[column + i] = true;
             }
         }
         hitCovered = covered;
@@ -1383,7 +1431,7 @@ final class HexGrid extends JTable {
         private boolean frameTop;
 
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
-                                                       boolean focus, int row, int col) {
+                boolean focus, int row, int col) {
             super.getTableCellRendererComponent(table, value, selected, focus, row, col);
             setHorizontalAlignment(CENTER);
             long index = indexAt(row, col);
@@ -1391,7 +1439,8 @@ final class HexGrid extends JTable {
             Color background = cellBackground(table, selected, index, shown);
             setBackground(background);
             setForeground(palette == GridPalette.LIGHT && background.equals(table.getBackground())
-                    ? table.getForeground() : palette.INK());
+                    ? table.getForeground()
+                    : palette.INK());
             setToolTipText(unreadableTip(value));
             hexText = shown;
             characterText = characterLine(index, row, col);
@@ -1401,7 +1450,8 @@ final class HexGrid extends JTable {
             return this;
         }
 
-        @Override protected void paintComponent(java.awt.Graphics g) {
+        @Override
+        protected void paintComponent(java.awt.Graphics g) {
             super.paintComponent(g);
             g.setFont(getFont());
             FontMetrics fm = g.getFontMetrics();
@@ -1466,7 +1516,8 @@ final class HexGrid extends JTable {
                 continue;
             }
             int end = i + 1;
-            while (end < length && readable[end]) end++;
+            while (end < length && readable[end])
+                end++;
             String[] part = RecordText.preview(Arrays.copyOfRange(bytes, i, end), charset);
             System.arraycopy(part, 0, cells, i, part.length);
             i = end;
@@ -1497,7 +1548,8 @@ final class HexGrid extends JTable {
         AttributedCharacterIterator text = event.getText();
         if (text != null) {
             var buffer = new StringBuilder();
-            for (char c = text.first(); c != CharacterIterator.DONE; c = text.next()) buffer.append(c);
+            for (char c = text.first(); c != CharacterIterator.DONE; c = text.next())
+                buffer.append(c);
             int count = Math.max(0, Math.min(event.getCommittedCharacterCount(), buffer.length()));
             committed = buffer.substring(0, count);
             composed = buffer.substring(count);
@@ -1526,8 +1578,10 @@ final class HexGrid extends JTable {
         if (result.status() == TextCommit.Status.REJECTED) return;
         if (result.byteLength() > 0) {
             long next = index + result.byteLength();
-            if (next < session.size()) reveal(next);
-            else reveal(session.size() - 1);
+            if (next < session.size())
+                reveal(next);
+            else
+                reveal(session.size() - 1);
         }
         onChange.run();
     }
@@ -1545,15 +1599,22 @@ final class HexGrid extends JTable {
         }
 
         public TextHitInfo getLocationOffset(int x, int y) { return null; }
+
         public int getInsertPositionOffset() { return 0; }
-        public AttributedCharacterIterator getCommittedText(int begin, int end, AttributedCharacterIterator.Attribute[] attributes) {
+
+        public AttributedCharacterIterator getCommittedText(int begin, int end,
+                AttributedCharacterIterator.Attribute[] attributes) {
             return null;
         }
+
         public int getCommittedTextLength() { return 0; }
+
         public AttributedCharacterIterator getSelectedText(AttributedCharacterIterator.Attribute[] attributes) {
             return null;
         }
-        public AttributedCharacterIterator cancelLatestCommittedText(AttributedCharacterIterator.Attribute[] attributes) {
+
+        public AttributedCharacterIterator cancelLatestCommittedText(
+                AttributedCharacterIterator.Attribute[] attributes) {
             return null;
         }
     }

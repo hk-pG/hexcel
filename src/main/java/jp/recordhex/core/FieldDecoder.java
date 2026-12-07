@@ -40,8 +40,8 @@ final class FieldDecoder {
         if (padding == 1 && nibble(record, field.start(), 0) != 0) return -1;
         int sign = nibble(record, field.start(), field.digits() + padding);
         return switch (sign) {
-            case 0xC, 0xD, 0xF -> sign;
-            default -> -1;
+        case 0xC, 0xD, 0xF -> sign;
+        default -> -1;
         };
     }
 

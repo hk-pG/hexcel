@@ -27,10 +27,11 @@ class SaveIo {
                 StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
             ByteBuffer buf = ByteBuffer.allocate(64 * 1024);
             long size = bytes.size();
-            for (long index = 0; index < size; ) {
+            for (long index = 0; index < size;) {
                 buf.clear();
                 int n = (int) Math.min(buf.capacity(), size - index);
-                for (int i = 0; i < n; i++) buf.put(bytes.get(index + i));
+                for (int i = 0; i < n; i++)
+                    buf.put(bytes.get(index + i));
                 buf.flip();
                 while (buf.hasRemaining()) {
                     if (channel.write(buf) == 0) throw new IOException("一時ファイルに書き込めません");

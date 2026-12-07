@@ -57,7 +57,8 @@ public class HealthSummary {
                     long total = missed + covered;
                     String pct = total == 0 ? "n/a" : String.format(Locale.US, "%.2f%%", covered * 100.0 / total);
                     out.append(String.format(
-                            Locale.US, "  %-12s %7s  (covered %d / %d)%n", type.toLowerCase(Locale.US), pct, covered, total));
+                            Locale.US, "  %-12s %7s  (covered %d / %d)%n", type.toLowerCase(Locale.US), pct, covered,
+                            total));
                 }
             }
         }
@@ -210,7 +211,8 @@ public class HealthSummary {
             }
             counters.put(
                     element.getAttribute("type"),
-                    new long[] {Long.parseLong(element.getAttribute("missed")), Long.parseLong(element.getAttribute("covered"))});
+                    new long[] { Long.parseLong(element.getAttribute("missed")),
+                            Long.parseLong(element.getAttribute("covered")) });
         }
         return counters;
     }

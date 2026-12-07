@@ -18,14 +18,16 @@ final class GridRowHeader extends JComponent {
         repaint();
     }
 
-    @Override public Dimension getPreferredSize() {
+    @Override
+    public Dimension getPreferredSize() {
         var font = grid.getTableHeader().getFont();
         int digits = Long.toString(Math.max(1, grid.recordCount())).length();
         int digitWidth = "0123456789".chars().map(getFontMetrics(font)::charWidth).max().orElseThrow();
         return new Dimension(digits * digitWidth + 2 * PADDING, grid.getPreferredSize().height);
     }
 
-    @Override protected void paintComponent(Graphics g) {
+    @Override
+    protected void paintComponent(Graphics g) {
         Rectangle clip = g.getClipBounds();
         g.setColor(grid.getTableHeader().getBackground());
         g.fillRect(clip.x, clip.y, clip.width, clip.height);

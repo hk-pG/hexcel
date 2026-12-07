@@ -21,14 +21,21 @@ import static org.junit.jupiter.api.Assertions.*;
 /** End-to-end saved-layout behaviour through production ReviewApp; storage is injected. */
 class LayoutReviewAppTest {
 
-    @TempDir Path dir;
+    @TempDir
+    Path dir;
 
-    interface Body { void run() throws Exception; }
+    interface Body {
+        void run() throws Exception;
+    }
 
     private static void onEdt(Body body) throws Exception {
         Throwable[] thrown = new Throwable[1];
         SwingUtilities.invokeAndWait(() -> {
-            try { body.run(); } catch (Throwable t) { thrown[0] = t; }
+            try {
+                body.run();
+            } catch (Throwable t) {
+                thrown[0] = t;
+            }
         });
         if (thrown[0] != null) {
             if (thrown[0] instanceof Exception e) throw e;
@@ -50,7 +57,8 @@ class LayoutReviewAppTest {
 
     // ---- save + restart + auto-apply + key matching ----
 
-    @Test void width80JapaneseNameSavedAndAutoAppliedAfterRestartFromAnotherFolder() throws Exception {
+    @Test
+    void width80JapaneseNameSavedAndAutoAppliedAfterRestartFromAnotherFolder() throws Exception {
         Path storeFile = dir.resolve("settings").resolve("layouts.properties");
         Path folderA = dir.resolve("a");
         Path folderB = dir.resolve("b");
@@ -69,8 +77,8 @@ class LayoutReviewAppTest {
             app1[0].openPath(ordersA);
             HexGrid grid = app1[0].grid();
             grid.rewrap(80);
-            grid.setColumnName(4, "種別");        // 5th column
-            grid.setColumnName(9, "種別");        // same name allowed
+            grid.setColumnName(4, "種別"); // 5th column
+            grid.setColumnName(9, "種別"); // same name allowed
             app1[0].menuItem("レイアウトを保存").doClick();
         });
         assertTrue(store.find("orders.bin").isPresent());
@@ -83,7 +91,7 @@ class LayoutReviewAppTest {
         ReviewApp[] app2 = new ReviewApp[1];
         onEdt(() -> {
             app2[0] = app(new LayoutDialogs(), new LayoutStore(storeFile));
-            app2[0].openPath(ordersB);            // same file name, different folder
+            app2[0].openPath(ordersB); // same file name, different folder
         });
         onEdt(() -> {
             HexGrid grid = app2[0].grid();
@@ -94,7 +102,8 @@ class LayoutReviewAppTest {
         });
     }
 
-    @Test void keyIsCaseSensitiveAndExtensionMattersAndDifferentNameNotApplied() throws Exception {
+    @Test
+    void keyIsCaseSensitiveAndExtensionMattersAndDifferentNameNotApplied() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         java.util.TreeMap<Integer, String> names = new java.util.TreeMap<>();
@@ -119,7 +128,10 @@ class LayoutReviewAppTest {
     private void assertAutoApplied(Path storeFile, Path target, boolean expected) throws Exception {
         Files.write(target, new byte[64]);
         ReviewApp[] app = new ReviewApp[1];
-        onEdt(() -> { app[0] = app(new LayoutDialogs(), new LayoutStore(storeFile)); app[0].openPath(target); });
+        onEdt(() -> {
+            app[0] = app(new LayoutDialogs(), new LayoutStore(storeFile));
+            app[0].openPath(target);
+        });
         onEdt(() -> {
             HexGrid grid = app[0].grid();
             if (expected) {
@@ -134,7 +146,8 @@ class LayoutReviewAppTest {
 
     // ---- saved-layout pull-down: search + apply to differently named file, nothing else changes ----
 
-    @Test void searchablePullDownAppliesToDifferentlyNamedFileWithoutChangingSavedOrOtherTabs() throws Exception {
+    @Test
+    void searchablePullDownAppliesToDifferentlyNamedFileWithoutChangingSavedOrOtherTabs() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         java.util.TreeMap<Integer, String> names = new java.util.TreeMap<>(Map.of(4, "種別", 0, "ID"));
@@ -148,7 +161,7 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openPath(other);
-            app[0].openPath(current);   // new tab, no auto match
+            app[0].openPath(current); // new tab, no auto match
         });
 
         // capture state of the OTHER tab to prove it is untouched
@@ -161,7 +174,7 @@ class LayoutReviewAppTest {
 
         // the dialog receives all layouts; searchable filtering is exercised against the store
         dialogs.chooseSavedLayout = layouts -> {
-            List<SavedLayout> filtered = LayoutStore.filter(layouts, "ORD");   // case-insensitive partial
+            List<SavedLayout> filtered = LayoutStore.filter(layouts, "ORD"); // case-insensitive partial
             assertEquals(1, filtered.size());
             assertEquals("orders.bin", filtered.get(0).key());
             return filtered.get(0);
@@ -189,7 +202,8 @@ class LayoutReviewAppTest {
         });
     }
 
-    @Test void preservesFieldsWhenAutomaticallyOrManuallyAppliedLayoutsAreResaved() throws Exception {
+    @Test
+    void preservesFieldsWhenAutomaticallyOrManuallyAppliedLayoutsAreResaved() throws Exception {
         var fields = List.of(new LayoutField("種別", 1, 2, LayoutField.Type.TEXT, 0, 0));
         LayoutStore store = new LayoutStore(dir.resolve("layouts.properties"));
         store.saveLayout(new SavedLayout("orders.bin", 16, new java.util.TreeMap<>(), fields));
@@ -214,7 +228,8 @@ class LayoutReviewAppTest {
 
     // ---- same-key overwrite confirmation ----
 
-    @Test void reSavingSameKeyAsksConfirmationAndCancelKeepsOldLayout() throws Exception {
+    @Test
+    void reSavingSameKeyAsksConfirmationAndCancelKeepsOldLayout() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         Path orders = file("orders.bin");
@@ -224,7 +239,7 @@ class LayoutReviewAppTest {
             app[0] = app(dialogs, store);
             app[0].openPath(orders);
             app[0].grid().rewrap(16);
-            app[0].menuItem("レイアウトを保存").doClick();   // first save, no prompt
+            app[0].menuItem("レイアウトを保存").doClick(); // first save, no prompt
         });
         assertEquals(0, dialogs.overwriteAsks);
         assertEquals(16, store.find("orders.bin").orElseThrow().width());
@@ -253,7 +268,8 @@ class LayoutReviewAppTest {
     // default of dialogs used above: cancel. Track counts.
     // ---- re-selecting an already-open tab keeps working settings ----
 
-    @Test void reSelectingExistingTabKeepsWorkingSettingsNotReApplied() throws Exception {
+    @Test
+    void reSelectingExistingTabKeepsWorkingSettingsNotReApplied() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         java.util.TreeMap<Integer, String> names = new java.util.TreeMap<>(Map.of(0, "種別"));
@@ -262,14 +278,17 @@ class LayoutReviewAppTest {
         Path orders = file("orders.bin");
         Path other = file("other.bin");
         ReviewApp[] app = new ReviewApp[1];
-        onEdt(() -> { app[0] = app(new LayoutDialogs(), store); app[0].openPath(orders); });
-        onEdt(() -> assertEquals(16, app[0].grid().getColumnCount()));   // auto-applied on open
+        onEdt(() -> {
+            app[0] = app(new LayoutDialogs(), store);
+            app[0].openPath(orders);
+        });
+        onEdt(() -> assertEquals(16, app[0].grid().getColumnCount())); // auto-applied on open
 
         // user changes working settings in the tab
         onEdt(() -> {
             app[0].grid().rewrap(32);
             app[0].grid().setColumnName(0, "変更");
-            app[0].openPath(other);     // move away
+            app[0].openPath(other); // move away
         });
         // re-select existing tab: openPath finds existing; also re-select via select()
         onEdt(() -> app[0].openPath(orders));
@@ -281,7 +300,8 @@ class LayoutReviewAppTest {
 
     // ---- corrupted settings ----
 
-    @Test void corruptedSettingsReportsReasonAndFileStillOpensWithCurrentSettings() throws Exception {
+    @Test
+    void corruptedSettingsReportsReasonAndFileStillOpensWithCurrentSettings() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         Files.writeString(storeFile, "this is not a valid layouts file\nversion=oops\n");
         Path orders = file("orders.bin");
@@ -289,7 +309,7 @@ class LayoutReviewAppTest {
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
             app[0] = app(dialogs, new LayoutStore(storeFile));
-            app[0].openPath(orders);    // must not throw
+            app[0].openPath(orders); // must not throw
         });
         onEdt(() -> {
             assertEquals(1, app[0].tabCount(), "file opened anyway");
@@ -302,14 +322,16 @@ class LayoutReviewAppTest {
 
     // ---- write failure ----
 
-    @Test void layoutWriteFailureReportsAndKeepsExistingSettings() throws Exception {
+    @Test
+    void layoutWriteFailureReportsAndKeepsExistingSettings() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore real = new LayoutStore(storeFile);
         real.saveLayout(SavedLayout.ofWidth("x.bin", 16));
         byte[] before = Files.readAllBytes(storeFile);
 
         LayoutStore failing = new LayoutStore(storeFile) {
-            @Override protected void replace(Path temp, Path target) throws IOException {
+            @Override
+            protected void replace(Path temp, Path target) throws IOException {
                 throw new IOException("injected write failure");
             }
         };
@@ -331,14 +353,15 @@ class LayoutReviewAppTest {
 
     // ---- unnamed sample ----
 
-    @Test void unnamedSampleCannotSaveUntilFileNameDetermined() throws Exception {
+    @Test
+    void unnamedSampleCannotSaveUntilFileNameDetermined() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         LayoutDialogs dialogs = new LayoutDialogs();
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
-            app[0].openSample();      // no file name
+            app[0].openSample(); // no file name
             app[0].menuItem("レイアウトを保存").doClick();
         });
         assertFalse(dialogs.errors.isEmpty(), "reported");
@@ -346,7 +369,8 @@ class LayoutReviewAppTest {
         assertFalse(Files.exists(storeFile));
     }
 
-    @Test void afterDataSaveAsUnnamedSampleGetsNameThenLayoutCanBeSaved() throws Exception {
+    @Test
+    void afterDataSaveAsUnnamedSampleGetsNameThenLayoutCanBeSaved() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         LayoutDialogs dialogs = new LayoutDialogs();
@@ -355,7 +379,7 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openSample();
-            app[0].session().save(target);   // give the sample a file name
+            app[0].session().save(target); // give the sample a file name
             app[0].menuItem("レイアウトを保存").doClick();
         });
         assertTrue(store.find("named.bin").isPresent(), "layout saved once name determined");
@@ -365,7 +389,8 @@ class LayoutReviewAppTest {
 
     // ---- data-save independence ----
 
-    @Test void dataSaveAsDoesNotDuplicateOrChangeLayout() throws Exception {
+    @Test
+    void dataSaveAsDoesNotDuplicateOrChangeLayout() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         Path orders = file("orders.bin");
@@ -375,7 +400,7 @@ class LayoutReviewAppTest {
             app[0] = app(dialogs, store);
             app[0].openPath(orders);
             app[0].grid().rewrap(16);
-            app[0].menuItem("レイアウトを保存").doClick();   // layout saved under orders.bin
+            app[0].menuItem("レイアウトを保存").doClick(); // layout saved under orders.bin
         });
         assertEquals(1, store.load().layouts().size());
         // data save-as to a different name must NOT create a layout for it
@@ -389,7 +414,8 @@ class LayoutReviewAppTest {
 
     // ---- layout ops never change data / unsaved / history ----
 
-    @Test void layoutSaveAndApplyLeaveDataUnsavedAndHistoryUntouched() throws Exception {
+    @Test
+    void layoutSaveAndApplyLeaveDataUnsavedAndHistoryUntouched() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         Path orders = file("orders.bin");
@@ -409,7 +435,7 @@ class LayoutReviewAppTest {
             long revision = app[0].session().revision();
             long size = app[0].session().size();
             app[0].grid().setColumnName(4, "種別");
-            app[0].menuItem("レイアウトを保存").doClick();   // save layout
+            app[0].menuItem("レイアウトを保存").doClick(); // save layout
             assertEquals(revision, app[0].session().revision());
             assertEquals(size, app[0].session().size());
             assertTrue(app[0].session().dirty(), "still unsaved after layout save");
@@ -428,7 +454,8 @@ class LayoutReviewAppTest {
 
     // ---- only names inside saved width are persisted; retained out-of-range not saved ----
 
-    @Test void savedLayoutKeepsOnlyNamesWithinSavedWidth() throws Exception {
+    @Test
+    void savedLayoutKeepsOnlyNamesWithinSavedWidth() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         Path orders = file("orders.bin");
@@ -439,9 +466,9 @@ class LayoutReviewAppTest {
             app[0].grid().rewrap(80);
             app[0].grid().setColumnName(3, "keep");
             app[0].grid().setColumnName(70, "outside");
-            app[0].grid().rewrap(8);            // shrink: col3 in range; col70 retained in tab...
+            app[0].grid().rewrap(8); // shrink: col3 in range; col70 retained in tab...
             assertEquals("outside", app[0].grid().columnName(70));
-            app[0].menuItem("レイアウトを保存").doClick();  // ...but saved width is 8
+            app[0].menuItem("レイアウトを保存").doClick(); // ...but saved width is 8
         });
         SavedLayout saved = store.find("orders.bin").orElseThrow();
         assertEquals(8, saved.width());
@@ -452,7 +479,8 @@ class LayoutReviewAppTest {
 
     // ---- existing open entries integration: DnD + startup-style openPath ----
 
-    @Test void autoApplyUsesSameDecisionForMenuStartupAndDnD() throws Exception {
+    @Test
+    void autoApplyUsesSameDecisionForMenuStartupAndDnD() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         store.saveLayout(new SavedLayout("orders.bin", 16, new java.util.TreeMap<>(Map.of(0, "ID"))));
@@ -480,7 +508,8 @@ class LayoutReviewAppTest {
 
     // ---- saved layout overrides inherited record length for a new tab ----
 
-    @Test void savedLayoutOverridesInheritedWidthAndDefault() throws Exception {
+    @Test
+    void savedLayoutOverridesInheritedWidthAndDefault() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         store.saveLayout(SavedLayout.ofWidth("orders.bin", 16));
@@ -491,7 +520,7 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             app[0] = app(new LayoutDialogs(), store);
             app[0].openPath(existing);
-            app[0].grid().rewrap(33);   // current tab width 33; new orders tab would inherit 33
+            app[0].grid().rewrap(33); // current tab width 33; new orders tab would inherit 33
         });
         onEdt(() -> app[0].openPath(orders));
         onEdt(() -> assertEquals(16, app[0].grid().getColumnCount(), "saved layout wins over inherited"));
@@ -499,7 +528,8 @@ class LayoutReviewAppTest {
 
     // ---- no saved match → existing open behaviour ----
 
-    @Test void noMatchKeepsExistingOpenBehaviour() throws Exception {
+    @Test
+    void noMatchKeepsExistingOpenBehaviour() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         store.saveLayout(SavedLayout.ofWidth("orders.bin", 16));
@@ -508,10 +538,10 @@ class LayoutReviewAppTest {
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
             app[0] = app(new LayoutDialogs(), store);
-            app[0].openPath(orders);     // applies saved 16
-            app[0].grid().rewrap(33);    // current tab 33
+            app[0].openPath(orders); // applies saved 16
+            app[0].grid().rewrap(33); // current tab 33
         });
-        onEdt(() -> app[0].openPath(plain));  // no match for plain.bin → inherit current (33)
+        onEdt(() -> app[0].openPath(plain)); // no match for plain.bin → inherit current (33)
         onEdt(() -> assertEquals(33, app[0].grid().getColumnCount()));
     }
 
@@ -521,18 +551,29 @@ class LayoutReviewAppTest {
         final List<String> errors = new ArrayList<>();
         final List<String> notices = new ArrayList<>();
         int overwriteAsks;
-        boolean confirmOverwriteLayout = false;   // cancel overwrite by default for the cancel test
+        boolean confirmOverwriteLayout = false; // cancel overwrite by default for the cancel test
         java.util.function.Function<List<SavedLayout>, SavedLayout> chooseSavedLayout = layouts -> null;
 
         public Path chooseOpen() { return null; }
+
         public Path chooseSave(Path suggested) { return null; }
+
         public boolean confirmOverwrite(Path target) { return true; }
+
         public CloseChoice confirmClose(String name) { return CloseChoice.DISCARD; }
+
         public boolean offerAlternateSave() { return false; }
+
         public void error(String title, String message) { errors.add(title + " " + message); }
+
         public void notice(String title, String message, boolean warning) { notices.add(title + " " + message); }
+
         public String editColumnName(int column, String current) { return null; }
-        @Override public boolean confirmLayoutOverwrite(String key) { overwriteAsks++; return confirmOverwriteLayout; }
-        @Override public SavedLayout chooseSavedLayout(List<SavedLayout> layouts) { return chooseSavedLayout.apply(layouts); }
+
+        @Override
+        public boolean confirmLayoutOverwrite(String key) { overwriteAsks++; return confirmOverwriteLayout; }
+
+        @Override
+        public SavedLayout chooseSavedLayout(List<SavedLayout> layouts) { return chooseSavedLayout.apply(layouts); }
     }
 }

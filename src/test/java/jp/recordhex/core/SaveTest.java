@@ -15,9 +15,10 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SaveTest {
-    @Test void savedFileInheritsOriginalMode(@TempDir Path dir) throws Exception {
+    @Test
+    void savedFileInheritsOriginalMode(@TempDir Path dir) throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"));
-        Path original = Files.write(dir.resolve("original"), new byte[]{1});
+        Path original = Files.write(dir.resolve("original"), new byte[] { 1 });
         Path copy = dir.resolve("copy");
         Path existing = Files.createFile(dir.resolve("existing"));
         var originalMode = java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--");
@@ -36,22 +37,24 @@ class SaveTest {
 
         Path loose = Files.createFile(dir.resolve("loose"));
         Files.setPosixFilePermissions(loose, destinationMode);
-        try (var session = new EditSession(ByteSource.of(new byte[] {1}), new java.awt.datatransfer.Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(new byte[] { 1 }),
+                new java.awt.datatransfer.Clipboard("test"))) {
             session.overwrite(0, (byte) 2);
             session.save(loose);
         }
         assertEquals(destinationMode, Files.getPosixFilePermissions(loose));
     }
 
-    @Test void saveUpdatesBaselineAndKeepsUndo(@TempDir Path temp) throws Exception {
-        byte[] initial = {0, 1, 2, 3};
+    @Test
+    void saveUpdatesBaselineAndKeepsUndo(@TempDir Path temp) throws Exception {
+        byte[] initial = { 0, 1, 2, 3 };
         Path path = Files.write(temp.resolve("a.bin"), initial);
         try (var session = open(path)) {
             session.overwrite(1, (byte) 0x41);
             session.overwrite(1, (byte) 0x42);
             session.save(path);
             assertEquals(path.toAbsolutePath().normalize(), session.file());
-            assertArrayEquals(new byte[] {0, 0x42, 2, 3}, Files.readAllBytes(path));
+            assertArrayEquals(new byte[] { 0, 0x42, 2, 3 }, Files.readAllBytes(path));
             assertFalse(session.dirty());
             assertFalse(session.changed(1));
 
@@ -68,18 +71,19 @@ class SaveTest {
             assertEquals(1L, session.undo());
             assertEquals(1L, session.redo());
             assertFalse(session.dirty());
-            assertArrayEquals(new byte[] {0, 0x42, 2, 3}, Files.readAllBytes(path));
+            assertArrayEquals(new byte[] { 0, 0x42, 2, 3 }, Files.readAllBytes(path));
         }
         try (var again = open(path)) {
-            assertArrayEquals(new byte[] {0, 0x42, 2, 3}, bytes(again));
+            assertArrayEquals(new byte[] { 0, 0x42, 2, 3 }, bytes(again));
             assertFalse(again.dirty());
             again.overwrite(1, (byte) 0x42);
             assertFalse(again.dirty());
         }
     }
 
-    @Test void secondSaveMovesTheBaseline(@TempDir Path temp) throws Exception {
-        Path path = Files.write(temp.resolve("a.bin"), new byte[] {0, 1});
+    @Test
+    void secondSaveMovesTheBaseline(@TempDir Path temp) throws Exception {
+        Path path = Files.write(temp.resolve("a.bin"), new byte[] { 0, 1 });
         try (var session = open(path)) {
             session.overwrite(0, (byte) 0x41);
             session.save(path);
@@ -100,8 +104,9 @@ class SaveTest {
         }
     }
 
-    @Test void failedWriteAndReplaceLeaveTheFileAndHistory(@TempDir Path temp) throws Exception {
-        byte[] initial = {9, 8, 7, 6, 5};
+    @Test
+    void failedWriteAndReplaceLeaveTheFileAndHistory(@TempDir Path temp) throws Exception {
+        byte[] initial = { 9, 8, 7, 6, 5 };
         Path path = Files.write(temp.resolve("a.bin"), initial);
         try (var session = open(path)) {
             session.overwrite(0, (byte) 1);
@@ -110,9 +115,10 @@ class SaveTest {
             byte[] edited = bytes(session);
 
             IOException write = assertThrows(IOException.class, () -> session.save(path, new SaveIo() {
-                @Override void write(Path file, LogicalBytes bytes) throws IOException {
+                @Override
+                void write(Path file, LogicalBytes bytes) throws IOException {
                     assertEquals(path.getParent().toAbsolutePath().normalize(), file.getParent());
-                    Files.write(file, new byte[] {1, 2, 3});
+                    Files.write(file, new byte[] { 1, 2, 3 });
                     throw new IOException("書き込み途中");
                 }
             }));
@@ -124,7 +130,8 @@ class SaveTest {
             assertArrayEquals(edited, bytes(session));
 
             IOException replace = assertThrows(IOException.class, () -> session.save(path, new SaveIo() {
-                @Override void replace(Path file, Path target) throws IOException {
+                @Override
+                void replace(Path file, Path target) throws IOException {
                     assertArrayEquals(edited, Files.readAllBytes(file));
                     assertEquals(target.getParent(), file.getParent());
                     throw new IOException("置換に失敗");
@@ -135,7 +142,8 @@ class SaveTest {
 
             AtomicReplaceException unsupported = assertThrows(AtomicReplaceException.class,
                     () -> session.save(path, new SaveIo() {
-                        @Override void replace(Path file, Path target) throws IOException {
+                        @Override
+                        void replace(Path file, Path target) throws IOException {
                             throw new AtomicReplaceException(
                                     new AtomicMoveNotSupportedException(file.toString(), target.toString(), "test"));
                         }
@@ -154,8 +162,9 @@ class SaveTest {
         }
     }
 
-    @Test void saveAfterInsertThenUndoRedoAndReopen(@TempDir Path temp) throws Exception {
-        byte[] initial = {1, 2, 3, 4, 5, 6};
+    @Test
+    void saveAfterInsertThenUndoRedoAndReopen(@TempDir Path temp) throws Exception {
+        byte[] initial = { 1, 2, 3, 4, 5, 6 };
         Path path = Files.write(temp.resolve("a.bin"), initial);
         try (var session = open(path)) {
             assertEquals(4L, session.insertRecord(0, 4));
@@ -165,7 +174,8 @@ class SaveTest {
             session.save(path);
             assertArrayEquals(once, Files.readAllBytes(path));
             assertFalse(session.dirty());
-            for (int i = 0; i < once.length; i++) assertFalse(session.changed(i));
+            for (int i = 0; i < once.length; i++)
+                assertFalse(session.changed(i));
 
             assertEquals(4L, session.redo());
             assertTrue(session.dirty());
@@ -181,34 +191,36 @@ class SaveTest {
             session.undo();
             assertArrayEquals(initial, bytes(session));
             assertTrue(session.dirty());
-            for (int i = 0; i < initial.length; i++) assertFalse(session.changed(i), Integer.toString(i));
+            for (int i = 0; i < initial.length; i++)
+                assertFalse(session.changed(i), Integer.toString(i));
             assertEquals(4L, session.redo());
             assertArrayEquals(once, bytes(session));
             assertFalse(session.dirty());
         }
         try (var again = open(path)) {
-            assertArrayEquals(new byte[] {1, 2, 3, 4, 0x20, 0x20, 0x20, 0x20, 5, 6}, bytes(again));
+            assertArrayEquals(new byte[] { 1, 2, 3, 4, 0x20, 0x20, 0x20, 0x20, 5, 6 }, bytes(again));
             assertFalse(again.dirty());
         }
     }
 
-    @Test void savedInsertRestoresUndoneEditsBeforeTheyAreRedone(@TempDir Path temp) throws Exception {
-        Path path = Files.write(temp.resolve("a.bin"), new byte[] {1, 2, 3, 4});
+    @Test
+    void savedInsertRestoresUndoneEditsBeforeTheyAreRedone(@TempDir Path temp) throws Exception {
+        Path path = Files.write(temp.resolve("a.bin"), new byte[] { 1, 2, 3, 4 });
         try (var session = open(path)) {
             session.insertRecord(0, 4);
             session.overwrite(4, (byte) 0x41);
             session.save(path);
-            assertArrayEquals(new byte[] {1, 2, 3, 4, 0x41, 0x20, 0x20, 0x20}, Files.readAllBytes(path));
+            assertArrayEquals(new byte[] { 1, 2, 3, 4, 0x41, 0x20, 0x20, 0x20 }, Files.readAllBytes(path));
 
             session.undo();
             assertEquals(0x20, session.get(4));
             assertTrue(session.changed(4));
             assertFalse(session.changed(5));
             session.undo();
-            assertArrayEquals(new byte[] {1, 2, 3, 4}, bytes(session));
+            assertArrayEquals(new byte[] { 1, 2, 3, 4 }, bytes(session));
             assertTrue(session.dirty());
             session.redo();
-            assertArrayEquals(new byte[] {1, 2, 3, 4, 0x20, 0x20, 0x20, 0x20}, bytes(session));
+            assertArrayEquals(new byte[] { 1, 2, 3, 4, 0x20, 0x20, 0x20, 0x20 }, bytes(session));
             assertTrue(session.changed(4));
             assertFalse(session.changed(7));
             session.redo();
@@ -223,8 +235,9 @@ class SaveTest {
         }
     }
 
-    @Test void insertAfterSaveDoesNotColorMovedBytes(@TempDir Path temp) throws Exception {
-        byte[] initial = {1, 2, 3, 4, 5, 6, 7, 8};
+    @Test
+    void insertAfterSaveDoesNotColorMovedBytes(@TempDir Path temp) throws Exception {
+        byte[] initial = { 1, 2, 3, 4, 5, 6, 7, 8 };
         Path path = Files.write(temp.resolve("a.bin"), initial);
         try (var session = open(path)) {
             session.overwrite(1, (byte) 9);
@@ -247,13 +260,14 @@ class SaveTest {
         }
     }
 
-    @Test void shortRowSaveAgreesWithReopen(@TempDir Path temp) throws Exception {
-        Path path = Files.write(temp.resolve("a.bin"), new byte[] {1, 2});
+    @Test
+    void shortRowSaveAgreesWithReopen(@TempDir Path temp) throws Exception {
+        Path path = Files.write(temp.resolve("a.bin"), new byte[] { 1, 2 });
         try (var session = open(path)) {
             session.insertRecord(0, 4);
             assertEquals(8, session.size());
             session.save(path);
-            assertArrayEquals(new byte[] {1, 2, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20}, Files.readAllBytes(path));
+            assertArrayEquals(new byte[] { 1, 2, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20 }, Files.readAllBytes(path));
         }
         try (var again = open(path)) {
             assertEquals(8, again.size());
@@ -261,16 +275,17 @@ class SaveTest {
         }
     }
 
-    @Test void undoneInsertKeepsItsPlaceAfterALaterSave(@TempDir Path temp) throws Exception {
-        Path path = Files.write(temp.resolve("a.bin"), new byte[] {1, 2, 3, 4});
+    @Test
+    void undoneInsertKeepsItsPlaceAfterALaterSave(@TempDir Path temp) throws Exception {
+        Path path = Files.write(temp.resolve("a.bin"), new byte[] { 1, 2, 3, 4 });
         try (var session = open(path)) {
             session.insertRecord(0, 2);
             session.insertRecord(0, 2);
             session.undo();
             session.save(path);
-            assertArrayEquals(new byte[] {1, 2, 0x20, 0x20, 3, 4}, bytes(session));
+            assertArrayEquals(new byte[] { 1, 2, 0x20, 0x20, 3, 4 }, bytes(session));
             session.redo();
-            assertArrayEquals(new byte[] {1, 2, 0x20, 0x20, 0x20, 0x20, 3, 4}, bytes(session));
+            assertArrayEquals(new byte[] { 1, 2, 0x20, 0x20, 0x20, 0x20, 3, 4 }, bytes(session));
             assertTrue(session.changed(2));
             assertFalse(session.changed(0));
             assertFalse(session.changed(6));
@@ -279,15 +294,17 @@ class SaveTest {
         }
     }
 
-    @Test void saveAsLeavesTheOriginalAndRetryReplacesAnotherFile(@TempDir Path temp) throws Exception {
-        byte[] original = {1, 2, 3};
-        byte[] other = {9, 9};
+    @Test
+    void saveAsLeavesTheOriginalAndRetryReplacesAnotherFile(@TempDir Path temp) throws Exception {
+        byte[] original = { 1, 2, 3 };
+        byte[] other = { 9, 9 };
         Path source = Files.write(temp.resolve("a.bin"), original);
         Path otherFile = Files.write(temp.resolve("b.bin"), other);
         try (var session = open(source)) {
             session.overwrite(0, (byte) 7);
             assertThrows(IOException.class, () -> session.save(otherFile, new SaveIo() {
-                @Override void replace(Path file, Path target) throws IOException {
+                @Override
+                void replace(Path file, Path target) throws IOException {
                     throw new IOException("置換に失敗");
                 }
             }));
@@ -299,29 +316,30 @@ class SaveTest {
             Path created = temp.resolve("c.bin");
             session.save(created);
             assertArrayEquals(original, Files.readAllBytes(source));
-            assertArrayEquals(new byte[] {7, 2, 3}, Files.readAllBytes(created));
+            assertArrayEquals(new byte[] { 7, 2, 3 }, Files.readAllBytes(created));
             assertEquals(created.toAbsolutePath().normalize(), session.file());
             assertFalse(session.dirty());
 
             session.overwrite(1, (byte) 8);
             session.save(otherFile);
             assertArrayEquals(original, Files.readAllBytes(source));
-            assertArrayEquals(new byte[] {7, 8, 3}, Files.readAllBytes(otherFile));
+            assertArrayEquals(new byte[] { 7, 8, 3 }, Files.readAllBytes(otherFile));
             assertFalse(session.dirty());
             session.undo();
             assertEquals(2, session.get(1));
             assertTrue(session.dirty());
-            assertArrayEquals(new byte[] {7, 8, 3}, Files.readAllBytes(otherFile));
+            assertArrayEquals(new byte[] { 7, 8, 3 }, Files.readAllBytes(otherFile));
         }
     }
 
-    @Test void emptyInsertAndBlockSizedEditRoundTrip(@TempDir Path temp) throws Exception {
+    @Test
+    void emptyInsertAndBlockSizedEditRoundTrip(@TempDir Path temp) throws Exception {
         Path empty = temp.resolve("empty.bin");
         Files.write(empty, new byte[0]);
         try (var session = open(empty)) {
             session.insertRecord(0, 4);
             session.save(empty);
-            assertArrayEquals(new byte[] {0x20, 0x20, 0x20, 0x20}, Files.readAllBytes(empty));
+            assertArrayEquals(new byte[] { 0x20, 0x20, 0x20, 0x20 }, Files.readAllBytes(empty));
             session.undo();
             assertEquals(0, session.size());
             assertTrue(session.dirty());
@@ -346,9 +364,10 @@ class SaveTest {
         }
     }
 
-    @Test void spilledHistorySurvivesSave(@TempDir Path temp) throws Exception {
+    @Test
+    void spilledHistorySurvivesSave(@TempDir Path temp) throws Exception {
         Path spill = temp.resolve("history");
-        Path path = Files.write(temp.resolve("a.bin"), new byte[] {1, 2, 3, 4, 5, 6, 7, 8});
+        Path path = Files.write(temp.resolve("a.bin"), new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
         try (var session = new EditSession(ByteSource.open(path), new java.awt.datatransfer.Clipboard("test"),
                 0, Integer.MAX_VALUE, spill)) {
             session.bind(path);
@@ -371,8 +390,9 @@ class SaveTest {
         }
     }
 
-    @Test void saveThroughASymbolicLinkReplacesTheTarget(@TempDir Path temp) throws Exception {
-        Path real = Files.write(temp.resolve("real.bin"), new byte[] {1, 2, 3, 4});
+    @Test
+    void saveThroughASymbolicLinkReplacesTheTarget(@TempDir Path temp) throws Exception {
+        Path real = Files.write(temp.resolve("real.bin"), new byte[] { 1, 2, 3, 4 });
         Path linkDir = Files.createDirectory(temp.resolve("links"));
         Path link = linkDir.resolve("link.bin");
         TestFileLinks.createOrSkip(link, real);
@@ -380,8 +400,8 @@ class SaveTest {
             session.overwrite(0, (byte) 9);
             session.save(link);
             assertTrue(Files.isSymbolicLink(link));
-            assertArrayEquals(new byte[] {9, 2, 3, 4}, Files.readAllBytes(real));
-            assertArrayEquals(new byte[] {9, 2, 3, 4}, bytes(session));
+            assertArrayEquals(new byte[] { 9, 2, 3, 4 }, Files.readAllBytes(real));
+            assertArrayEquals(new byte[] { 9, 2, 3, 4 }, bytes(session));
             assertFalse(session.dirty());
             assertFalse(session.changed(0));
             assertEquals(link.toAbsolutePath().normalize(), session.file());
@@ -390,32 +410,37 @@ class SaveTest {
         assertNoTemps(linkDir);
     }
 
-    @Test void reopenFailureAfterReplaceStillInstallsTheBaseline(@TempDir Path temp) throws Exception {
-        Path path = Files.write(temp.resolve("a.bin"), new byte[] {1, 2, 3, 4});
+    @Test
+    void reopenFailureAfterReplaceStillInstallsTheBaseline(@TempDir Path temp) throws Exception {
+        Path path = Files.write(temp.resolve("a.bin"), new byte[] { 1, 2, 3, 4 });
         try (var session = open(path)) {
             session.overwrite(0, (byte) 9);
             session.save(path, new SaveIo() {
                 private int opens;
 
-                @Override ByteSource open(Path file) throws IOException {
+                @Override
+                ByteSource open(Path file) throws IOException {
                     if (opens++ == 0) throw new IOException("開き直し");
                     return super.open(file);
                 }
             });
-            assertArrayEquals(new byte[] {9, 2, 3, 4}, Files.readAllBytes(path));
+            assertArrayEquals(new byte[] { 9, 2, 3, 4 }, Files.readAllBytes(path));
             assertEquals(9, session.get(0));
             assertFalse(session.dirty());
         }
     }
 
-    @Test void closingThePreviousSourceDoesNotUndoAFinishedReplace(@TempDir Path temp) throws Exception {
-        byte[] original = {1, 2, 3, 4};
+    @Test
+    void closingThePreviousSourceDoesNotUndoAFinishedReplace(@TempDir Path temp) throws Exception {
+        byte[] original = { 1, 2, 3, 4 };
         Path source = Files.write(temp.resolve("a.bin"), original);
         Path other = temp.resolve("b.bin");
         ByteSource raw = ByteSource.open(source);
         ByteSource closing = new ByteSource() {
             public long size() { return raw.size(); }
+
             public byte get(long index) { return raw.get(index); }
+
             public void close() throws IOException { throw new IOException("close"); }
         };
         try (var session = new EditSession(closing, new java.awt.datatransfer.Clipboard("test"))) {
@@ -423,7 +448,7 @@ class SaveTest {
             session.overwrite(0, (byte) 9);
             session.save(other);
             assertArrayEquals(original, Files.readAllBytes(source));
-            assertArrayEquals(new byte[] {9, 2, 3, 4}, Files.readAllBytes(other));
+            assertArrayEquals(new byte[] { 9, 2, 3, 4 }, Files.readAllBytes(other));
             assertEquals(9, session.get(0));
             assertFalse(session.dirty());
             assertEquals(other.toAbsolutePath().normalize(), session.file());
@@ -432,8 +457,9 @@ class SaveTest {
         }
     }
 
-    @Test void repeatingASavedInsertClearsTheUnsavedMark(@TempDir Path temp) throws Exception {
-        byte[] initial = {1, 2, 3, 4, 5, 6, 7, 8};
+    @Test
+    void repeatingASavedInsertClearsTheUnsavedMark(@TempDir Path temp) throws Exception {
+        byte[] initial = { 1, 2, 3, 4, 5, 6, 7, 8 };
         Path path = Files.write(temp.resolve("a.bin"), initial);
         try (var session = open(path)) {
             session.insertRecord(0, 4);
@@ -445,7 +471,8 @@ class SaveTest {
             session.insertRecord(0, 4);
             assertArrayEquals(saved, bytes(session));
             assertFalse(session.dirty());
-            for (int i = 0; i < saved.length; i++) assertFalse(session.changed(i), Integer.toString(i));
+            for (int i = 0; i < saved.length; i++)
+                assertFalse(session.changed(i), Integer.toString(i));
             session.undo();
             assertArrayEquals(initial, bytes(session));
             assertTrue(session.dirty());
@@ -462,7 +489,8 @@ class SaveTest {
         }
     }
 
-    @Test void firstUndoAfterSaveRestoresTheEditWhenAnInsertWasUndone(@TempDir Path temp) throws Exception {
+    @Test
+    void firstUndoAfterSaveRestoresTheEditWhenAnInsertWasUndone(@TempDir Path temp) throws Exception {
         byte[] initial = new byte[64];
         initial[3] = 0x30;
         Path path = Files.write(temp.resolve("sample.bin"), initial);
@@ -508,8 +536,9 @@ class SaveTest {
         }
     }
 
-    @Test void repeatingAnEditedInsertDoesNotMatchTheSavedBytes(@TempDir Path temp) throws Exception {
-        Path path = Files.write(temp.resolve("a.bin"), new byte[] {1, 2, 3, 4});
+    @Test
+    void repeatingAnEditedInsertDoesNotMatchTheSavedBytes(@TempDir Path temp) throws Exception {
+        Path path = Files.write(temp.resolve("a.bin"), new byte[] { 1, 2, 3, 4 });
         try (var session = open(path)) {
             session.insertRecord(0, 4);
             session.overwrite(4, (byte) 0x41);
@@ -524,8 +553,9 @@ class SaveTest {
         }
     }
 
-    @Test void failedSaveKeepsOriginalFileAndRedo(@TempDir Path temp) throws Exception {
-        byte[] initial = {4, 5, 6, 7};
+    @Test
+    void failedSaveKeepsOriginalFileAndRedo(@TempDir Path temp) throws Exception {
+        byte[] initial = { 4, 5, 6, 7 };
         Path path = Files.write(temp.resolve("a.bin"), initial);
         try (var session = open(path)) {
             session.overwrite(1, (byte) 0x11);
@@ -546,8 +576,9 @@ class SaveTest {
         }
     }
 
-    @Test void saveUndoAndMovedBytesMatchReferenceTape(@TempDir Path temp) throws Exception {
-        byte[] initial = {1, 2, 3, 4, 5, 6, 7, 8};
+    @Test
+    void saveUndoAndMovedBytesMatchReferenceTape(@TempDir Path temp) throws Exception {
+        byte[] initial = { 1, 2, 3, 4, 5, 6, 7, 8 };
         Path path = Files.write(temp.resolve("a.bin"), initial);
         var tape = new Tape(initial);
         var trace = new ArrayList<String>();
@@ -573,7 +604,8 @@ class SaveTest {
                 tape.undo();
             });
             assertTrue(session.dirty());
-            for (int i = 0; i < 8; i++) assertFalse(session.changed(i), "moved back " + i);
+            for (int i = 0; i < 8; i++)
+                assertFalse(session.changed(i), "moved back " + i);
             step = edit(trace, session, tape, step, "undo saved overwrite", () -> {
                 session.undo();
                 tape.undo();
@@ -648,7 +680,8 @@ class SaveTest {
         }
     }
 
-    private static int edit(ArrayList<String> trace, EditSession session, Tape tape, int step, String label, Step action)
+    private static int edit(ArrayList<String> trace, EditSession session, Tape tape, int step, String label,
+            Step action)
             throws Exception {
         trace.add(step + ":" + label);
         action.run();
@@ -664,48 +697,49 @@ class SaveTest {
 
     private static String randomStep(Random rng, EditSession session, Tape tape, Path path) throws IOException {
         return switch (rng.nextInt(6)) {
-            case 0 -> {
-                session.undo();
-                tape.undo();
-                yield "undo";
-            }
-            case 1 -> {
-                session.redo();
-                tape.redo();
-                yield "redo";
-            }
-            case 2 -> {
-                if (session.size() == 0) yield "skip";
-                int index = rng.nextInt((int) session.size());
-                byte value = (byte) rng.nextInt(6);
-                session.overwrite(index, value);
-                tape.overwrite(index, value);
-                yield "overwrite " + index + " " + value;
-            }
-            case 3 -> {
-                int width = 4;
-                long rows = session.size() == 0 ? 1 : (session.size() + width - 1) / width;
-                long row = session.size() == 0 ? 0 : rng.nextInt((int) rows);
-                session.insertRecord(row, width);
-                tape.insertRecord(row, width);
-                yield "insert " + row;
-            }
-            case 4 -> {
-                session.save(path);
-                tape.save();
-                yield "save";
-            }
-            default -> {
-                assertThrows(IOException.class, () -> session.save(path, writeFails()));
-                yield "fail";
-            }
+        case 0 -> {
+            session.undo();
+            tape.undo();
+            yield "undo";
+        }
+        case 1 -> {
+            session.redo();
+            tape.redo();
+            yield "redo";
+        }
+        case 2 -> {
+            if (session.size() == 0) yield "skip";
+            int index = rng.nextInt((int) session.size());
+            byte value = (byte) rng.nextInt(6);
+            session.overwrite(index, value);
+            tape.overwrite(index, value);
+            yield "overwrite " + index + " " + value;
+        }
+        case 3 -> {
+            int width = 4;
+            long rows = session.size() == 0 ? 1 : (session.size() + width - 1) / width;
+            long row = session.size() == 0 ? 0 : rng.nextInt((int) rows);
+            session.insertRecord(row, width);
+            tape.insertRecord(row, width);
+            yield "insert " + row;
+        }
+        case 4 -> {
+            session.save(path);
+            tape.save();
+            yield "save";
+        }
+        default -> {
+            assertThrows(IOException.class, () -> session.save(path, writeFails()));
+            yield "fail";
+        }
         };
     }
 
     private static SaveIo writeFails() {
         return new SaveIo() {
-            @Override void write(Path file, LogicalBytes bytes) throws IOException {
-                Files.write(file, new byte[] {1});
+            @Override
+            void write(Path file, LogicalBytes bytes) throws IOException {
+                Files.write(file, new byte[] { 1 });
                 throw new IOException("書き込み途中");
             }
         };
@@ -713,7 +747,8 @@ class SaveTest {
 
     private static SaveIo replaceFails() {
         return new SaveIo() {
-            @Override void replace(Path file, Path target) throws IOException {
+            @Override
+            void replace(Path file, Path target) throws IOException {
                 throw new IOException("置換に失敗");
             }
         };
@@ -721,7 +756,8 @@ class SaveTest {
 
     private static SaveIo atomicReplaceFails() {
         return new SaveIo() {
-            @Override void replace(Path file, Path target) throws IOException {
+            @Override
+            void replace(Path file, Path target) throws IOException {
                 throw new AtomicReplaceException(
                         new AtomicMoveNotSupportedException(file.toString(), target.toString(), "test"));
             }
@@ -775,7 +811,8 @@ class SaveTest {
 
     private static byte[] bytes(EditSession session) {
         byte[] out = new byte[Math.toIntExact(session.size())];
-        for (int i = 0; i < out.length; i++) out[i] = session.get(i);
+        for (int i = 0; i < out.length; i++)
+            out[i] = session.get(i);
         return out;
     }
 
@@ -800,7 +837,8 @@ class SaveTest {
             baseline = initial.clone();
             value = initial.clone();
             source = new int[initial.length];
-            for (int i = 0; i < source.length; i++) source[i] = i;
+            for (int i = 0; i < source.length; i++)
+                source[i] = i;
         }
 
         private byte[] baseline() { return baseline.clone(); }
@@ -850,9 +888,12 @@ class SaveTest {
         private void save() {
             baseline = value.clone();
             source = new int[value.length];
-            for (int i = 0; i < source.length; i++) source[i] = i;
-            for (Op op : undo) op.acceptSaved();
-            for (Op op : redo) op.releaseSaved();
+            for (int i = 0; i < source.length; i++)
+                source[i] = i;
+            for (Op op : undo)
+                op.acceptSaved();
+            for (Op op : redo)
+                op.releaseSaved();
         }
 
         private void assertSame(EditSession session, int step, ArrayList<String> trace) {
@@ -867,7 +908,8 @@ class SaveTest {
                 dirty |= changed;
                 if (source[i] >= 0) seen[source[i]] = true;
             }
-            for (boolean covered : seen) dirty |= !covered;
+            for (boolean covered : seen)
+                dirty |= !covered;
             assertEquals(dirty, session.dirty(), where);
         }
 
@@ -876,7 +918,8 @@ class SaveTest {
             if (hole != null) {
                 op.baked = true;
                 var vals = new byte[op.count];
-                for (int i = 0; i < op.count; i++) vals[i] = baseline[hole[i]];
+                for (int i = 0; i < op.count; i++)
+                    vals[i] = baseline[hole[i]];
                 insertBytes(op.at, hole, vals);
                 return;
             }
@@ -889,10 +932,12 @@ class SaveTest {
 
         private void restore(int at, int[] indexes, int[] offsets, byte[] parked) {
             var vals = new byte[indexes.length];
-            for (int i = 0; i < indexes.length; i++) vals[i] = baseline[indexes[i]];
+            for (int i = 0; i < indexes.length; i++)
+                vals[i] = baseline[indexes[i]];
             insertBytes(at, indexes, vals);
             if (offsets == null) return;
-            for (int i = 0; i < offsets.length; i++) value[at + offsets[i]] = parked[i];
+            for (int i = 0; i < offsets.length; i++)
+                value[at + offsets[i]] = parked[i];
         }
 
         private int[] baselineHole(int at, int count) {
@@ -914,9 +959,11 @@ class SaveTest {
                 holeEnd = source[at];
             }
             if (holeStart < 0 || holeEnd - holeStart != count) return null;
-            for (int i = 0; i < count; i++) if (baseline[holeStart + i] != 0x20) return null;
+            for (int i = 0; i < count; i++)
+                if (baseline[holeStart + i] != 0x20) return null;
             var hole = new int[count];
-            for (int i = 0; i < count; i++) hole[i] = holeStart + i;
+            for (int i = 0; i < count; i++)
+                hole[i] = holeStart + i;
             return hole;
         }
 
@@ -960,14 +1007,18 @@ class SaveTest {
 
         private byte[] parkedValues(int at, int[] offsets) {
             var parked = new byte[offsets.length];
-            for (int i = 0; i < offsets.length; i++) parked[i] = value[at + offsets[i]];
+            for (int i = 0; i < offsets.length; i++)
+                parked[i] = value[at + offsets[i]];
             return parked;
         }
 
         private interface Op {
             void undo(Tape tape);
+
             void redo(Tape tape);
+
             void acceptSaved();
+
             void releaseSaved();
         }
 
@@ -983,8 +1034,11 @@ class SaveTest {
             }
 
             public void undo(Tape tape) { tape.value[index] = before; }
+
             public void redo(Tape tape) { tape.value[index] = after; }
+
             public void acceptSaved() {}
+
             public void releaseSaved() {}
         }
 

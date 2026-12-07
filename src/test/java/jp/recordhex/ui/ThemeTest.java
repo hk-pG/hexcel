@@ -16,10 +16,11 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ThemeTest {
-    @Test void contrastAndEveryBackgroundPriorityInBothPalettes() {
+    @Test
+    void contrastAndEveryBackgroundPriorityInBothPalettes() {
         for (GridPalette p : List.of(GridPalette.LIGHT, GridPalette.DARK)) {
-            Color[] backgrounds = {p.INPUT_BG(), p.SELECT_BG(), p.EMPTY_BG(), p.CURRENT_HIT_BG(),
-                    p.HIT_BG(), p.CHANGED_BG(), p.FF_BG(), p.BACKGROUND()};
+            Color[] backgrounds = { p.INPUT_BG(), p.SELECT_BG(), p.EMPTY_BG(), p.CURRENT_HIT_BG(),
+                    p.HIT_BG(), p.CHANGED_BG(), p.FF_BG(), p.BACKGROUND() };
             for (Color bg : backgrounds) {
                 if (p == GridPalette.DARK) {
                     assertTrue(contrast(p.INK(), bg) >= 4.5, "text on " + bg);
@@ -41,12 +42,14 @@ class ThemeTest {
         }
     }
 
-    @Test void actualGridPaintingAndHeaderUseBothPalettes() throws Exception {
+    @Test
+    void actualGridPaintingAndHeaderUseBothPalettes() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             for (GridPalette p : List.of(GridPalette.LIGHT, GridPalette.DARK)) {
-                try (EditSession session = new EditSession(ByteSource.of(new byte[] {0, -1, 1}),
+                try (EditSession session = new EditSession(ByteSource.of(new byte[] { 0, -1, 1 }),
                         new Clipboard("palette"))) {
-                    HexGrid grid = new HexGrid(session, 4, () -> {});
+                    HexGrid grid = new HexGrid(session, 4, () -> {
+                    });
                     grid.applyPalette(p);
                     grid.setSize(grid.getPreferredSize());
                     grid.clearSelection();
@@ -78,17 +81,21 @@ class ThemeTest {
                     graphics.dispose();
                     var rect = grid.getCellRect(0, 0, true);
                     assertEquals(p.GRID().getRGB(), image.getRGB(rect.width - 1, rect.height - 1));
-                } catch (Exception ex) { throw new RuntimeException(ex); }
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
             }
         });
     }
 
-    @Test void inputFrameStaysInTheReceivingHalfInBothThemes() throws Exception {
+    @Test
+    void inputFrameStaysInTheReceivingHalfInBothThemes() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             for (GridPalette palette : List.of(GridPalette.LIGHT, GridPalette.DARK)) {
-                try (EditSession session = new EditSession(ByteSource.of(new byte[] {65, 66}),
+                try (EditSession session = new EditSession(ByteSource.of(new byte[] { 65, 66 }),
                         new Clipboard("frame"))) {
-                    HexGrid grid = new HexGrid(session, 2, () -> {});
+                    HexGrid grid = new HexGrid(session, 2, () -> {
+                    });
                     grid.applyPalette(palette);
                     grid.setSize(grid.getPreferredSize());
                     grid.doLayout();
@@ -104,14 +111,18 @@ class ThemeTest {
                     for (int y = 0; y < cell.height; y++) {
                         for (int x = 0; x < cell.width; x++) {
                             if (image.getRGB(cell.x + x, cell.y + y) == palette.INPUT_FRAME().getRGB()) {
-                                if (y < cell.height / 2) top++;
-                                else bottom++;
+                                if (y < cell.height / 2)
+                                    top++;
+                                else
+                                    bottom++;
                             }
                         }
                     }
                     assertEquals(0, top);
                     assertTrue(bottom > 0);
-                } catch (Exception ex) { throw new RuntimeException(ex); }
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
             }
         });
     }
@@ -128,16 +139,18 @@ class ThemeTest {
         return renderer.getBackground();
     }
 
-    @Test void lightRetainsHistoricalColorsAndSystemDefaultsAfterRoundTrip() throws Exception {
+    @Test
+    void lightRetainsHistoricalColorsAndSystemDefaultsAfterRoundTrip() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var laf = UIManager.getLookAndFeel();
             var metal = MetalLookAndFeel.getCurrentTheme();
             try {
                 AppTheme.LIGHT.install();
                 JTable reference = new JTable();
-                try (EditSession session = new EditSession(ByteSource.of(new byte[] {0, -1, 1}),
+                try (EditSession session = new EditSession(ByteSource.of(new byte[] { 0, -1, 1 }),
                         new Clipboard("legacy"))) {
-                    HexGrid grid = new HexGrid(session, 4, () -> {});
+                    HexGrid grid = new HexGrid(session, 4, () -> {
+                    });
                     grid.clearSelection();
                     Color plain = grid.getBackground();
                     Color foreground = grid.getForeground();
@@ -162,15 +175,21 @@ class ThemeTest {
                     assertEquals(plain, header.getBackground());
                     assertEquals(foreground, header.getForeground());
                 }
-            } catch (Exception ex) { throw new RuntimeException(ex); }
-            finally {
-                try { MetalLookAndFeel.setCurrentTheme(metal); UIManager.setLookAndFeel(laf); }
-                catch (Exception ex) { throw new RuntimeException(ex); }
+            } catch (Exception ex) {
+                throw new RuntimeException(ex);
+            } finally {
+                try {
+                    MetalLookAndFeel.setCurrentTheme(metal);
+                    UIManager.setLookAndFeel(laf);
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
             }
         });
     }
 
-    @Test void settingsDefaultInvalidUnavailableAndRoundTrip() throws Exception {
+    @Test
+    void settingsDefaultInvalidUnavailableAndRoundTrip() throws Exception {
         MemoryStore store = new MemoryStore();
         assertEquals(AppTheme.LIGHT, ThemeStore.load(store));
         store.value = "unknown";
@@ -184,7 +203,8 @@ class ThemeTest {
         assertEquals(AppTheme.LIGHT, ThemeStore.load(store));
     }
 
-    @Test void switchingKeepsTabsSessionsSelectionScrollSearchAndHistory() throws Exception {
+    @Test
+    void switchingKeepsTabsSessionsSelectionScrollSearchAndHistory() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var laf = UIManager.getLookAndFeel();
             var metal = MetalLookAndFeel.getCurrentTheme();
@@ -201,7 +221,7 @@ class ThemeTest {
                 app.openSource(ByteSource.of(new byte[8000]), null, "two");
                 HexGrid first = app.gridAt(0);
                 EditSession session = app.sessionAt(0);
-                session.edit(new long[] {0}, new byte[] {42});
+                session.edit(new long[] { 0 }, new byte[] { 42 });
                 first.setColumnName(0, "列名");
                 first.setSearch("2A", true);
                 first.findNext();
@@ -216,7 +236,8 @@ class ThemeTest {
                 int selectedRow = first.getSelectedRow();
                 int selectedColumn = first.getSelectedColumn();
                 app.menuItem("ライト").doClick();
-                assertEquals(UIManager.getSystemLookAndFeelClassName(), UIManager.getLookAndFeel().getClass().getName());
+                assertEquals(UIManager.getSystemLookAndFeelClassName(),
+                        UIManager.getLookAndFeel().getClass().getName());
                 app.menuItem("ダーク").doClick();
                 assertSame(first, app.gridAt(0));
                 assertSame(session, app.sessionAt(0));
@@ -255,16 +276,22 @@ class ThemeTest {
                     assertNull(app.scrollAt(i).getCorner(JScrollPane.UPPER_LEFT_CORNER));
                 }
                 assertTrue(((JRadioButtonMenuItem) app.menuItem("ライト")).isSelected());
-            } catch (Exception ex) { throw new RuntimeException(ex); }
-            finally {
+            } catch (Exception ex) {
+                throw new RuntimeException(ex);
+            } finally {
                 app.closeAll();
-                try { MetalLookAndFeel.setCurrentTheme(metal); UIManager.setLookAndFeel(laf); }
-                catch (Exception ex) { throw new RuntimeException(ex); }
+                try {
+                    MetalLookAndFeel.setCurrentTheme(metal);
+                    UIManager.setLookAndFeel(laf);
+                } catch (Exception ex) {
+                    throw new RuntimeException(ex);
+                }
             }
         });
     }
 
-    @Test void failedApplicationRollsBackAndFailedSaveKeepsRunningTheme() throws Exception {
+    @Test
+    void failedApplicationRollsBackAndFailedSaveKeepsRunningTheme() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Dialogs dialogs = new Dialogs();
             ReviewApp app = new ReviewApp(new JPanel(), dialogs, new Clipboard("failure"));
@@ -280,7 +307,8 @@ class ThemeTest {
             assertTrue(((JRadioButtonMenuItem) app.menuItem("ライト")).isSelected());
             assertNull(store.value);
             assertEquals(1, dialogs.errors);
-            app.configureTheme(store, theme -> {});
+            app.configureTheme(store, theme -> {
+            });
             store.failWrite = true;
             app.switchTheme(AppTheme.DARK);
             assertEquals(AppTheme.DARK, app.theme());
@@ -306,10 +334,12 @@ class ThemeTest {
     private static class MemoryStore implements ThemeStore {
         String value;
         boolean failRead, failWrite;
+
         public String read() throws Exception {
             if (failRead) throw new Exception("unavailable");
             return value;
         }
+
         public void write(String next) throws Exception {
             if (failWrite) throw new Exception("read only");
             value = next;
@@ -318,12 +348,19 @@ class ThemeTest {
 
     private static class Dialogs implements ReviewDialogs {
         int errors, notices;
+
         public Path chooseOpen() { return null; }
+
         public Path chooseSave(Path path) { return null; }
+
         public boolean confirmOverwrite(Path path) { return false; }
+
         public CloseChoice confirmClose(String name) { return CloseChoice.DISCARD; }
+
         public boolean offerAlternateSave() { return false; }
+
         public void error(String title, String message) { errors++; }
+
         public void notice(String title, String message, boolean warning) { notices++; }
     }
 }

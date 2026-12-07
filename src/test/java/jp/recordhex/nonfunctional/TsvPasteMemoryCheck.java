@@ -36,12 +36,12 @@ class TsvPasteMemoryCheck {
 
         long wallStart = System.nanoTime();
         Process process = new ProcessBuilder(
-                        javaExe,
-                        HEAP_LIMIT,
-                        "-Djava.awt.headless=true",
-                        "-cp",
-                        classpath,
-                        TsvPasteMemoryRunner.class.getName())
+                javaExe,
+                HEAP_LIMIT,
+                "-Djava.awt.headless=true",
+                "-cp",
+                classpath,
+                TsvPasteMemoryRunner.class.getName())
                 .redirectErrorStream(true)
                 .redirectOutput(CHILD_LOG_FILE.toFile())
                 .start();

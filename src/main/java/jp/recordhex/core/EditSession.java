@@ -65,10 +65,15 @@ public final class EditSession implements AutoCloseable {
     }
 
     public long size() { return bytes.size(); }
+
     public boolean dirty() { return bytes.dirty(); }
+
     public boolean changed(long index) { return bytes.changed(index); }
+
     /** File this session last opened or successfully saved, or null when the bytes have no path. */
-    public Path file() { return boundPath; }
+    public Path file() {
+        return boundPath;
+    }
 
     /** Records the file {@code source} reads. Null clears it. */
     public void bind(Path path) {
@@ -76,7 +81,9 @@ public final class EditSession implements AutoCloseable {
     }
 
     /** Increases only when stored bytes change, so a search can drop a stale hit. */
-    public long revision() { return revision; }
+    public long revision() {
+        return revision;
+    }
 
     /**
      * Writes the current bytes over {@code target}. The path and the comparison baseline change
@@ -120,7 +127,7 @@ public final class EditSession implements AutoCloseable {
     public byte get(long index) { return bytes.get(index); }
 
     public void overwrite(long index, byte value) {
-        edit(new long[] {index}, new byte[] {value});
+        edit(new long[] { index }, new byte[] { value });
     }
 
     /**
@@ -136,7 +143,8 @@ public final class EditSession implements AutoCloseable {
         for (int i = 0; i < encoded.length; i++) {
             if (get(index + i) != encoded[i]) {
                 var indexes = new long[encoded.length];
-                for (int n = 0; n < encoded.length; n++) indexes[n] = index + n;
+                for (int n = 0; n < encoded.length; n++)
+                    indexes[n] = index + n;
                 edit(indexes, encoded);
                 return TextCommit.applied(encoded.length);
             }
@@ -359,20 +367,23 @@ public final class EditSession implements AutoCloseable {
     /** Inline bytes held by the undo stack. Redo bytes stay in {@link #inlineBytes} until {@link #push}. */
     private long undoInlineBytes() {
         long redoBytes = 0;
-        for (EditCommand command : redo) redoBytes += command.inlineBytes();
+        for (EditCommand command : redo)
+            redoBytes += command.inlineBytes();
         return inlineBytes - redoBytes;
     }
 
     private long[] storePayloads(ArrayList<EditCommand> victims) throws IOException {
         var tokens = new long[victims.size()];
-        for (int i = 0; i < victims.size(); i++) tokens[i] = spill.store(victims.get(i).payload());
+        for (int i = 0; i < victims.size(); i++)
+            tokens[i] = spill.store(victims.get(i).payload());
         return tokens;
     }
 
     private void publish(ArrayList<EditCommand> victims, long[] tokens) {
         if (victims.isEmpty()) return;
         replace(undo, victims, tokens);
-        for (EditCommand victim : victims) inlineBytes -= victim.inlineBytes();
+        for (EditCommand victim : victims)
+            inlineBytes -= victim.inlineBytes();
     }
 
     private void push(EditCommand command) {
@@ -399,9 +410,11 @@ public final class EditSession implements AutoCloseable {
 
     private static void replace(ArrayDeque<EditCommand> stack, ArrayList<EditCommand> victims, long[] tokens) {
         var swapped = new IdentityHashMap<EditCommand, EditCommand>();
-        for (int i = 0; i < victims.size(); i++) swapped.put(victims.get(i), victims.get(i).spilled(tokens[i]));
+        for (int i = 0; i < victims.size(); i++)
+            swapped.put(victims.get(i), victims.get(i).spilled(tokens[i]));
         var rebuilt = new ArrayDeque<EditCommand>(stack.size());
-        for (EditCommand command : stack) rebuilt.addLast(swapped.getOrDefault(command, command));
+        for (EditCommand command : stack)
+            rebuilt.addLast(swapped.getOrDefault(command, command));
         stack.clear();
         stack.addAll(rebuilt);
     }
@@ -491,8 +504,10 @@ public final class EditSession implements AutoCloseable {
     private void rebase(ByteSource fresh) {
         source = fresh;
         bytes = new LogicalBytes(fresh);
-        for (EditCommand command : undo) command.acceptSavedInsert();
-        for (EditCommand command : redo) command.releaseSavedInsert();
+        for (EditCommand command : undo)
+            command.acceptSavedInsert();
+        for (EditCommand command : redo)
+            command.releaseSavedInsert();
     }
 
     private static void closeQuietly(ByteSource source, Exception failure) {

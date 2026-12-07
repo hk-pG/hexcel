@@ -25,7 +25,7 @@ final class TsvPasteMemoryRunner {
         long totalStart = System.nanoTime();
         String tsv = buildSyntheticTsv();
 
-        byte[] initial = {0x10, 0x20, 0x30, 0x40};
+        byte[] initial = { 0x10, 0x20, 0x30, 0x40 };
         Clipboard clipboard = new Clipboard("nonfunctional-test");
 
         PasteResult result;
@@ -49,12 +49,12 @@ final class TsvPasteMemoryRunner {
             require("1行1列の値が不正です: GG".equals(result.message()), "unexpected message: " + result.message());
             require(session.revision() == revisionBefore, "session revision changed on rejected paste");
             require(session.dirty(), "dirty flag was cleared by rejected paste");
-            requireBytes(session, new byte[] {0x11, 0x20, 0x30, 0x40}, "bytes modified by rejected paste");
+            requireBytes(session, new byte[] { 0x11, 0x20, 0x30, 0x40 }, "bytes modified by rejected paste");
 
             require(session.redo() == 1L, "redo position mismatch after rejected paste");
-            requireBytes(session, new byte[] {0x11, 0x22, 0x30, 0x40}, "redo bytes mismatch");
+            requireBytes(session, new byte[] { 0x11, 0x22, 0x30, 0x40 }, "redo bytes mismatch");
             require(session.undo() == 1L, "undo position mismatch after redo");
-            requireBytes(session, new byte[] {0x11, 0x20, 0x30, 0x40}, "undo bytes mismatch");
+            requireBytes(session, new byte[] { 0x11, 0x20, 0x30, 0x40 }, "undo bytes mismatch");
             require(session.undo() == 0L, "second undo position mismatch");
             requireBytes(session, initial, "baseline bytes mismatch after full undo");
             require(!session.dirty(), "dirty flag remained true after full undo");
