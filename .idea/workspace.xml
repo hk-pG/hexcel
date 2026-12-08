@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="AutoImportSettings">
+    <option name="autoReloadType" value="SELECTIVE" />
+  </component>
+  <component name="ChangeListManager">
+    <list default="true" id="f068cf92-c330-4b6a-af2b-a2216aa371a3" name="変更" comment="">
+      <change afterPath="$PROJECT_DIR$/.idea/compiler.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/encodings.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/jarRepositories.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/misc.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.idea/vcs.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/test/java/jp/recordhex/ui/HexGridInputFrameTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/test/java/jp/recordhex/ui/HexGridInputFrameTest.java" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="McpProjectServerCommands">
+    <commands />
+    <urls />
+  </component>
+  <component name="NextEditCompletionFeaturesState">
+    <decayedCancelled>
+      <entry key="MS100" value="1.0000000107581122" />
+      <entry key="MS500" value="1.0266357061771045" />
+      <entry key="S2" value="1.7584835728926849" />
+      <entry key="S5" value="3.14567905487366" />
+      <entry key="S10" value="4.223313605965275" />
+      <entry key="S30" value="5.304065028085108" />
+      <entry key="S60" value="5.636971073670051" />
+      <entry key="M2" value="5.814540794576785" />
+      <entry key="M5" value="5.924845584794376" />
+      <entry key="M10" value="5.962258959220136" />
+      <entry key="M15" value="5.974802745714733" />
+      <entry key="M30" value="5.987383054218596" />
+      <entry key="H1" value="5.993686940230477" />
+      <entry key="H2" value="5.99684232249184" />
+      <entry key="H4" value="5.998420874227026" />
+      <entry key="D1" value="5.999736772497838" />
+      <entry key="W1" value="5.999962395094504" />
+    </decayedCancelled>
+    <decayedSelected>
+      <entry key="MS100" value="0.0" />
+      <entry key="MS500" value="0.0" />
+      <entry key="S2" value="0.0" />
+      <entry key="S5" value="0.0" />
+      <entry key="S10" value="0.0" />
+      <entry key="S30" value="0.0" />
+      <entry key="S60" value="0.0" />
+      <entry key="M2" value="0.0" />
+      <entry key="M5" value="0.0" />
+      <entry key="M10" value="0.0" />
+      <entry key="M15" value="0.0" />
+      <entry key="M30" value="0.0" />
+      <entry key="H1" value="0.0" />
+      <entry key="H2" value="0.0" />
+      <entry key="H4" value="0.0" />
+      <entry key="D1" value="0.0" />
+      <entry key="W1" value="0.0" />
+    </decayedSelected>
+    <decayedShown>
+      <entry key="MS100" value="0.6551967121069758" />
+      <entry key="MS500" value="0.9452549725080633" />
+      <entry key="S2" value="1.7201357365864074" />
+      <entry key="S5" value="3.088266048561689" />
+      <entry key="S10" value="4.17145492568349" />
+      <entry key="S30" value="5.277858053099058" />
+      <entry key="S60" value="5.622402465296187" />
+      <entry key="M2" value="5.80685814066818" />
+      <entry key="M5" value="5.921672528773238" />
+      <entry key="M10" value="5.960655387036912" />
+      <entry key="M15" value="5.973729881507215" />
+      <entry key="M30" value="5.986844706904512" />
+      <entry key="H1" value="5.993417286422701" />
+      <entry key="H2" value="5.99670737538138" />
+      <entry key="H4" value="5.998353370599019" />
+      <entry key="D1" value="5.9997255177146" />
+      <entry key="W1" value="5.999960787165973" />
+    </decayedShown>
+  </component>
+  <component name="ProjectCodeStyleSettingsMigration">
+    <option name="version" value="2" />
+  </component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 6,
+  &quot;fromUser&quot;: false
+}</component>
+  <component name="ProjectId" id="3N9Qu4Es0Udu0oV6ORXaWQvLAeE" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;ASKED_SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
+    &quot;JUnit.HexGridInputFrameTest.executor&quot;: &quot;Run&quot;,
+    &quot;JUnit.HexGridInputFrameTest.previewFitsDifferentFontsAndKeepsTextInBothInputBands.executor&quot;: &quot;Run&quot;,
+    &quot;JUnit.java (record-hex-editor 内).executor&quot;: &quot;Run&quot;,
+    &quot;JUnit.recordhex (record-hex-editor 内).executor&quot;: &quot;Run&quot;,
+    &quot;Maven.record-hex-editor [install].executor&quot;: &quot;Run&quot;,
+    &quot;Maven.record-hex-editor [test].executor&quot;: &quot;Run&quot;,
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.MCP Project settings loaded&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+    &quot;SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
+    &quot;dart.analysis.tool.window.visible&quot;: &quot;false&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;fix/preview-frame-font-metrics&quot;,
+    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;project.structure.last.edited&quot;: &quot;SDK&quot;,
+    &quot;project.structure.proportion&quot;: &quot;0.0&quot;,
+    &quot;project.structure.side.proportion&quot;: &quot;0.2&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;preferences.lookFeel&quot;,
+    &quot;show.migrate.to.gradle.popup&quot;: &quot;false&quot;
+  }
+}</component>
+  <component name="RunManager" selected="JUnit.java (record-hex-editor 内)">
+    <configuration name="HexGridInputFrameTest.previewFitsDifferentFontsAndKeepsTextInBothInputBands" type="JUnit" factoryName="JUnit" temporary="true" nameIsGenerated="true">
+      <module name="record-hex-editor" />
+      <extension name="coverage">
+        <pattern>
+          <option name="PATTERN" value="jp.recordhex.ui.*" />
+          <option name="ENABLED" value="true" />
+        </pattern>
+      </extension>
+      <option name="PACKAGE_NAME" value="jp.recordhex.ui" />
+      <option name="MAIN_CLASS_NAME" value="jp.recordhex.ui.HexGridInputFrameTest" />
+      <option name="METHOD_NAME" value="previewFitsDifferentFontsAndKeepsTextInBothInputBands" />
+      <option name="TEST_OBJECT" value="method" />
+      <method v="2">
+        <option name="Make" enabled="true" />
+      </method>
+    </configuration>
+    <configuration name="java (record-hex-editor 内)" type="JUnit" factoryName="JUnit" temporary="true" nameIsGenerated="true">
+      <module name="record-hex-editor" />
+      <option name="TEST_OBJECT" value="directory" />
+      <dir value="$PROJECT_DIR$/src/test/java" />
+      <method v="2">
+        <option name="Make" enabled="true" />
+      </method>
+    </configuration>
+    <configuration name="recordhex (record-hex-editor 内)" type="JUnit" factoryName="JUnit" temporary="true" nameIsGenerated="true">
+      <module name="record-hex-editor" />
+      <option name="MAIN_CLASS_NAME" value="" />
+      <option name="METHOD_NAME" value="" />
+      <option name="TEST_OBJECT" value="directory" />
+      <dir value="$PROJECT_DIR$/src/test/java/jp/recordhex" />
+      <method v="2">
+        <option name="Make" enabled="true" />
+      </method>
+    </configuration>
+    <configuration default="true" type="JetRunConfigurationType">
+      <module name="hexcel" />
+      <method v="2">
+        <option name="Make" enabled="true" />
+      </method>
+    </configuration>
+    <list>
+      <item itemvalue="JUnit.java (record-hex-editor 内)" />
+      <item itemvalue="JUnit.HexGridInputFrameTest.previewFitsDifferentFontsAndKeepsTextInBothInputBands" />
+      <item itemvalue="JUnit.recordhex (record-hex-editor 内)" />
+    </list>
+    <recent_temporary>
+      <list>
+        <item itemvalue="JUnit.java (record-hex-editor 内)" />
+        <item itemvalue="JUnit.HexGridInputFrameTest.previewFitsDifferentFontsAndKeepsTextInBothInputBands" />
+        <item itemvalue="JUnit.recordhex (record-hex-editor 内)" />
+      </list>
+    </recent_temporary>
+  </component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-jdk-30f59d01ecdd-ac68fc9d2b05-intellij.indexing.shared.core-IU-263.7307.200" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="デフォルトタスク">
+      <changelist id="f068cf92-c330-4b6a-af2b-a2216aa371a3" name="変更" comment="" />
+      <created>1796657022395</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1796657022395</updated>
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+  <component name="XDebuggerManager">
+    <breakpoint-manager>
+      <breakpoints>
+        <breakpoint enabled="true" type="java-exception">
+          <properties class="org.opentest4j.AssertionFailedError" package="org.opentest4j" />
+          <option name="timeStamp" value="1" />
+        </breakpoint>
+      </breakpoints>
+    </breakpoint-manager>
+  </component>
+</project>
