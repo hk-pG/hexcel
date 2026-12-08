@@ -60,6 +60,8 @@ public final class ReviewApp {
     private final LayoutStore layouts;
     private AppTheme theme = AppTheme.LIGHT;
     private ThemeStore themeStore;
+    private GridDisplay display = GridDisplay.SYSTEM;
+    private GridDisplayStore displayStore;
     private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
     private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
 
@@ -92,6 +94,9 @@ public final class ReviewApp {
                 app.themeStore = store;
                 app.theme = initial;
                 app.selectThemeMenu();
+                GridDisplayStore displayStore = GridDisplayStore.preferences();
+                app.displayStore = displayStore;
+                app.display = GridDisplayStore.load(displayStore);
                 app.start(args);
                 frame.setVisible(true);
                 app.focusGrid();
@@ -219,12 +224,44 @@ public final class ReviewApp {
         lightTheme.addActionListener(e -> switchTheme(AppTheme.LIGHT));
         darkTheme.addActionListener(e -> switchTheme(AppTheme.DARK));
         view.add(themes);
+        view.addSeparator();
+        view.add("グリッド表示設定…").addActionListener(e -> openGridDisplay());
         bar.add(view);
     }
 
     void configureTheme(ThemeStore store, ThemeInstaller installer) {
         themeStore = store;
         themeInstaller = installer;
+    }
+
+    void configureDisplay(GridDisplayStore store) {
+        displayStore = store;
+    }
+
+    GridDisplay display() { return display; }
+
+    /**
+     * 表示 → グリッド表示設定. Confirming applies the result to every open tab and to tabs
+     * opened later, then persists it; cancelling discards the dialog state.
+     */
+    private void openGridDisplay() {
+        GridDisplay chosen = dialogs.chooseGridDisplay(display);
+        if (chosen == null) return;
+        applyDisplay(chosen);
+    }
+
+    void applyDisplay(GridDisplay next) {
+        display = next;
+        for (Doc doc : docs)
+            doc.grid.applyDisplay(next);
+        if (displayStore != null) {
+            try {
+                displayStore.write(next.serialize());
+            } catch (Exception ex) {
+                dialogs.notice("表示設定を保存できません",
+                        "今回の設定は使用できますが、次回起動に反映できません。\n" + ex, true);
+            }
+        }
     }
 
     AppTheme theme() { return theme; }
@@ -277,6 +314,7 @@ public final class ReviewApp {
         for (int i = 0; i < docs.size(); i++) {
             Doc doc = docs.get(i);
             colorDocument(doc.grid, doc.scroll);
+            doc.grid.refreshDisplay();
             doc.scroll.doLayout();
             doc.scroll.getViewport().setViewPosition(positions.get(i));
         }
@@ -585,6 +623,7 @@ public final class ReviewApp {
         FileDrop.install(grid.rowHeader(), this::openDropped);
         grid.setNotice(this::showPasteNotice);
         grid.setColumnNamePrompter((column, currentName) -> dialogs.editColumnName(column + 1, currentName));
+        grid.applyDisplay(display);
         grid.getSelectionModel().addListSelectionListener(e -> updateActions());
         grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions());
         JScrollPane scroll = new JScrollPane(grid);

@@ -41,6 +41,12 @@ Choose **View → Theme → Light / Dark** (`表示 → テーマ → ライト 
 
 Switching keeps committed edits, undo/redo, selection, scroll positions, searches, and column names. An unfinished hex digit or IME composition follows the existing focus-loss cancellation rule. Window frames, native Open / Save As dialogs, and IME candidate windows follow the OS and JDK. Automatic OS theme detection is not supported.
 
+## Grid display
+
+Choose **View → Grid Display Settings…** (`表示 → グリッド表示設定…`) to set the height of one band (one character line or one hex line) in the grid. **Auto** derives the height from the theme and current font; **Manual** accepts a value in logical pixels. A manual value below the minimum that fits the text and input frame is raised to that minimum, and the dialog shows the effective height before you confirm. Hex-only cells stay square, so widening a manual height also widens the columns; both preview modes share the same column width so toggling the preview does not move cells.
+
+Confirming applies to every open tab and to tabs opened later, and is saved per user for the next launch. Cancelling discards the change. The setting is independent of saved layouts, and the caret byte, rectangle selection, scroll position, record width, file bytes, and edit history are preserved where the new dimensions allow. If saving preferences fails, the setting still applies and a warning explains that it cannot be restored next time.
+
 ## Release process
 
 The Release workflow builds both downloads on pull requests and manual runs and makes them available as Actions artifacts. To publish a release, push a tag of the form `v<version>` on the commit to release. The tag must match the version in `pom.xml`, for example `v0.1.1` for version `0.1.1`. The workflow publishes both downloads to GitHub Releases after packaging and tests succeed.
