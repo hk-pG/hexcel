@@ -3,6 +3,7 @@ package jp.recordhex.ui;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.Rectangle;
 import java.awt.datatransfer.Clipboard;
 import java.awt.event.KeyEvent;
@@ -10,9 +11,11 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.EditSession;
 import org.junit.jupiter.api.Test;
@@ -299,6 +302,81 @@ class HexGridInputFrameTest {
             // frame pixels are inside the cell, not on existing grid lines
             assertTrue(framePixelsInCell(with, cell) > 0);
         });
+    }
+
+    @Test
+    void previewFitsDifferentFontsAndKeepsTextInBothInputBands() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            HexGrid grid = grid(new byte[] { 0x5F, 0x42 }, 2);
+            grid.gainedFocus();
+            for (Font font : new Font[] {
+                    new Font(Font.DIALOG, Font.PLAIN, 12),
+                    new Font(Font.SERIF, Font.BOLD, 30)
+            }) {
+                grid.setFont(font);
+                grid.setSize(grid.getPreferredSize());
+                grid.doLayout();
+                Rectangle cell = grid.getCellRect(0, 0, false);
+                assertTrue(cell.height / 2 >= grid.getFontMetrics(font).getHeight() + 6, font.toString());
+
+                grid.lostFocus();
+                BufferedImage unfocused = render(grid);
+                grid.gainedFocus();
+                for (Half half : Half.values()) {
+                    click(grid, cell, half);
+                    BufferedImage framed = render(grid);
+                    assertTrue(framePixels(framed, cell, half) > 0);
+                    assertTextPreserved(unfocused, framed, cell, Half.TOP, font);
+                    assertTextPreserved(unfocused, framed, cell, Half.BOTTOM, font);
+                }
+                grid.setPreviewVisible(false);
+                assertEquals(grid.getColumnModel().getColumn(0).getWidth(), grid.getRowHeight());
+                grid.setPreviewVisible(true);
+            }
+        });
+    }
+
+    @Test
+    void nativeFocusBorderCannotPaintOverPreview() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            String key = "Table.focusCellHighlightBorder";
+            // A conspicuously thick Look and Feel border would cover the Hex band.
+            var old = UIManager.put(key, BorderFactory.createMatteBorder(0, 0, 12, 0, Color.MAGENTA));
+            try {
+                HexGrid grid = grid(ascii(2), 2);
+                var renderer = grid.getCellRenderer(0, 0);
+                var cell = (JComponent) renderer.getTableCellRendererComponent(
+                        grid, grid.getValueAt(0, 0), false, true, 0, 0);
+                assertNull(cell.getBorder(), "preview draws its own input frame");
+                grid.setPreviewVisible(false);
+                renderer.getTableCellRendererComponent(grid, grid.getValueAt(0, 0), false, true, 0, 0);
+                assertSame(UIManager.getBorder(key), cell.getBorder(), "Hex-only focus uses the Look and Feel");
+            } finally {
+                UIManager.put(key, old);
+            }
+        });
+    }
+
+    private static void assertTextPreserved(BufferedImage before, BufferedImage after, Rectangle cell,
+            Half half, Font font) {
+        int mid = cell.y + cell.height / 2;
+        int y0 = half == Half.TOP ? cell.y : mid;
+        int y1 = half == Half.TOP ? mid : cell.y + cell.height;
+        int frameBottom = y1 - (half == Half.TOP ? 1 : 2);
+        int x1 = cell.x + cell.width;
+        int count = 0;
+        for (int y = y0; y < y1; y++) {
+            for (int x = cell.x; x < x1; x++) {
+                int pixel = before.getRGB(x, y);
+                // Antialiased glyphs may contain only blends of the text and selection colors.
+                if ((pixel & 0xffffff) == SELECT) continue;
+                assertTrue(x > cell.x + 1 && x < x1 - 2 && y > y0 + 1 && y < frameBottom,
+                        "text extends outside the frame at " + x + ", " + y + " in " + half + " for " + font);
+                assertEquals(pixel, after.getRGB(x, y), "frame covers ink at " + x + ", " + y);
+                count++;
+            }
+        }
+        assertTrue(count > 0, "expected visible text in " + half + " for " + font);
     }
 
     @Test
