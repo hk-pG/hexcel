@@ -12,6 +12,7 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -89,10 +90,35 @@ final class HexGrid extends JTable {
 
     private GridPalette palette = GridPalette.LIGHT;
     private GridDisplay display = GridDisplay.SYSTEM;
+    private GridFonts fonts = GridFonts.system();
 
     GridPalette palette() { return palette; }
 
     GridDisplay display() { return display; }
+
+    /** Font catalog used to resolve the configured family; injected in tests. */
+    void setFonts(GridFonts fonts) {
+        this.fonts = Objects.requireNonNull(fonts);
+        applyGridFont();
+    }
+
+    /**
+     * Resolves the configured font for the data cells. A specified family that is missing on
+     * this system falls back to the theme's table font while the requested value stays in
+     * {@link #display} so the settings dialog can show both.
+     */
+    private void applyGridFont() {
+        Font chosen = null;
+        if (display.customFont() && fonts.available(display.fontFamily))
+            chosen = fonts.font(display.fontFamily, display.fontSize);
+        Font target = chosen != null ? chosen : defaultGridFont();
+        if (getFont() == null || !target.equals(getFont())) setFont(target);
+    }
+
+    private Font defaultGridFont() {
+        Font font = UIManager.getFont("Table.font");
+        return font != null ? font : new Font(Font.DIALOG, Font.PLAIN, 12);
+    }
 
     /** Smallest height at which one band still fits its text and the input frame. */
     int minBandHeight() {
@@ -111,9 +137,13 @@ final class HexGrid extends JTable {
      */
     void applyDisplay(GridDisplay next) {
         Objects.requireNonNull(next);
-        if (next.equals(display)) return;
+        if (next.equals(display)) {
+            applyGridFont();
+            return;
+        }
         if (window == null || layout == null) {
             display = next;
+            applyGridFont();
             return;
         }
         cancelInput();
@@ -121,6 +151,7 @@ final class HexGrid extends JTable {
         int firstColumn = firstVisibleColumn();
         int columnOffset = firstColumn < 0 ? 0 : columnViewOffset(firstColumn);
         display = next;
+        applyGridFont();
         int side = cellSide();
         setRowHeight(cellHeight(side));
         resizeColumns(side);
@@ -171,6 +202,7 @@ final class HexGrid extends JTable {
 
     /** Re-applies the current settings after the theme replaced the table font. */
     void refreshDisplay() {
+        applyGridFont();
         if (window == null || layout == null) return;
         int side = cellSide();
         int height = cellHeight(side);
@@ -1584,6 +1616,7 @@ final class HexGrid extends JTable {
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                 boolean focus, int row, int col) {
             super.getTableCellRendererComponent(table, value, selected, focus, row, col);
+            if (table.getFont() != null) setFont(table.getFont());
             // The native renderer border paints after paintComponent. In preview mode the input
             // frame is the only focus border, so a Look and Feel cannot paint over either line.
             if (previewVisible) setBorder(null);
@@ -1627,9 +1660,13 @@ final class HexGrid extends JTable {
             try {
                 int pad = PREVIEW_PADDING;
                 band.clipRect(pad, y + pad, getWidth() - 2 * pad, height - 2 * pad);
-                FontMetrics fm = band.getFontMetrics();
+                Font primary = getFont();
+                FontMetrics fm = band.getFontMetrics(primary);
                 int baseline = y + (height - fm.getHeight()) / 2 + fm.getAscent();
-                drawCentered(band, text, baseline, color);
+                band.setColor(color);
+                int width = GlyphText.width(band, text, primary, fallbackFont());
+                int x = Math.max(0, (getWidth() - width) / 2);
+                GlyphText.draw(band, text, x, baseline, primary, fallbackFont());
             } finally {
                 band.dispose();
             }
@@ -1653,12 +1690,26 @@ final class HexGrid extends JTable {
             g.drawLine(x2, y1, x2, y2);
         }
 
+        private Font fallback;
+        private int fallbackSize = -1;
+
+        /** Logical font at the cell font's size, cached; used only for missing glyphs. */
+        private Font fallbackFont() {
+            int size = getFont().getSize();
+            if (fallback == null || fallbackSize != size) {
+                fallback = GridFonts.glyphFallback(getFont());
+                fallbackSize = size;
+            }
+            return fallback;
+        }
+
         private void drawCentered(java.awt.Graphics g, String text, int baseline, Color color) {
             if (text == null || text.isEmpty()) return;
+            Font primary = getFont();
             g.setColor(color);
-            FontMetrics fm = g.getFontMetrics();
-            int x = Math.max(0, (getWidth() - fm.stringWidth(text)) / 2);
-            g.drawString(text, x, baseline);
+            int width = GlyphText.width(g, text, primary, fallbackFont());
+            int x = Math.max(0, (getWidth() - width) / 2);
+            GlyphText.draw(g, text, x, baseline, primary, fallbackFont());
         }
     }
 

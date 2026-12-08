@@ -62,6 +62,7 @@ public final class ReviewApp {
     private ThemeStore themeStore;
     private GridDisplay display = GridDisplay.SYSTEM;
     private GridDisplayStore displayStore;
+    private GridFonts fonts = GridFonts.system();
     private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
     private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
 
@@ -238,6 +239,10 @@ public final class ReviewApp {
         displayStore = store;
     }
 
+    void configureFonts(GridFonts fonts) {
+        this.fonts = Objects.requireNonNull(fonts);
+    }
+
     GridDisplay display() { return display; }
 
     /**
@@ -245,7 +250,7 @@ public final class ReviewApp {
      * opened later, then persists it; cancelling discards the dialog state.
      */
     private void openGridDisplay() {
-        GridDisplay chosen = dialogs.chooseGridDisplay(display);
+        GridDisplay chosen = dialogs.chooseGridDisplay(display, fonts);
         if (chosen == null) return;
         applyDisplay(chosen);
     }
@@ -623,6 +628,7 @@ public final class ReviewApp {
         FileDrop.install(grid.rowHeader(), this::openDropped);
         grid.setNotice(this::showPasteNotice);
         grid.setColumnNamePrompter((column, currentName) -> dialogs.editColumnName(column + 1, currentName));
+        grid.setFonts(fonts);
         grid.applyDisplay(display);
         grid.getSelectionModel().addListSelectionListener(e -> updateActions());
         grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions());
