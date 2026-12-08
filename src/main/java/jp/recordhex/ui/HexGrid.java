@@ -12,6 +12,7 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -38,7 +39,7 @@ import javax.swing.*;
 import javax.swing.table.*;
 
 final class HexGrid extends JTable {
-    private static final int PREVIEW_PADDING = 3;
+    static final int PREVIEW_PADDING = 3;
     private final EditSession session;
     private final Runnable onChange;
     private final GridRowHeader rowHeader = new GridRowHeader(this);
@@ -88,8 +89,157 @@ final class HexGrid extends JTable {
     private ColumnNamePrompter columnNamePrompter = (column, current) -> null;
 
     private GridPalette palette = GridPalette.LIGHT;
+    private GridDisplay display = GridDisplay.SYSTEM;
+    private GridFonts fonts = GridFonts.system();
 
     GridPalette palette() { return palette; }
+
+    GridDisplay display() { return display; }
+
+    /** Font catalog used to resolve the configured family; injected in tests. */
+    void setFonts(GridFonts fonts) {
+        this.fonts = Objects.requireNonNull(fonts);
+        applyGridFont();
+    }
+
+    /**
+     * Resolves the configured font for the data cells. A specified family that is missing on
+     * this system falls back to the theme's table font while the requested value stays in
+     * {@link #display} so the settings dialog can show both.
+     */
+    private void applyGridFont() {
+        Font chosen = null;
+        if (display.customFont() && fonts.available(display.fontFamily))
+            chosen = fonts.font(display.fontFamily, display.fontSize);
+        Font target = chosen != null ? chosen : defaultGridFont();
+        if (getFont() == null || !target.equals(getFont())) setFont(target);
+    }
+
+    private Font defaultGridFont() {
+        Font font = UIManager.getFont("Table.font");
+        return font != null ? font : new Font(Font.DIALOG, Font.PLAIN, 12);
+    }
+
+    /** Smallest height at which one band still fits its text and the input frame. */
+    int minBandHeight() {
+        return getFontMetrics(getFont()).getHeight() + 2 * PREVIEW_PADDING;
+    }
+
+    /** Effective height of one band: the manual value clamped to the minimum, or the automatic one. */
+    int bandHeight() {
+        return display.customHeight() ? Math.max(display.heightPx, minBandHeight()) : minBandHeight();
+    }
+
+    /**
+     * Applies new display settings to this tab. The caret byte, the rectangle selection, the
+     * first visible row and column, the record width, the file bytes, and the history are kept
+     * where the new dimensions allow; edges are clamped to the visible range.
+     */
+    void applyDisplay(GridDisplay next) {
+        Objects.requireNonNull(next);
+        if (next.equals(display)) {
+            applyGridFont();
+            return;
+        }
+        if (window == null || layout == null) {
+            display = next;
+            applyGridFont();
+            return;
+        }
+        cancelInput();
+        SelectionBounds bounds = selectionBounds();
+        int firstColumn = firstVisibleColumn();
+        int columnOffset = firstColumn < 0 ? 0 : columnViewOffset(firstColumn);
+        display = next;
+        applyGridFont();
+        int side = cellSide();
+        setRowHeight(cellHeight(side));
+        resizeColumns(side);
+        restoreColumnView(firstColumn, columnOffset);
+        if (bounds != null) restoreSelection(bounds);
+        rowHeader.refresh();
+        repaint();
+    }
+
+    /** Logical row range and column range of the current selection, or null when nothing is selected. */
+    private record SelectionBounds(long firstRow, long lastRow, int firstCol, int lastCol) {
+    }
+
+    private SelectionBounds selectionBounds() {
+        var rowSelection = getSelectionModel();
+        var columnSelection = getColumnModel().getSelectionModel();
+        int r1 = rowSelection.getMinSelectionIndex();
+        int r2 = rowSelection.getMaxSelectionIndex();
+        int c1 = columnSelection.getMinSelectionIndex();
+        int c2 = columnSelection.getMaxSelectionIndex();
+        if (r1 < 0 || r2 < r1 || c1 < 0 || c2 < c1) return null;
+        return new SelectionBounds(window.logical(r1), window.logical(r2), c1, c2);
+    }
+
+    private int firstVisibleColumn() {
+        JViewport viewport = enclosingViewport();
+        if (viewport == null) return -1;
+        Point position = viewport.getViewPosition();
+        int y = Math.max(0, Math.min(getHeight() - 1, position.y + getRowHeight() / 2));
+        return columnAtPoint(new Point(position.x, y));
+    }
+
+    private int columnViewOffset(int column) {
+        JViewport viewport = enclosingViewport();
+        if (viewport == null) return 0;
+        return viewport.getViewPosition().x - getCellRect(0, column, false).x;
+    }
+
+    private void restoreColumnView(int column, int offset) {
+        if (column < 0) return;
+        JViewport viewport = enclosingViewport();
+        if (viewport == null || column >= getColumnCount()) return;
+        int x = getCellRect(0, column, false).x + Math.max(0, offset);
+        Point position = viewport.getViewPosition();
+        position.x = Math.max(0, x);
+        viewport.setViewPosition(position);
+    }
+
+    /** Re-applies the current settings after the theme replaced the table font. */
+    void refreshDisplay() {
+        applyGridFont();
+        if (window == null || layout == null) return;
+        int side = cellSide();
+        int height = cellHeight(side);
+        if (getRowHeight() != height) setRowHeight(height);
+        resizeColumns(side);
+        rowHeader.refresh();
+        repaint();
+    }
+
+    private void restoreSelection(SelectionBounds bounds) {
+        int top = viewRowFor(bounds.firstRow());
+        int bottom = viewRowFor(bounds.lastRow());
+        if (top < 0 || bottom < 0) return;
+        if (top > bottom) {
+            int swap = top;
+            top = bottom;
+            bottom = swap;
+        }
+        int left = Math.min(bounds.firstCol(), bounds.lastCol());
+        int right = Math.max(bounds.firstCol(), bounds.lastCol());
+        // Restoring the rectangle must not scroll: the viewport position was already preserved.
+        boolean auto = getAutoscrolls();
+        setAutoscrolls(false);
+        try {
+            changeSelection(top, left, false, false);
+            changeSelection(bottom, right, false, true);
+        } finally {
+            setAutoscrolls(auto);
+        }
+    }
+
+    /** Clamps a logical row into the visible window; -1 when the window is empty. */
+    private int viewRowFor(long logicalRow) {
+        if (window.size() == 0) return -1;
+        long clamped = Math.max(window.first(), Math.min(logicalRow, window.first() + window.size() - 1));
+        return (int) (clamped - window.first());
+    }
 
     void applyPalette(GridPalette colors) {
         palette = Objects.requireNonNull(colors);
@@ -194,19 +344,24 @@ final class HexGrid extends JTable {
         repaint();
     }
 
-    /** Character line plus hex line, or one square cell when the preview is hidden. */
+    /**
+     * Character line plus hex line, or one square cell when the preview is hidden.
+     * The preview stacks two bands of {@link #bandHeight()} plus the grid line area;
+     * hex-only stays square, so its side is the shared column width.
+     */
     private int cellHeight(int side) {
         if (!previewVisible) return side;
-        int line = Math.max(1, getFontMetrics(getFont()).getHeight());
-        return 2 * (line + 2 * PREVIEW_PADDING) + getRowMargin();
+        return 2 * bandHeight() + getRowMargin();
     }
 
+    /** Column width shared by both preview modes; never narrower than one band height. */
     private int cellSide() {
         FontMetrics metrics = getFontMetrics(getFont());
         int digitWidth = "0123456789ABCDEF_".chars().map(metrics::charWidth).max().orElseThrow();
         JTableHeader header = getTableHeader();
         int headingWidth = header.getFontMetrics(header.getFont()).stringWidth(Integer.toString(layout.width()));
-        return Math.max(Math.max(2 * digitWidth, metrics.getHeight()), headingWidth) + 10;
+        int content = Math.max(Math.max(2 * digitWidth, metrics.getHeight()), headingWidth) + 10;
+        return Math.max(content, bandHeight());
     }
 
     private void resizeCells() {
@@ -601,6 +756,11 @@ final class HexGrid extends JTable {
     GridRowHeader rowHeader() { return rowHeader; }
 
     long recordCount() { return layout.rows(session.size()); }
+
+    /** Logical row at the top of the sliding window; used to verify dimension changes keep position. */
+    long firstLogicalRow() {
+        return window == null ? -1 : window.first();
+    }
 
     long rowNumber(int viewRow) { return window.logical(viewRow) + 1; }
 
@@ -1456,6 +1616,7 @@ final class HexGrid extends JTable {
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                 boolean focus, int row, int col) {
             super.getTableCellRendererComponent(table, value, selected, focus, row, col);
+            if (table.getFont() != null) setFont(table.getFont());
             // The native renderer border paints after paintComponent. In preview mode the input
             // frame is the only focus border, so a Look and Feel cannot paint over either line.
             if (previewVisible) setBorder(null);
@@ -1499,9 +1660,13 @@ final class HexGrid extends JTable {
             try {
                 int pad = PREVIEW_PADDING;
                 band.clipRect(pad, y + pad, getWidth() - 2 * pad, height - 2 * pad);
-                FontMetrics fm = band.getFontMetrics();
+                Font primary = getFont();
+                FontMetrics fm = band.getFontMetrics(primary);
                 int baseline = y + (height - fm.getHeight()) / 2 + fm.getAscent();
-                drawCentered(band, text, baseline, color);
+                band.setColor(color);
+                int width = GlyphText.width(band, text, primary, fallbackFont());
+                int x = Math.max(0, (getWidth() - width) / 2);
+                GlyphText.draw(band, text, x, baseline, primary, fallbackFont());
             } finally {
                 band.dispose();
             }
@@ -1525,12 +1690,26 @@ final class HexGrid extends JTable {
             g.drawLine(x2, y1, x2, y2);
         }
 
+        private Font fallback;
+        private int fallbackSize = -1;
+
+        /** Logical font at the cell font's size, cached; used only for missing glyphs. */
+        private Font fallbackFont() {
+            int size = getFont().getSize();
+            if (fallback == null || fallbackSize != size) {
+                fallback = GridFonts.glyphFallback(getFont());
+                fallbackSize = size;
+            }
+            return fallback;
+        }
+
         private void drawCentered(java.awt.Graphics g, String text, int baseline, Color color) {
             if (text == null || text.isEmpty()) return;
+            Font primary = getFont();
             g.setColor(color);
-            FontMetrics fm = g.getFontMetrics();
-            int x = Math.max(0, (getWidth() - fm.stringWidth(text)) / 2);
-            g.drawString(text, x, baseline);
+            int width = GlyphText.width(g, text, primary, fallbackFont());
+            int x = Math.max(0, (getWidth() - width) / 2);
+            GlyphText.draw(g, text, x, baseline, primary, fallbackFont());
         }
     }
 

@@ -41,6 +41,14 @@ Choose **View → Theme → Light / Dark** (`表示 → テーマ → ライト 
 
 Switching keeps committed edits, undo/redo, selection, scroll positions, searches, and column names. An unfinished hex digit or IME composition follows the existing focus-loss cancellation rule. Window frames, native Open / Save As dialogs, and IME candidate windows follow the OS and JDK. Automatic OS theme detection is not supported.
 
+## Grid display
+
+Choose **View → Grid Display Settings…** (`表示 → グリッド表示設定…`) to set the height of one band (one character line or one hex line) in the grid and the font of the data cells. **Auto** derives the height from the theme and current font; **Manual** accepts a value in logical pixels. A manual value below the minimum that fits the text and input frame is raised to that minimum, and the dialog shows the effective height before you confirm. Hex-only cells stay square, so widening a manual height also widens the columns; both preview modes share the same column width so toggling the preview does not move cells.
+
+The font section offers **System default** or a specified family and point size chosen from the families the JDK reports. It applies only to the hex and character preview inside data cells; menus, headers, and row numbers keep the theme font. Choosing **System default** again is how you return to the theme's font, which also follows theme switches; a specified font is kept across theme changes. If the specified family is missing on the system, the grid falls back to the system default while the dialog keeps showing the requested value next to the one actually in use. Preview characters the chosen font cannot display are drawn with a logical-font fallback; the underlying bytes and decoded text are unchanged. The dialog sample shows letters, hex digits, and Japanese so you can check coverage before confirming.
+
+Confirming applies to every open tab and to tabs opened later, and is saved per user for the next launch. Cancelling discards the change. The setting is independent of saved layouts, and the caret byte, rectangle selection, scroll position, record width, file bytes, and edit history are preserved where the new dimensions allow. If saving preferences fails, the setting still applies and a warning explains that it cannot be restored next time.
+
 ## Release process
 
 The Release workflow builds both downloads on pull requests and manual runs and makes them available as Actions artifacts. To publish a release, push a tag of the form `v<version>` on the commit to release. The tag must match the version in `pom.xml`, for example `v0.1.1` for version `0.1.1`. The workflow publishes both downloads to GitHub Releases after packaging and tests succeed.
