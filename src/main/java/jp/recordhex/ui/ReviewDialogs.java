@@ -47,8 +47,9 @@ interface ReviewDialogs {
     /**
      * Grid display settings (band height, font). Returns the confirmed settings or null
      * when the user cancels; a cancel must leave the current settings untouched.
+     * {@code fonts} lists the families offered for the data cells.
      */
-    default GridDisplay chooseGridDisplay(GridDisplay current) { return null; }
+    default GridDisplay chooseGridDisplay(GridDisplay current, GridFonts fonts) { return null; }
 
     enum CloseChoice {
         SAVE, DISCARD, CANCEL
@@ -179,8 +180,8 @@ final class SwingReviewDialogs implements ReviewDialogs {
     }
 
     @Override
-    public GridDisplay chooseGridDisplay(GridDisplay current) {
-        GridSettingsPanel panel = new GridSettingsPanel(current);
+    public GridDisplay chooseGridDisplay(GridDisplay current, GridFonts fonts) {
+        GridSettingsPanel panel = new GridSettingsPanel(current, fonts);
         int result = JOptionPane.showConfirmDialog(frame, panel, "グリッド表示設定",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         return result == JOptionPane.OK_OPTION ? panel.value() : null;

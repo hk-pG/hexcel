@@ -234,6 +234,6 @@ class GridDisplayTest {
         public void notice(String title, String message, boolean warning) { notices++; }
 
         @Override
-        public GridDisplay chooseGridDisplay(GridDisplay current) { return next; }
+        public GridDisplay chooseGridDisplay(GridDisplay current, GridFonts fonts) { return next; }
     }
 }
