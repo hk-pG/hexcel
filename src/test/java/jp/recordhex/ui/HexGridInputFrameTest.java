@@ -26,7 +26,8 @@ class HexGridInputFrameTest {
     private static final int SELECT = GridPalette.LIGHT.SELECT_BG().getRGB() & 0xffffff;
     private static final int INPUT = GridPalette.LIGHT.INPUT_BG().getRGB() & 0xffffff;
 
-    @Test void frameWrapsOnlyTheInputReceivingHalfOfTheSelectedCell() throws Exception {
+    @Test
+    void frameWrapsOnlyTheInputReceivingHalfOfTheSelectedCell() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(ascii(8), 4);
             grid.reveal(0);
@@ -53,10 +54,12 @@ class HexGridInputFrameTest {
         });
     }
 
-    @Test void clickingTopThenBottomOfSameCellSwitchesFrameBeforeInput() throws Exception {
+    @Test
+    void clickingTopThenBottomOfSameCellSwitchesFrameBeforeInput() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             EditSession session = new EditSession(ByteSource.of(new byte[8]), new Clipboard("test"));
-            HexGrid grid = new HexGrid(session, 4, () -> {});
+            HexGrid grid = new HexGrid(session, 4, () -> {
+            });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.reveal(0);
@@ -86,10 +89,12 @@ class HexGridInputFrameTest {
         });
     }
 
-    @Test void frameMatchesActualInputTargetForTopAndBottom() throws Exception {
+    @Test
+    void frameMatchesActualInputTargetForTopAndBottom() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             EditSession session = new EditSession(ByteSource.of(new byte[8]), new Clipboard("test"));
-            HexGrid grid = new HexGrid(session, 4, () -> {});
+            HexGrid grid = new HexGrid(session, 4, () -> {
+            });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.reveal(0);
@@ -114,13 +119,16 @@ class HexGridInputFrameTest {
             type(grid, 'A');
             // After first hex digit the framed cell is still the input target (uncommitted nibble).
             assertTrue(framePixels(render(grid), cellRect, Half.BOTTOM) > 0);
-            assertEquals(INPUT, render(grid).getRGB(cellRect.x + cellRect.width / 2, cellRect.y + cellRect.height * 3 / 4) & 0xffffff);
+            assertEquals(INPUT,
+                    render(grid).getRGB(cellRect.x + cellRect.width / 2, cellRect.y + cellRect.height * 3 / 4)
+                            & 0xffffff);
             type(grid, 'B');
             assertEquals(0xAB, session.get(0) & 0xff);
         });
     }
 
-    @Test void rectangularSelectionFramesOnlyTheSingleInputCell() throws Exception {
+    @Test
+    void rectangularSelectionFramesOnlyTheSingleInputCell() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(ascii(32), 8);
             grid.gainedFocus();
@@ -132,8 +140,10 @@ class HexGridInputFrameTest {
 
             BufferedImage img = render(grid);
             assertTrue(framePixels(img, grid.getCellRect(0, 1, true), Half.BOTTOM) > 0, "top-left input cell framed");
-            assertTrue(framePixels(img, grid.getCellRect(0, 1, true), Half.TOP) + framePixels(img, grid.getCellRect(0, 1, true), Half.BOTTOM)
-                    == framePixelsInCell(img, grid.getCellRect(0, 1, true)), "only this cell has a frame");
+            assertTrue(framePixels(img, grid.getCellRect(0, 1, true), Half.TOP)
+                    + framePixels(img, grid.getCellRect(0, 1, true), Half.BOTTOM) == framePixelsInCell(img,
+                            grid.getCellRect(0, 1, true)),
+                    "only this cell has a frame");
             // No frame on any other selected cell.
             for (int r = 0; r < 2; r++) {
                 for (int c = 1; c <= 2; c++) {
@@ -145,7 +155,8 @@ class HexGridInputFrameTest {
         });
     }
 
-    @Test void keyMovementScrollFocusAndPreviewToggleKeepFrameOnActualTarget() throws Exception {
+    @Test
+    void keyMovementScrollFocusAndPreviewToggleKeepFrameOnActualTarget() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(ascii(64), 8);
             grid.gainedFocus();
@@ -180,10 +191,11 @@ class HexGridInputFrameTest {
         });
     }
 
-    @Test void noFrameOnTrailingEmptyCellOrOffscreenSelection() throws Exception {
+    @Test
+    void noFrameOnTrailingEmptyCellOrOffscreenSelection() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             // Width 4, size 3 -> trailing padding cell (0,3) at index -1.
-            HexGrid grid = grid(new byte[] {0x41, 0x42, 0x43}, 4);
+            HexGrid grid = grid(new byte[] { 0x41, 0x42, 0x43 }, 4);
             grid.gainedFocus();
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
@@ -205,17 +217,21 @@ class HexGridInputFrameTest {
             scroll.doLayout();
             big.reveal(0);
             // slide far down so the selection leaves the visible window
-            for (int i = 0; i < 4; i++) press(big, KeyStroke.getKeyStroke("PAGE_DOWN"));
+            for (int i = 0; i < 4; i++)
+                press(big, KeyStroke.getKeyStroke("PAGE_DOWN"));
             BufferedImage scrolled = render(big);
             // any frame that is drawn must sit on a rendered cell whose index == selectedIndex
             assertFramedCellOnly(scrolled, big, null, null);
         });
     }
 
-    @Test void frameIsSeparateFromBackgroundColorPriority() throws Exception {
+    @Test
+    void frameIsSeparateFromBackgroundColorPriority() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            EditSession session = new EditSession(ByteSource.of(new byte[] {0x41, 0x42, 0x43, 0x44}), new Clipboard("test"));
-            HexGrid grid = new HexGrid(session, 4, () -> {});
+            EditSession session = new EditSession(ByteSource.of(new byte[] { 0x41, 0x42, 0x43, 0x44 }),
+                    new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {
+            });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.reveal(0);
@@ -251,11 +267,15 @@ class HexGridInputFrameTest {
         return count;
     }
 
-    @Test void frameDoesNotCoverTextOrGridLines() throws Exception {
+    @Test
+    void frameDoesNotCoverTextOrGridLines() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             // Build same grid; render with and without frame; assert no ink pixel is lost and grid lines intact.
-            EditSession session = new EditSession(ByteSource.of(new byte[] {0x41, 0x67, (byte) 0xC4, 0x20, (byte) 0xFF, 0x00, 0x42, 0x43}), new Clipboard("test"));
-            HexGrid grid = new HexGrid(session, 8, () -> {});
+            EditSession session = new EditSession(
+                    ByteSource.of(new byte[] { 0x41, 0x67, (byte) 0xC4, 0x20, (byte) 0xFF, 0x00, 0x42, 0x43 }),
+                    new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 8, () -> {
+            });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.reveal(0);
@@ -271,7 +291,8 @@ class HexGridInputFrameTest {
             for (int y = cell.y; y < cell.y + cell.height; y++) {
                 for (int x = cell.x; x < cell.x + cell.width; x++) {
                     if ((without.getRGB(x, y) & 0xffffff) == ink) {
-                        assertEquals(ink, with.getRGB(x, y) & 0xffffff, "text pixel not covered by frame at " + x + "," + y);
+                        assertEquals(ink, with.getRGB(x, y) & 0xffffff,
+                                "text pixel not covered by frame at " + x + "," + y);
                     }
                 }
             }
@@ -283,9 +304,10 @@ class HexGridInputFrameTest {
         });
     }
 
-    @Test void previewFitsDifferentFontsAndKeepsTextInBothInputBands() throws Exception {
+    @Test
+    void previewFitsDifferentFontsAndKeepsTextInBothInputBands() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            HexGrid grid = grid(new byte[] {0x5F, 0x42}, 2);
+            HexGrid grid = grid(new byte[] { 0x5F, 0x42 }, 2);
             grid.gainedFocus();
             for (Font font : new Font[] {
                     new Font(Font.DIALOG, Font.PLAIN, 12),
@@ -314,7 +336,8 @@ class HexGridInputFrameTest {
         });
     }
 
-    @Test void nativeFocusBorderCannotPaintOverPreview() throws Exception {
+    @Test
+    void nativeFocusBorderCannotPaintOverPreview() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             String key = "Table.focusCellHighlightBorder";
             // A conspicuously thick Look and Feel border would cover the Hex band.
@@ -335,7 +358,7 @@ class HexGridInputFrameTest {
     }
 
     private static void assertTextPreserved(BufferedImage before, BufferedImage after, Rectangle cell,
-                                            Half half, Font font) {
+            Half half, Font font) {
         int mid = cell.y + cell.height / 2;
         int y0 = half == Half.TOP ? cell.y : mid;
         int y1 = half == Half.TOP ? mid : cell.y + cell.height;
@@ -356,7 +379,8 @@ class HexGridInputFrameTest {
         assertTrue(count > 0, "expected visible text in " + half + " for " + font);
     }
 
-    @Test void topHalfBoundaryIsSharedByClickAndFrame() throws Exception {
+    @Test
+    void topHalfBoundaryIsSharedByClickAndFrame() throws Exception {
         // pure boundary: cell split at vertical middle, renderer-relative and table-relative agree
         assertTrue(HexGrid.topHalf(new Rectangle(10, 20, 28, 38), 20 + 18));
         assertFalse(HexGrid.topHalf(new Rectangle(10, 20, 28, 38), 20 + 19));
@@ -368,12 +392,15 @@ class HexGridInputFrameTest {
         assertFalse(HexGrid.topHalf(cell, HexGrid.halfBoundary(cell.height)));
     }
 
-    @Test void emptyHalfStillShowsFrame() throws Exception {
+    @Test
+    void emptyHalfStillShowsFrame() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             // MS932 2-byte char: continuation cell has empty top half; and 0x20 space has space shown...
             // Use UTF-8 multibyte where continuation byte has blank character line.
-            EditSession session = new EditSession(ByteSource.of(new byte[] {(byte) 0x82, (byte) 0xA0, 0x41, 0x42}), new Clipboard("test"));
-            HexGrid grid = new HexGrid(session, 4, () -> {});
+            EditSession session = new EditSession(ByteSource.of(new byte[] { (byte) 0x82, (byte) 0xA0, 0x41, 0x42 }),
+                    new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 4, () -> {
+            });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.gainedFocus();
@@ -389,11 +416,14 @@ class HexGridInputFrameTest {
 
     // ---- helpers ----
 
-    private enum Half { TOP, BOTTOM }
+    private enum Half {
+        TOP, BOTTOM
+    }
 
     private static HexGrid grid(byte[] data, int width) {
         EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
-        HexGrid grid = new HexGrid(session, width, () -> {});
+        HexGrid grid = new HexGrid(session, width, () -> {
+        });
         grid.setSize(grid.getPreferredSize());
         grid.doLayout();
         grid.reveal(0);
@@ -419,7 +449,7 @@ class HexGridInputFrameTest {
     }
 
     private static void press(HexGrid grid, KeyStroke key) {
-        for (int condition : new int[] {JComponent.WHEN_FOCUSED, JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT}) {
+        for (int condition : new int[] { JComponent.WHEN_FOCUSED, JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT }) {
             Object binding = grid.getInputMap(condition).get(key);
             if (binding != null) {
                 var action = grid.getActionMap().get(binding);
@@ -475,7 +505,8 @@ class HexGridInputFrameTest {
     }
 
     /** Any frame drawn must be inside a rendered cell whose index equals selectedIndex. */
-    private static void assertFramedCellOnly(BufferedImage img, HexGrid grid, Rectangle expectedCell, Half expectedHalf) {
+    private static void assertFramedCellOnly(BufferedImage img, HexGrid grid, Rectangle expectedCell,
+            Half expectedHalf) {
         long target = grid.selectedIndex();
         for (int y = 0; y < img.getHeight(); y++) {
             for (int x = 0; x < img.getWidth(); x++) {

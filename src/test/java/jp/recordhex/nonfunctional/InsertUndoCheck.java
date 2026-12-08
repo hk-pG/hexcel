@@ -26,13 +26,13 @@ class InsertUndoCheck {
                 System.getProperty("os.name"), System.getProperty("os.version"), System.getProperty("os.arch"),
                 System.getProperty("java.runtime.version"), System.getProperty("java.vendor"),
                 Runtime.getRuntime().maxMemory(), WIDTH, WARMUPS, SAMPLES));
-        for (int count : new int[] {5_000, 10_000, 20_000}) {
+        for (int count : new int[] { 5_000, 10_000, 20_000 }) {
             record(report, false, 2, 0, count);
             record(report, true, 2, 0, count);
             record(report, false, 2, 2, count);
             record(report, true, 2, 2, count);
         }
-        for (int overwrittenRows : new int[] {0, 50_000}) {
+        for (int overwrittenRows : new int[] { 0, 50_000 }) {
             record(report, true, 50_000, overwrittenRows, 1_000);
         }
         Path output = Path.of("target", "nonfunctional", "insert-undo.txt");
@@ -43,9 +43,11 @@ class InsertUndoCheck {
 
     private static void record(StringBuilder report, boolean append, int rows, int overwrittenRows, int count)
             throws Exception {
-        for (int i = 0; i < WARMUPS; i++) measure(append, rows, overwrittenRows, count);
+        for (int i = 0; i < WARMUPS; i++)
+            measure(append, rows, overwrittenRows, count);
         long[] samples = new long[SAMPLES];
-        for (int i = 0; i < samples.length; i++) samples[i] = measure(append, rows, overwrittenRows, count);
+        for (int i = 0; i < samples.length; i++)
+            samples[i] = measure(append, rows, overwrittenRows, count);
         Arrays.sort(samples);
         report.append(String.format(Locale.ROOT, "%s, %d bytes, %d overwrites, %d undos: %.3f ms%n",
                 append ? "end" : "after first row", rows * WIDTH, overwrittenRows, count,
@@ -55,12 +57,15 @@ class InsertUndoCheck {
     private static long measure(boolean append, int rows, int overwrittenRows, int count) throws Exception {
         byte[] initial = new byte[rows * WIDTH];
         try (var session = new EditSession(ByteSource.of(initial), new Clipboard("insert-undo"))) {
-            for (int row = 0; row < overwrittenRows; row++) session.overwrite((long) row * WIDTH, (byte) 1);
-            for (int i = 0; i < count; i++) session.insertRecord(append ? rows + i - 1L : 0, WIDTH);
+            for (int row = 0; row < overwrittenRows; row++)
+                session.overwrite((long) row * WIDTH, (byte) 1);
+            for (int i = 0; i < count; i++)
+                session.insertRecord(append ? rows + i - 1L : 0, WIDTH);
             assertEquals(initial.length + (long) count * WIDTH, session.size());
 
             long start = System.nanoTime();
-            for (int i = 0; i < count; i++) session.undo();
+            for (int i = 0; i < count; i++)
+                session.undo();
             long elapsed = System.nanoTime() - start;
 
             assertEquals(initial.length, session.size());

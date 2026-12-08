@@ -49,17 +49,24 @@ final class FileDrop {
     static void install(Component component, Consumer<List<Path>> receive) {
         if (GraphicsEnvironment.isHeadless()) return;
         new DropTarget(component, DnDConstants.ACTION_COPY, new DropTargetAdapter() {
-            @Override public void dragEnter(DropTargetDragEvent event) {
-                if (event.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) event.acceptDrag(DnDConstants.ACTION_COPY);
-                else event.rejectDrag();
+            @Override
+            public void dragEnter(DropTargetDragEvent event) {
+                if (event.isDataFlavorSupported(DataFlavor.javaFileListFlavor))
+                    event.acceptDrag(DnDConstants.ACTION_COPY);
+                else
+                    event.rejectDrag();
             }
 
-            @Override public void dragOver(DropTargetDragEvent event) {
-                if (event.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) event.acceptDrag(DnDConstants.ACTION_COPY);
-                else event.rejectDrag();
+            @Override
+            public void dragOver(DropTargetDragEvent event) {
+                if (event.isDataFlavorSupported(DataFlavor.javaFileListFlavor))
+                    event.acceptDrag(DnDConstants.ACTION_COPY);
+                else
+                    event.rejectDrag();
             }
 
-            @Override public void drop(DropTargetDropEvent event) {
+            @Override
+            public void drop(DropTargetDropEvent event) {
                 if (!event.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
                     event.rejectDrop();
                     return;
@@ -72,8 +79,10 @@ final class FileDrop {
                 }
                 event.dropComplete(true);
                 if (paths.isEmpty()) return;
-                if (SwingUtilities.isEventDispatchThread()) receive.accept(paths);
-                else SwingUtilities.invokeLater(() -> receive.accept(paths));
+                if (SwingUtilities.isEventDispatchThread())
+                    receive.accept(paths);
+                else
+                    SwingUtilities.invokeLater(() -> receive.accept(paths));
             }
         });
     }

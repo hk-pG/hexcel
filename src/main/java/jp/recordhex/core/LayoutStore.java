@@ -39,7 +39,6 @@ public class LayoutStore {
     public static final String SETTINGS_DIRECTORY = ".record-hex-editor";
     public static final String SETTINGS_FILE = "layouts.properties";
 
-
     private final Path file;
     private final List<SavedLayout> memory;
 
@@ -139,7 +138,10 @@ public class LayoutStore {
             moved = true;
         } finally {
             if (!moved) {
-                try { Files.deleteIfExists(temp); } catch (IOException ignored) { /* existing settings untouched */ }
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException ignored) {
+                    /* existing settings untouched */ }
             }
         }
     }

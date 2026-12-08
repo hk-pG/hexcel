@@ -34,7 +34,9 @@ interface ReviewDialogs {
     default String editColumnName(int column, String current) { return null; }
 
     /** Confirm re-saving a layout under an already-used key. */
-    default boolean confirmLayoutOverwrite(String key) { return true; }
+    default boolean confirmLayoutOverwrite(String key) {
+        return true;
+    }
 
     /**
      * Searchable pull-down of saved layouts; returns the chosen one or null when cancelled.
@@ -42,7 +44,9 @@ interface ReviewDialogs {
      */
     default SavedLayout chooseSavedLayout(List<SavedLayout> layouts) { return null; }
 
-    enum CloseChoice { SAVE, DISCARD, CANCEL }
+    enum CloseChoice {
+        SAVE, DISCARD, CANCEL
+    }
 }
 
 /** OS file dialogs and option panes for the live window. */
@@ -81,7 +85,7 @@ final class SwingReviewDialogs implements ReviewDialogs {
     }
 
     public CloseChoice confirmClose(String name) {
-        Object[] options = {"保存", "破棄", "キャンセル"};
+        Object[] options = { "保存", "破棄", "キャンセル" };
         int answer = JOptionPane.showOptionDialog(frame,
                 name + " への変更を保存しますか？",
                 "閉じる前の確認",
@@ -110,20 +114,23 @@ final class SwingReviewDialogs implements ReviewDialogs {
         JOptionPane.showMessageDialog(frame, message, title, type);
     }
 
-    @Override public String editColumnName(int column, String current) {
+    @Override
+    public String editColumnName(int column, String current) {
         Object result = JOptionPane.showInputDialog(frame,
                 "列 " + column + " の名前を入力してください。\n空欄にすると既定の列番号に戻ります。",
                 "列名を編集", JOptionPane.PLAIN_MESSAGE, null, null, current);
         return result == null ? null : result.toString();
     }
 
-    @Override public boolean confirmLayoutOverwrite(String key) {
+    @Override
+    public boolean confirmLayoutOverwrite(String key) {
         return JOptionPane.showConfirmDialog(frame,
                 key + " の保存済みレイアウトが既にあります。上書きしますか？",
                 "レイアウトの上書き確認", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION;
     }
 
-    @Override public SavedLayout chooseSavedLayout(List<SavedLayout> layouts) {
+    @Override
+    public SavedLayout chooseSavedLayout(List<SavedLayout> layouts) {
         javax.swing.JPanel panel = new javax.swing.JPanel(new java.awt.BorderLayout(4, 4));
         javax.swing.JTextField search = new javax.swing.JTextField(16);
         search.setToolTipText("保存時のファイル名の一部で絞り込み（大文字・小文字を区別しない）");
@@ -145,7 +152,9 @@ final class SwingReviewDialogs implements ReviewDialogs {
         refill.run();
         javax.swing.event.DocumentListener listener = new javax.swing.event.DocumentListener() {
             public void insertUpdate(javax.swing.event.DocumentEvent e) { refill.run(); }
+
             public void removeUpdate(javax.swing.event.DocumentEvent e) { refill.run(); }
+
             public void changedUpdate(javax.swing.event.DocumentEvent e) { refill.run(); }
         };
         search.getDocument().addDocumentListener(listener);

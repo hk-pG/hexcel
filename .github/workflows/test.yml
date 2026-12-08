@@ -19,6 +19,9 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Check Java formatting
+        if: runner.os == 'Linux'
+        run: mvn -B -Pformat formatter:validate
       - run: mvn -B test
       - name: Build and check the Windows app image with the JDK
         if: runner.os == 'Windows'

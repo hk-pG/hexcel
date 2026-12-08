@@ -19,6 +19,7 @@ public final class RowWindow {
     }
 
     public int size() { return capacity; }
+
     public long first() { return first; }
 
     public long logical(int viewRow) {
@@ -32,7 +33,8 @@ public final class RowWindow {
      */
     public int reveal(long logical) {
         if (logical < 0 || logical >= total) throw new IndexOutOfBoundsException();
-        if (logical < first) first = logical;
+        if (logical < first)
+            first = logical;
         else if (logical - first >= capacity) first = logical - capacity + 1;
         long max = total - capacity;
         if (first > max) first = max;

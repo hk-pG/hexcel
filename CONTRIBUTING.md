@@ -9,6 +9,19 @@
 3. 設計相談や実機フィードバックが必要ならDraftで早めに共有する。レビュー可能になったら検証結果を記入し、Ready for reviewにする。同じ編集経路に他の変更が入った場合は最新のmainを取り込み、影響した試験を再実行する。
 4. 下の基準を満たし、データ破損や仕様違反などマージを妨げる指摘が解決したら、原則Squash mergeする。マージ後は当該ブランチを削除する。後続の担当者は更新されたmainから始める。
 
+## Javaの書式
+
+[HexcelのEclipseフォーマッタープロファイル](config/eclipse-java-formatter.xml)を共有する。Java 21で、リポジトリ直下から適用と検査を実行する。
+
+```bash
+mvn -Pformat formatter:format
+mvn -Pformat formatter:validate
+```
+
+CIは同じプロファイルで `src/` と `scripts/` のJavaソースを検査する。書式の初回実行にはプラグインの取得が必要。取得済みのMavenリポジトリなら、両コマンドに `-o` を付けて実行できる。通常の `mvn -o test` と `mvn -o package` はフォーマッターを必要としない。
+
+Eclipse 2025-12では **Preferences → Java → Code Style → Formatter → Import…** でXMLを読み込み、`Hexcel` を選ぶ。プロジェクト固有の書式設定を使う場合も同じプロファイルを選ぶ。改行はLFを使用し、PR前の判定はMavenの検査に揃える。
+
 ## レビューで何を見るか
 
 | 観点 | マージ判断の根拠 |

@@ -16,7 +16,7 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code 01 02 03 04 | 09 0A}. One delete is one undo step; history is byte-position based.
  */
 class DeleteRecordsTest {
-    private static final byte[] REFERENCE = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A};
+    private static final byte[] REFERENCE = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A };
     private static final int WIDTH = 4;
 
     private static EditSession session(byte[] bytes) {
@@ -25,13 +25,15 @@ class DeleteRecordsTest {
 
     private static byte[] bytes(EditSession session) {
         byte[] out = new byte[Math.toIntExact(session.size())];
-        for (int i = 0; i < out.length; i++) out[i] = session.get(i);
+        for (int i = 0; i < out.length; i++)
+            out[i] = session.get(i);
         return out;
     }
 
     // --- byte range in WrapLayout -------------------------------------------------
 
-    @Test void recordRangeCoversWholeRowsRegardlessOfColumn() {
+    @Test
+    void recordRangeCoversWholeRowsRegardlessOfColumn() {
         WrapLayout layout = new WrapLayout(WIDTH);
         long length = REFERENCE.length;
         // middle row
@@ -48,7 +50,8 @@ class DeleteRecordsTest {
         assertEquals(new WrapLayout.Range(3, 4), new WrapLayout(1).recordRange(3, 3, length));
     }
 
-    @Test void recordRangeRejectsBadRows() {
+    @Test
+    void recordRangeRejectsBadRows() {
         WrapLayout layout = new WrapLayout(WIDTH);
         assertThrows(IndexOutOfBoundsException.class, () -> layout.recordRange(-1, 0, REFERENCE.length));
         assertThrows(IndexOutOfBoundsException.class, () -> layout.recordRange(1, 0, REFERENCE.length));
@@ -57,7 +60,8 @@ class DeleteRecordsTest {
         assertThrows(IllegalArgumentException.class, () -> layout.recordRange(0, 0, -1));
     }
 
-    @Test void recordRangeHandlesLongBoundaries() {
+    @Test
+    void recordRangeHandlesLongBoundaries() {
         WrapLayout layout = new WrapLayout(4);
         long huge = Long.MAX_VALUE;
         long rows = layout.rows(huge);
@@ -73,14 +77,16 @@ class DeleteRecordsTest {
 
     // --- single row, multi-row, edges --------------------------------------------
 
-    @Test void deletesMiddleRowAndPullsTailForward() throws Exception {
+    @Test
+    void deletesMiddleRowAndPullsTailForward() throws Exception {
         try (var session = session(REFERENCE)) {
             long cursor = session.deleteRecords(1, 1, WIDTH);
-            assertArrayEquals(new byte[] {0x01, 0x02, 0x03, 0x04, 0x09, 0x0A}, bytes(session));
+            assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A }, bytes(session));
             assertEquals(4L, cursor);
             assertTrue(session.dirty());
             // shifted-only bytes are not marked changed
-            for (int i = 0; i < 4; i++) assertFalse(session.changed(i), "byte " + i);
+            for (int i = 0; i < 4; i++)
+                assertFalse(session.changed(i), "byte " + i);
             assertFalse(session.changed(4));
             assertFalse(session.changed(5));
             assertEquals(0x09, session.get(4));
@@ -88,34 +94,39 @@ class DeleteRecordsTest {
         }
     }
 
-    @Test void deletesRectangleAllRowsInRangeRegardlessOfColumn() throws Exception {
+    @Test
+    void deletesRectangleAllRowsInRangeRegardlessOfColumn() throws Exception {
         try (var session = session(REFERENCE)) {
             // select any column; whole rows 1..2 are removed
             long cursor = session.deleteRecords(1, 2, WIDTH);
-            assertArrayEquals(new byte[] {0x01, 0x02, 0x03, 0x04}, bytes(session));
+            assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04 }, bytes(session));
             assertEquals(0L, cursor); // nothing follows, last remaining row start (row 0, col 0)
             assertTrue(session.dirty());
-            for (int i = 0; i < 4; i++) assertFalse(session.changed(i));
+            for (int i = 0; i < 4; i++)
+                assertFalse(session.changed(i));
         }
     }
 
-    @Test void deletesFirstRow() throws Exception {
+    @Test
+    void deletesFirstRow() throws Exception {
         try (var session = session(REFERENCE)) {
             long cursor = session.deleteRecords(0, 0, WIDTH);
-            assertArrayEquals(new byte[] {0x05, 0x06, 0x07, 0x08, 0x09, 0x0A}, bytes(session));
+            assertArrayEquals(new byte[] { 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A }, bytes(session));
             assertEquals(0L, cursor);
-            for (int i = 0; i < 6; i++) assertFalse(session.changed(i));
+            for (int i = 0; i < 6; i++)
+                assertFalse(session.changed(i));
         }
     }
 
-    @Test void deletesShortFinalRowRemovingOnlyExistingBytes() throws Exception {
+    @Test
+    void deletesShortFinalRowRemovingOnlyExistingBytes() throws Exception {
         try (var session = session(REFERENCE)) {
             long before = session.size();
             long cursor = session.deleteRecords(2, 2, WIDTH);
             // last row has only 2 bytes; size drops by 2
             assertEquals(8L, session.size());
             assertEquals(before - 2, session.size());
-            assertArrayEquals(new byte[] {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08}, bytes(session));
+            assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 }, bytes(session));
             // tail deletion: cursor to last remaining row, first column
             assertEquals(4L, cursor);
             // undo restores the two bytes
@@ -125,7 +136,8 @@ class DeleteRecordsTest {
         }
     }
 
-    @Test void deletesEverythingToZeroBytes() throws Exception {
+    @Test
+    void deletesEverythingToZeroBytes() throws Exception {
         try (var session = session(REFERENCE)) {
             long cursor = session.deleteRecords(0, 2, WIDTH);
             assertEquals(0L, session.size());
@@ -144,7 +156,8 @@ class DeleteRecordsTest {
 
     // --- history -----------------------------------------------------------------
 
-    @Test void oneUndoRestoresAndOneRedoDeletesSameRange() throws Exception {
+    @Test
+    void oneUndoRestoresAndOneRedoDeletesSameRange() throws Exception {
         try (var session = session(REFERENCE)) {
             session.deleteRecords(1, 1, WIDTH);
             assertEquals(6, session.size());
@@ -154,31 +167,33 @@ class DeleteRecordsTest {
             assertFalse(session.dirty());
             // redo deletes the same byte range
             long redoCursor = session.redo();
-            assertArrayEquals(new byte[] {0x01, 0x02, 0x03, 0x04, 0x09, 0x0A}, bytes(session));
+            assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A }, bytes(session));
             assertEquals(4L, redoCursor);
             assertTrue(session.dirty());
         }
     }
 
-    @Test void redoRangeIsBytePositionNotRecomputedFromWidth() throws Exception {
+    @Test
+    void redoRangeIsBytePositionNotRecomputedFromWidth() throws Exception {
         try (var session = session(REFERENCE)) {
             session.deleteRecords(1, 1, WIDTH); // delete bytes [4,8)
-            assertArrayEquals(new byte[] {0x01, 0x02, 0x03, 0x04, 0x09, 0x0A}, bytes(session));
+            assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A }, bytes(session));
             session.undo();
             assertArrayEquals(REFERENCE, bytes(session));
             // width is not part of history; redo still deletes exactly [4,8)
             assertEquals(4L, session.redo());
-            assertArrayEquals(new byte[] {0x01, 0x02, 0x03, 0x04, 0x09, 0x0A}, bytes(session));
+            assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A }, bytes(session));
         }
     }
 
-    @Test void deletingOverwrittenBytesRestoresThemWithOneUndo() throws Exception {
+    @Test
+    void deletingOverwrittenBytesRestoresThemWithOneUndo() throws Exception {
         try (var session = session(REFERENCE)) {
             session.overwrite(5, (byte) 0x99); // overwritten byte inside the range
             session.overwrite(9, (byte) 0x88); // overwritten retained byte outside the range
             byte[] before = bytes(session);
             session.deleteRecords(1, 1, WIDTH);
-            assertArrayEquals(new byte[] {0x01, 0x02, 0x03, 0x04, 0x09, (byte) 0x88}, bytes(session));
+            assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x09, (byte) 0x88 }, bytes(session));
             // retained overwritten byte keeps its change mark after the shift
             assertTrue(session.changed(5));
             assertFalse(session.changed(4));
@@ -192,7 +207,8 @@ class DeleteRecordsTest {
         }
     }
 
-    @Test void deletingInsertedBytesRestoresThemWithOneUndo() throws Exception {
+    @Test
+    void deletingInsertedBytesRestoresThemWithOneUndo() throws Exception {
         try (var session = session(REFERENCE)) {
             session.insertRecord(0, WIDTH); // inserted row 1 below row 0
             byte[] before = bytes(session);
@@ -209,16 +225,18 @@ class DeleteRecordsTest {
         }
     }
 
-    @Test void deletingRangeMixingSourceOverwrittenAndInsertedRestoresExactly() throws Exception {
+    @Test
+    void deletingRangeMixingSourceOverwrittenAndInsertedRestoresExactly() throws Exception {
         try (var session = session(REFERENCE)) {
-            session.overwrite(1, (byte) 0xAA);       // overwritten original byte
-            session.insertRecord(0, WIDTH);          // inserted span at 0; original shifts to 4
-            session.overwrite(5, (byte) 0xBB);       // overwritten original (was 0x01 at index1->5)
-            session.overwrite(6, (byte) 0xCC);       // overwritten original (was 0xAA at index5->6? no, shifted)
+            session.overwrite(1, (byte) 0xAA); // overwritten original byte
+            session.insertRecord(0, WIDTH); // inserted span at 0; original shifts to 4
+            session.overwrite(5, (byte) 0xBB); // overwritten original (was 0x01 at index1->5)
+            session.overwrite(6, (byte) 0xCC); // overwritten original (was 0xAA at index5->6? no, shifted)
             byte[] before = bytes(session);
             int n = before.length;
             boolean[] changedBefore = new boolean[n];
-            for (int i = 0; i < n; i++) changedBefore[i] = session.changed(i);
+            for (int i = 0; i < n; i++)
+                changedBefore[i] = session.changed(i);
 
             // delete a range spanning inserted + original + overwritten bytes
             long rows = (n + WIDTH - 1) / WIDTH;
@@ -228,12 +246,14 @@ class DeleteRecordsTest {
 
             session.undo(); // one undo restores everything exactly
             assertArrayEquals(before, bytes(session));
-            for (int i = 0; i < n; i++) assertEquals(changedBefore[i], session.changed(i), "byte " + i);
+            for (int i = 0; i < n; i++)
+                assertEquals(changedBefore[i], session.changed(i), "byte " + i);
             assertEquals(n, session.size());
         }
     }
 
-    @Test void retainedOverwrittenBytesKeepMarksShiftedOnlyBytesDoNot() throws Exception {
+    @Test
+    void retainedOverwrittenBytesKeepMarksShiftedOnlyBytesDoNot() throws Exception {
         try (var session = session(REFERENCE)) {
             session.overwrite(8, (byte) 0x77); // overwritten retained byte after the range
             session.deleteRecords(0, 0, WIDTH);
@@ -250,8 +270,9 @@ class DeleteRecordsTest {
         }
     }
 
-    @Test void randomMixOfEditsInsertsDeletesUndoRedoMatchesReferenceContent() throws Exception {
-        byte[] initial = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+    @Test
+    void randomMixOfEditsInsertsDeletesUndoRedoMatchesReferenceContent() throws Exception {
+        byte[] initial = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
         int width = 4;
         var snaps = new java.util.ArrayList<byte[]>();
         snaps.add(initial.clone());
@@ -261,44 +282,51 @@ class DeleteRecordsTest {
             for (int i = 0; i < 800; i++) {
                 byte[] current = snaps.get(step);
                 switch (rng.nextInt(6)) {
-                    case 0 -> { session.undo(); if (step > 0) step--; }
-                    case 1 -> { session.redo(); if (step + 1 < snaps.size()) step++; }
-                    case 2 -> { // overwrite
-                        if (current.length == 0) { /* skip */ }
-                        else {
-                            int index = rng.nextInt(current.length);
-                            byte value = (byte) rng.nextInt(8);
-                            session.overwrite(index, value);
-                            byte[] next = current.clone();
-                            if (next[index] != value) {
-                                next[index] = value;
-                                snaps.subList(++step, snaps.size()).clear();
-                                snaps.add(next);
-                            }
-                        }
-                    }
-                    case 3 -> { // insert
-                        long rows = current.length == 0 ? 1 : (current.length + width - 1) / width;
-                        long row = current.length == 0 ? 0 : rng.nextInt((int) rows);
-                        session.insertRecord(row, width);
-                        snaps.subList(++step, snaps.size()).clear();
-                        snaps.add(refInsert(current, row, width));
-                    }
-                    default -> { // delete a random row range
-                        if (current.length == 0) { /* skip */ }
-                        else {
-                            long rows = (current.length + width - 1) / width;
-                            long first = rng.nextInt((int) rows);
-                            long last = first + rng.nextInt((int) (rows - first));
-                            session.deleteRecords(first, last, width);
+                case 0 -> {
+                    session.undo();
+                    if (step > 0) step--;
+                }
+                case 1 -> {
+                    session.redo();
+                    if (step + 1 < snaps.size()) step++;
+                }
+                case 2 -> { // overwrite
+                    if (current.length == 0) {
+                        /* skip */ } else {
+                        int index = rng.nextInt(current.length);
+                        byte value = (byte) rng.nextInt(8);
+                        session.overwrite(index, value);
+                        byte[] next = current.clone();
+                        if (next[index] != value) {
+                            next[index] = value;
                             snaps.subList(++step, snaps.size()).clear();
-                            snaps.add(refDelete(current, first, last, width));
+                            snaps.add(next);
                         }
                     }
                 }
+                case 3 -> { // insert
+                    long rows = current.length == 0 ? 1 : (current.length + width - 1) / width;
+                    long row = current.length == 0 ? 0 : rng.nextInt((int) rows);
+                    session.insertRecord(row, width);
+                    snaps.subList(++step, snaps.size()).clear();
+                    snaps.add(refInsert(current, row, width));
+                }
+                default -> { // delete a random row range
+                    if (current.length == 0) {
+                        /* skip */ } else {
+                        long rows = (current.length + width - 1) / width;
+                        long first = rng.nextInt((int) rows);
+                        long last = first + rng.nextInt((int) (rows - first));
+                        session.deleteRecords(first, last, width);
+                        snaps.subList(++step, snaps.size()).clear();
+                        snaps.add(refDelete(current, first, last, width));
+                    }
+                }
+                }
                 byte[] expected = snaps.get(step);
                 assertEquals(expected.length, session.size(), "size at step " + i);
-                for (int n = 0; n < expected.length; n++) assertEquals(expected[n], session.get(n), "byte " + n + " at step " + i);
+                for (int n = 0; n < expected.length; n++)
+                    assertEquals(expected[n], session.get(n), "byte " + n + " at step " + i);
             }
         }
     }
@@ -330,8 +358,9 @@ class DeleteRecordsTest {
 
     // --- history spill failure ---------------------------------------------------
 
-    @Test void spillFailureKeepsContentChangeAndHistory(@TempDir Path temp) throws Exception {
-        Path blocker = Files.write(temp.resolve("not-dir"), new byte[] {1});
+    @Test
+    void spillFailureKeepsContentChangeAndHistory(@TempDir Path temp) throws Exception {
+        Path blocker = Files.write(temp.resolve("not-dir"), new byte[] { 1 });
         Path spill = blocker.resolve("history");
         int one = EditCommand.encodedSize(1);
         try (var session = new EditSession(ByteSource.of(REFERENCE), new Clipboard("test"),
@@ -362,7 +391,8 @@ class DeleteRecordsTest {
         }
     }
 
-    @Test void spilledDeleteRestoresExactly(@TempDir Path temp) throws Exception {
+    @Test
+    void spilledDeleteRestoresExactly(@TempDir Path temp) throws Exception {
         byte[] initial = REFERENCE;
         Path spill = temp.resolve("history");
         try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"),
@@ -383,9 +413,11 @@ class DeleteRecordsTest {
 
     // --- large logical positions -------------------------------------------------
 
-    @Test void hugeLogicalPositionSmallRange() throws Exception {
+    @Test
+    void hugeLogicalPositionSmallRange() throws Exception {
         ByteSource huge = new ByteSource() {
             public long size() { return Long.MAX_VALUE; }
+
             public byte get(long index) { return (byte) (index & 0xFF); }
         };
         try (var session = new EditSession(huge, new Clipboard("test"))) {
@@ -396,7 +428,8 @@ class DeleteRecordsTest {
             // only the trailing fragment at the very end is removed
             assertEquals(lastRowStart, session.size());
             // tail deletion cursor on last remaining row start
-            assertEquals(new WrapLayout(WIDTH).index(new WrapLayout(WIDTH).row(session.size() - 1), 0, session.size()), cursor);
+            assertEquals(new WrapLayout(WIDTH).index(new WrapLayout(WIDTH).row(session.size() - 1), 0, session.size()),
+                    cursor);
             assertTrue(session.dirty());
             // undo restores exactly
             assertEquals(lastRowStart, session.undo());
@@ -407,9 +440,10 @@ class DeleteRecordsTest {
 
     // --- save before/after: failure and restoration ------------------------------
 
-    @Test void deleteThenSaveThenReopenMatchesExpectedBytes(@TempDir Path temp) throws Exception {
+    @Test
+    void deleteThenSaveThenReopenMatchesExpectedBytes(@TempDir Path temp) throws Exception {
         Path path = Files.write(temp.resolve("ref.bin"), REFERENCE);
-        byte[] expected = {0x01, 0x02, 0x03, 0x04, 0x09, 0x0A};
+        byte[] expected = { 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A };
         try (var session = new EditSession(ByteSource.open(path), new Clipboard("test"))) {
             session.bind(path);
             session.deleteRecords(1, 1, WIDTH);
@@ -423,9 +457,10 @@ class DeleteRecordsTest {
         }
     }
 
-    @Test void historyUsableAfterSaveAndBaselineIsLastSave(@TempDir Path temp) throws Exception {
+    @Test
+    void historyUsableAfterSaveAndBaselineIsLastSave(@TempDir Path temp) throws Exception {
         Path path = Files.write(temp.resolve("ref.bin"), REFERENCE);
-        byte[] saved = {0x01, 0x02, 0x03, 0x04, 0x09, 0x0A};
+        byte[] saved = { 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A };
         try (var session = new EditSession(ByteSource.open(path), new Clipboard("test"))) {
             session.bind(path);
             session.deleteRecords(1, 1, WIDTH);
@@ -450,7 +485,8 @@ class DeleteRecordsTest {
         }
     }
 
-    @Test void restoredContentEqualsSavedClearsUnsavedMark(@TempDir Path temp) throws Exception {
+    @Test
+    void restoredContentEqualsSavedClearsUnsavedMark(@TempDir Path temp) throws Exception {
         Path path = Files.write(temp.resolve("ref.bin"), REFERENCE);
         try (var session = new EditSession(ByteSource.open(path), new Clipboard("test"))) {
             session.bind(path);
@@ -461,13 +497,14 @@ class DeleteRecordsTest {
             session.redo(); // back to saved content -> clean
             assertFalse(session.dirty());
             // manually restore saved bytes by redoing; unsaved clears
-            assertArrayEquals(new byte[] {0x01, 0x02, 0x03, 0x04, 0x09, 0x0A}, bytes(session));
+            assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A }, bytes(session));
         }
     }
 
-    @Test void failedSaveKeepsOriginalFileSessionAndHistory(@TempDir Path temp) throws Exception {
+    @Test
+    void failedSaveKeepsOriginalFileSessionAndHistory(@TempDir Path temp) throws Exception {
         Path path = Files.write(temp.resolve("ref.bin"), REFERENCE);
-        byte[] edited = {0x01, 0x02, 0x03, 0x04, 0x09, 0x0A};
+        byte[] edited = { 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A };
         try (var session = new EditSession(ByteSource.open(path), new Clipboard("test"))) {
             session.bind(path);
             session.deleteRecords(1, 1, WIDTH);
@@ -512,8 +549,9 @@ class DeleteRecordsTest {
 
     private static SaveIo writeFails() {
         return new SaveIo() {
-            @Override void write(Path file, LogicalBytes bytes) throws IOException {
-                Files.write(file, new byte[] {1});
+            @Override
+            void write(Path file, LogicalBytes bytes) throws IOException {
+                Files.write(file, new byte[] { 1 });
                 throw new IOException("書き込み途中");
             }
         };
@@ -521,7 +559,8 @@ class DeleteRecordsTest {
 
     private static SaveIo replaceFails() {
         return new SaveIo() {
-            @Override void replace(Path file, Path target) throws IOException {
+            @Override
+            void replace(Path file, Path target) throws IOException {
                 throw new IOException("置換に失敗");
             }
         };
@@ -529,7 +568,8 @@ class DeleteRecordsTest {
 
     private static SaveIo atomicReplaceFails() {
         return new SaveIo() {
-            @Override void replace(Path file, Path target) throws IOException {
+            @Override
+            void replace(Path file, Path target) throws IOException {
                 throw new AtomicReplaceException(
                         new java.nio.file.AtomicMoveNotSupportedException(file.toString(), target.toString(), "test"));
             }

@@ -53,7 +53,7 @@ record GridPalette(
             new Color(0xE4EAF0));
 
     Color background(Color plain, boolean input, boolean selected, boolean empty,
-                     boolean current, boolean hit, boolean changed, boolean ff) {
+            boolean current, boolean hit, boolean changed, boolean ff) {
         if (input) return INPUT_BG;
         if (selected) return SELECT_BG;
         if (empty) return EMPTY_BG;

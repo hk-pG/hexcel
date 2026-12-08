@@ -29,7 +29,8 @@ public record WrapLayout(int width) {
     }
 
     /** Byte range {@code [start, end)} of rows {@code firstRow..lastRow} inclusive. */
-    public record Range(long start, long end) {}
+    public record Range(long start, long end) {
+    }
 
     /**
      * Full byte range covered by logical rows {@code firstRow} to {@code lastRow} inclusive,

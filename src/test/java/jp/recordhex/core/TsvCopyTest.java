@@ -15,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TsvCopyTest {
-    @Test void regionChoosesIndexesWithoutReadingBytes() {
+    @Test
+    void regionChoosesIndexesWithoutReadingBytes() {
         TsvCopy.Region region = TsvCopy.region(0, 0, 2, 4, 4, 6);
         assertEquals(0, region.index(0, 0));
         assertEquals(3, region.index(0, 3));
@@ -27,8 +28,9 @@ class TsvCopyTest {
         assertThrows(IndexOutOfBoundsException.class, () -> region.index(2, 0));
     }
 
-    @Test void tsvReadsOnlyPresentBytes() {
-        byte[] data = {0x01, 0x00, (byte) 0xFF, 0x10, 0x20, 0x30};
+    @Test
+    void tsvReadsOnlyPresentBytes() {
+        byte[] data = { 0x01, 0x00, (byte) 0xFF, 0x10, 0x20, 0x30 };
         var reads = new ArrayList<Long>();
         TsvCopy.Region region = TsvCopy.region(0, 0, 2, 4, 4, data.length);
         String text = TsvCopy.tsv(region, index -> {
@@ -37,11 +39,14 @@ class TsvCopyTest {
         });
         assertEquals("01\t00\tFF\t10\n20\t30\t\t", text);
         assertEquals(List.of(0L, 1L, 2L, 3L, 4L, 5L), reads);
-        assertEquals("", TsvCopy.field(-1, index -> { throw new AssertionError(index); }));
+        assertEquals("", TsvCopy.field(-1, index -> {
+            throw new AssertionError(index);
+        }));
         assertEquals("0A", TsvCopy.field(0, index -> (byte) 0x0a));
     }
 
-    @Test void emptyCellsKeepTheirSeparators() {
+    @Test
+    void emptyCellsKeepTheirSeparators() {
         TsvCopy.Region pastWidth = TsvCopy.region(0, 3, 1, 2, 4, 4);
         assertEquals(3, pastWidth.index(0, 0));
         assertEquals(-1, pastWidth.index(0, 1));
@@ -54,17 +59,23 @@ class TsvCopyTest {
 
         TsvCopy.Region one = TsvCopy.region(0, 0, 1, 1, 4, 1);
         assertEquals("00", TsvCopy.tsv(one, index -> (byte) 0));
-        assertEquals("", TsvCopy.tsv(TsvCopy.region(0, 0, 1, 1, 4, 0), index -> { throw new AssertionError(index); }));
+        assertEquals("", TsvCopy.tsv(TsvCopy.region(0, 0, 1, 1, 4, 0), index -> {
+            throw new AssertionError(index);
+        }));
     }
 
-    @Test void rowPastLongMaxStaysEmpty() {
+    @Test
+    void rowPastLongMaxStaysEmpty() {
         TsvCopy.Region region = TsvCopy.region(Long.MAX_VALUE, 0, 2, 1, 1, 1);
         assertEquals(-1, region.index(0, 0));
         assertEquals(-1, region.index(1, 0));
-        assertEquals("\n", TsvCopy.tsv(region, index -> { throw new AssertionError(index); }));
+        assertEquals("\n", TsvCopy.tsv(region, index -> {
+            throw new AssertionError(index);
+        }));
     }
 
-    @Test void rejectedArgumentsThrowBeforeTheWidthIsChecked() {
+    @Test
+    void rejectedArgumentsThrowBeforeTheWidthIsChecked() {
         var negative = assertThrows(IllegalArgumentException.class, () -> TsvCopy.region(-1, 0, 1, 1, 0, 1));
         assertNull(negative.getMessage());
         assertThrows(IllegalArgumentException.class, () -> TsvCopy.region(0, -1, 1, 1, 4, 1));
@@ -74,8 +85,9 @@ class TsvCopyTest {
         assertEquals("レコード長は1以上です", width.getMessage());
     }
 
-    @Test void copyRegionKeepsTheTsvAndDoesNotEdit() throws Exception {
-        byte[] initial = {0x01, 0x00, (byte) 0xFF, 0x10, 0x20, 0x30};
+    @Test
+    void copyRegionKeepsTheTsvAndDoesNotEdit() throws Exception {
+        byte[] initial = { 0x01, 0x00, (byte) 0xFF, 0x10, 0x20, 0x30 };
         Clipboard clipboard = new Clipboard("test");
         try (var session = new EditSession(ByteSource.of(initial), clipboard)) {
             session.copyRegion(0, 0, 2, 4, 4);
@@ -103,7 +115,8 @@ class TsvCopyTest {
 
     private static byte[] bytes(EditSession session) {
         var out = new byte[Math.toIntExact(session.size())];
-        for (int i = 0; i < out.length; i++) out[i] = session.get(i);
+        for (int i = 0; i < out.length; i++)
+            out[i] = session.get(i);
         return out;
     }
 }

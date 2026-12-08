@@ -10,7 +10,9 @@ import java.util.Set;
 public record LayoutField(String name, int start, int length, Type type, int digits, int scale) {
     public static final String RECORD_HEADER = "レコード番号";
 
-    public enum Type { TEXT, PACKED, HEX }
+    public enum Type {
+        TEXT, PACKED, HEX
+    }
 
     public LayoutField {
         Objects.requireNonNull(name);

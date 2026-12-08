@@ -12,13 +12,17 @@ import java.util.Objects;
 /** Read-only baseline. Large files are read a block at a time. */
 public interface ByteSource extends AutoCloseable {
     long size();
+
     byte get(long index);
-    @Override default void close() throws IOException {}
+
+    @Override
+    default void close() throws IOException {}
 
     static ByteSource of(byte[] data) {
         byte[] bytes = data.clone();
         return new ByteSource() {
             public long size() { return bytes.length; }
+
             public byte get(long index) { return bytes[Math.toIntExact(index)]; }
         };
     }

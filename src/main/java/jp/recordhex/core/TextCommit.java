@@ -5,10 +5,14 @@ package jp.recordhex.core;
  * including a commit whose bytes already match. A rejection reports length 0.
  */
 public record TextCommit(Status status, int byteLength) {
-    public enum Status { APPLIED, UNCHANGED, REJECTED }
+    public enum Status {
+        APPLIED, UNCHANGED, REJECTED
+    }
 
     static TextCommit applied(int byteLength) { return new TextCommit(Status.APPLIED, byteLength); }
+
     static TextCommit unchanged(int byteLength) { return new TextCommit(Status.UNCHANGED, byteLength); }
+
     static TextCommit rejected() { return new TextCommit(Status.REJECTED, 0); }
 
     public TextCommit {

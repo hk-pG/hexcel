@@ -13,7 +13,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Scroll position is decided before the viewport moves, and cell colors keep their order. */
 class HexGridScrollPaintTest {
-    @Test void pixelScrollKeepsAShortRemainderInsideTheView() {
+    @Test
+    void pixelScrollKeepsAShortRemainderInsideTheView() {
         int stride = 10;
         int maxY = 20;
         HexGrid.PixelScroll inside = HexGrid.pixelScroll(4, 5, maxY, stride);
@@ -55,7 +56,8 @@ class HexGridScrollPaintTest {
         assertEquals(0, HexGrid.reflectedViewY(-3, -1, 5, maxY));
     }
 
-    @Test void viewportFollowsTheDecidedPositionAndReturns() throws Exception {
+    @Test
+    void viewportFollowsTheDecidedPositionAndReturns() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             int width = 8;
             int stride = 100_000;
@@ -65,9 +67,11 @@ class HexGridScrollPaintTest {
             long length = rows * width;
             EditSession session = new EditSession(new ByteSource() {
                 public long size() { return length; }
+
                 public byte get(long index) { return index == length - 1 ? (byte) 0x5A : 0; }
             }, new Clipboard("test"));
-            HexGrid grid = new HexGrid(session, width, () -> {});
+            HexGrid grid = new HexGrid(session, width, () -> {
+            });
             grid.setRowHeight(stride);
             JScrollPane pane = show(grid, 420, stride * 3 + 120);
             assertEquals(capacity, grid.getRowCount());
@@ -132,10 +136,12 @@ class HexGridScrollPaintTest {
         });
     }
 
-    @Test void hugePositionRoundTripAndRewrapKeepTheSameByte() throws Exception {
+    @Test
+    void hugePositionRoundTripAndRewrapKeepTheSameByte() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             ByteSource huge = new ByteSource() {
                 public long size() { return (long) Integer.MAX_VALUE * 80 + 3; }
+
                 public byte get(long index) {
                     if (index == 0) return 0x11;
                     if (index == size() - 1) return 0x5A;
@@ -143,7 +149,8 @@ class HexGridScrollPaintTest {
                 }
             };
             EditSession session = new EditSession(huge, new Clipboard("test"));
-            HexGrid grid = new HexGrid(session, 80, () -> {});
+            HexGrid grid = new HexGrid(session, 80, () -> {
+            });
             long last = huge.size() - 1;
             grid.reveal(last);
             assertEquals(last, grid.selectedIndex());
@@ -178,15 +185,17 @@ class HexGridScrollPaintTest {
         });
     }
 
-    @Test void rewrapDropsAPendingNibbleAndKeepsSelectionColor() throws Exception {
+    @Test
+    void rewrapDropsAPendingNibbleAndKeepsSelectionColor() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] data = new byte[20];
             data[5] = 0x3C;
             data[6] = (byte) 0xFF;
             EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
-            HexGrid grid = new HexGrid(session, 8, () -> {});
+            HexGrid grid = new HexGrid(session, 8, () -> {
+            });
             grid.reveal(5);
-            for (int width : new int[] {3000, 10001, 4, 8}) {
+            for (int width : new int[] { 3000, 10001, 4, 8 }) {
                 grid.rewrap(width);
                 assertEquals(5, grid.selectedIndex(), "width " + width);
                 int row = grid.getSelectedRow();
@@ -208,12 +217,14 @@ class HexGridScrollPaintTest {
         });
     }
 
-    @Test void selectionAndPendingNibbleKeepTheColorOrder() throws Exception {
+    @Test
+    void selectionAndPendingNibbleKeepTheColorOrder() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            byte[] data = {0x00, (byte) 0xFF, 0x11, 0x22, 0x33};
+            byte[] data = { 0x00, (byte) 0xFF, 0x11, 0x22, 0x33 };
             EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
             session.overwrite(2, (byte) 0x44);
-            HexGrid grid = new HexGrid(session, 4, () -> {});
+            HexGrid grid = new HexGrid(session, 4, () -> {
+            });
             grid.changeSelection(1, 3, false, false);
             assertEquals(GridPalette.LIGHT.FF_BG(), paint(grid, 0, 1));
             assertEquals(GridPalette.LIGHT.CHANGED_BG(), paint(grid, 0, 2));
@@ -273,7 +284,7 @@ class HexGridScrollPaintTest {
     }
 
     private static void press(HexGrid grid, KeyStroke key) {
-        for (int condition : new int[] {JComponent.WHEN_FOCUSED, JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT}) {
+        for (int condition : new int[] { JComponent.WHEN_FOCUSED, JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT }) {
             Object binding = grid.getInputMap(condition).get(key);
             if (binding != null) {
                 var action = grid.getActionMap().get(binding);

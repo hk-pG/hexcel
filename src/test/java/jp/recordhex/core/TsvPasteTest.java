@@ -10,7 +10,8 @@ class TsvPasteTest {
     private static final int TAIL_ROWS = 450_000;
     private static final String TAIL_ROW = "00\t00\t00\t00\n";
 
-    @Test void invalidCellStopsBeforeLaterRowsAreRead() {
+    @Test
+    void invalidCellStopsBeforeLaterRowsAreRead() {
         assertStops("GG\n", 1, 1, "GG");
         assertStops("41\tGG\n", 1, 2, "GG");
         assertStops("41\t42\rGG\n", 2, 1, "GG");
@@ -60,7 +61,7 @@ class TsvPasteTest {
         public CharSequence subSequence(int start, int end) {
             if (end <= head.length()) return head.subSequence(start, end);
             if (start >= length() - 2 && end <= length()) {
-                return String.valueOf(new char[] {charAt(start), charAt(end - 1)}).subSequence(0, end - start);
+                return String.valueOf(new char[] { charAt(start), charAt(end - 1) }).subSequence(0, end - start);
             }
             throw new AssertionError("subSequence past the invalid cell: " + start + ".." + end);
         }

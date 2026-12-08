@@ -23,7 +23,8 @@ public final class LayoutExport {
     private static final HexFormat HEX = HexFormat.of().withUpperCase();
     private static final HexFormat BYTE_HEX = HEX.withDelimiter(" ");
 
-    public record Result(long invalidText, long invalidPacked, long truncated) {}
+    public record Result(long invalidText, long invalidPacked, long truncated) {
+    }
 
     @FunctionalInterface
     public interface Progress {
@@ -37,12 +38,13 @@ public final class LayoutExport {
      * access to the session (including rendering), since its underlying file uses a mutable cache.
      */
     public static Result writeSession(EditSession session, SavedLayout layout, Charset charset, Path destination,
-                                      Collection<Path> protectedPaths, BooleanSupplier cancelled, Progress progress)
+            Collection<Path> protectedPaths, BooleanSupplier cancelled, Progress progress)
             throws IOException {
         List<Path> paths = new ArrayList<>(protectedPaths);
         if (session.file() != null) paths.add(session.file());
         ByteSource source = new ByteSource() {
             public long size() { return session.size(); }
+
             public byte get(long index) { return session.get(index); }
         };
         return write(source, layout, charset, destination, paths, cancelled, progress);
@@ -80,13 +82,13 @@ public final class LayoutExport {
 
     /** Replaces a destination already approved by the caller. Does not close the source. */
     public static Result write(ByteSource source, SavedLayout layout, Charset charset, Path destination,
-                               Collection<Path> protectedPaths, BooleanSupplier cancelled, Progress progress)
+            Collection<Path> protectedPaths, BooleanSupplier cancelled, Progress progress)
             throws IOException {
         return write(source, layout, charset, destination, protectedPaths, cancelled, progress, SaveIo.STANDARD);
     }
 
     static Result write(ByteSource source, SavedLayout layout, Charset charset, Path destination,
-                        Collection<Path> protectedPaths, BooleanSupplier cancelled, Progress progress, SaveIo io)
+            Collection<Path> protectedPaths, BooleanSupplier cancelled, Progress progress, SaveIo io)
             throws IOException {
         if (layout.fields().isEmpty()) throw new IllegalArgumentException("エクスポートする項目がありません");
         checkCancelled(cancelled);
@@ -115,17 +117,18 @@ public final class LayoutExport {
     }
 
     private static Result writeTemp(Path temp, ByteSource source, SavedLayout layout, Charset charset,
-                                    BooleanSupplier cancelled, Progress progress) throws IOException {
+            BooleanSupplier cancelled, Progress progress) throws IOException {
         try (Writer out = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
             return serialize(out, source, layout, charset, cancelled, progress);
         } catch (UncheckedIOException e) {
-            for (Throwable suppressed : e.getSuppressed()) e.getCause().addSuppressed(suppressed);
+            for (Throwable suppressed : e.getSuppressed())
+                e.getCause().addSuppressed(suppressed);
             throw e.getCause();
         }
     }
 
     private static Result serialize(Writer out, ByteSource source, SavedLayout layout, Charset charset,
-                                    BooleanSupplier cancelled, Progress progress) throws IOException {
+            BooleanSupplier cancelled, Progress progress) throws IOException {
         out.write(LayoutField.RECORD_HEADER);
         for (LayoutField field : layout.fields()) {
             out.write('\t');
@@ -146,7 +149,8 @@ public final class LayoutExport {
             checkCancelled(cancelled);
             WrapLayout.Range range = wrap.recordRange(row, row, size);
             int length = Math.toIntExact(range.end() - range.start());
-            for (int i = 0; i < length; i++) record[i] = source.get(range.start() + i);
+            for (int i = 0; i < length; i++)
+                record[i] = source.get(range.start() + i);
             records.write(row + 1, length);
             progress.update(row + 1, rows);
         }
@@ -161,21 +165,21 @@ public final class LayoutExport {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
             switch (c) {
-                case '\\' -> out.write("\\\\");
-                case '\t' -> out.write("\\t");
-                case '\r' -> out.write("\\r");
-                case '\n' -> out.write("\\n");
-                default -> {
-                    if (c < 0x20 || c == 0x7F) {
-                        out.write("\\^");
-                        out.write(c ^ 0x40);
-                    } else if (Character.isISOControl(c)) {
-                        out.write("\\u");
-                        out.write(HEX.toHexDigits(c));
-                    } else {
-                        out.write(c);
-                    }
+            case '\\' -> out.write("\\\\");
+            case '\t' -> out.write("\\t");
+            case '\r' -> out.write("\\r");
+            case '\n' -> out.write("\\n");
+            default -> {
+                if (c < 0x20 || c == 0x7F) {
+                    out.write("\\^");
+                    out.write(c ^ 0x40);
+                } else if (Character.isISOControl(c)) {
+                    out.write("\\u");
+                    out.write(HEX.toHexDigits(c));
+                } else {
+                    out.write(c);
                 }
+            }
             }
         }
     }
@@ -220,25 +224,26 @@ public final class LayoutExport {
                 return;
             }
             switch (field.type()) {
-                case TEXT -> {
-                    String text = FieldDecoder.text(decoder, record, field);
-                    if (text == null) {
-                        invalidText++;
-                        out.write("[INVALID_TEXT]");
-                    } else {
-                        writeEscaped(out, text);
-                    }
+            case TEXT -> {
+                String text = FieldDecoder.text(decoder, record, field);
+                if (text == null) {
+                    invalidText++;
+                    out.write("[INVALID_TEXT]");
+                } else {
+                    writeEscaped(out, text);
                 }
-                case PACKED -> {
-                    String number = FieldDecoder.packed(record, field);
-                    if (number == null) {
-                        invalidPacked++;
-                        out.write("[INVALID_PACKED]");
-                    } else {
-                        out.write(number);
-                    }
+            }
+            case PACKED -> {
+                String number = FieldDecoder.packed(record, field);
+                if (number == null) {
+                    invalidPacked++;
+                    out.write("[INVALID_PACKED]");
+                } else {
+                    out.write(number);
                 }
-                case HEX -> { }
+            }
+            case HEX -> {
+            }
             }
         }
 
