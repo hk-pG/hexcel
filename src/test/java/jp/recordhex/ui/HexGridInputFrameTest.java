@@ -304,8 +304,8 @@ class HexGridInputFrameTest {
                     click(grid, cell, half);
                     BufferedImage framed = render(grid);
                     assertTrue(framePixels(framed, cell, half) > 0);
-                    assertTextPreserved(unfocused, framed, cell, Half.TOP);
-                    assertTextPreserved(unfocused, framed, cell, Half.BOTTOM);
+                    assertTextPreserved(unfocused, framed, cell, Half.TOP, font);
+                    assertTextPreserved(unfocused, framed, cell, Half.BOTTOM, font);
                 }
                 grid.setPreviewVisible(false);
                 assertEquals(grid.getColumnModel().getColumn(0).getWidth(), grid.getRowHeight());
@@ -334,20 +334,26 @@ class HexGridInputFrameTest {
         });
     }
 
-    private static void assertTextPreserved(BufferedImage before, BufferedImage after, Rectangle cell, Half half) {
-        int ink = GridPalette.LIGHT.INK().getRGB() & 0xffffff;
-        int y0 = cell.y + (half == Half.TOP ? 0 : cell.height / 2);
-        int y1 = cell.y + (half == Half.TOP ? cell.height / 2 : cell.height);
+    private static void assertTextPreserved(BufferedImage before, BufferedImage after, Rectangle cell,
+                                            Half half, Font font) {
+        int mid = cell.y + cell.height / 2;
+        int y0 = half == Half.TOP ? cell.y : mid;
+        int y1 = half == Half.TOP ? mid : cell.y + cell.height;
+        int frameBottom = y1 - (half == Half.TOP ? 1 : 2);
+        int x1 = cell.x + cell.width;
         int count = 0;
         for (int y = y0; y < y1; y++) {
-            for (int x = cell.x; x < cell.x + cell.width; x++) {
-                if ((before.getRGB(x, y) & 0xffffff) == ink) {
-                    assertEquals(before.getRGB(x, y), after.getRGB(x, y), "frame covers ink at " + x + ", " + y);
-                    count++;
-                }
+            for (int x = cell.x; x < x1; x++) {
+                int pixel = before.getRGB(x, y);
+                // Antialiased glyphs may contain only blends of the text and selection colors.
+                if ((pixel & 0xffffff) == SELECT) continue;
+                assertTrue(x > cell.x + 1 && x < x1 - 2 && y > y0 + 1 && y < frameBottom,
+                        "text extends outside the frame at " + x + ", " + y + " in " + half + " for " + font);
+                assertEquals(pixel, after.getRGB(x, y), "frame covers ink at " + x + ", " + y);
+                count++;
             }
         }
-        assertTrue(count > 0, "expected visible text in " + half);
+        assertTrue(count > 0, "expected visible text in " + half + " for " + font);
     }
 
     @Test void topHalfBoundaryIsSharedByClickAndFrame() throws Exception {
