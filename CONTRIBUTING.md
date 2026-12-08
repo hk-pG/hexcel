@@ -74,6 +74,24 @@ Eclipse 2025-12では **Preferences → Java → Code Style → Formatter → Im
   - **対策先と検証結果**: 機械判定できる回帰は自動テスト（または `nonfunctional` / CI）へ落とし、実装者の判断基準や環境前提は [AGENTS.md](AGENTS.md) や [設計意図](docs/architecture.md) へ理由付きで反映する
   - **未確認事項・OS固有前提**: スキップ条件や実機確認が残る環境（例: #74、#75、#72）
 
+## 品質ゲート
+
+ゲートは「通常PR」「任意の非機能試験」「リリース前・実機」の3層に分け、実行時期と止める条件を揃える（背景と長期計画は [#72](https://github.com/hk-pG/hexcel/issues/72)）。
+
+| ゲート | 対象 | 実行時期 | 止める条件 | 失敗時の対応 |
+|---|---|---|---|---|
+| 通常PR | 書式検査（`mvn -Pformat formatter:validate`）、`mvn -o test`、`mvn -o package`、`scripts/health-check.sh` の要約 | 全PR。CI（`.github/workflows/test.yml`）はUbuntu・Windowsで書式と試験、Windowsでアプリイメージのビルドを確認する | 書式差分、テスト失敗、ヘルスチェック要約の異常 | 原因を修正して再実行する。OS依存で再現しない場合はスキップ理由と環境をPRに記録し、Issueで追跡する |
+| 任意の非機能試験 | `mvn -o -Pnonfunctional test`（大量TSV貼り付けのメモリ、連続行挿入のUndo、レイアウトエクスポートのメモリ）。計測値は `target/nonfunctional/` に残る | 大容量・検索・保存まわりの大きな変更後、リリース前。普段の `mvn -o test` には含めない | データ破損・メモリ枯渇・応答停止 | 合成データ・コミット・JDK・OS・ヒープ上限と計測値をIssueかPRに記録する。性能のしきい値は複数回の計測で変動を把握してから設定する |
+| リリース前・実機 | `.github/workflows/release.yml` のJARとWindows zip生成、macOSと業務用Windowsでの操作レビュー（IME・Excel・保存ダイアログ・ライトモード） | タグpushまたは手動実行のたび。ストレージ・UIの大きな変更後は横断レビューも行う | 配布物の生成失敗、実機での操作・表示の不具合 | 修正してタグを打ち直す。未確認の実機項目はPRに環境と結果を記録し、確認する節目を書く |
+
+### 横断レビュー
+
+機能をまたぐ操作は、リリース前とストレージ・UIの大きな変更後に上の7観点で確認する。例: 大容量ファイルを編集中に検索を中断し、保存してUndoしたときのデータと選択位置。結果と次に見る点は関連IssueやPRに残す。
+
+### 必須チェック化の判断
+
+ブランチ保護による必須チェック化は、リポジトリの可視性とプランの利用条件に依存する。現時点では導入せず、CI結果とPR本文の検証結果で代替する。利用条件が変わった場合に再検討する（[#72](https://github.com/hk-pG/hexcel/issues/72)）。
+
 ## CodexによるGitHubレビュー
 
 自動レビューを使う場合はCodex設定で `hk-pG/record-hex-editor` を選び、**Review code → Automatic review → All PRs** を指定する。Review triggerでPRをレビューするタイミングを選ぶ。設定後に対象イベントが発生したPRでCodexの反応・レビュー結果を確認する。既存PRで個別に依頼する場合は、PRコメントに `@codex review` と書く。[Codex設定](https://chatgpt.com/settings/code-review) · [公式手順](https://developers.openai.com/codex/integrations/github/)
