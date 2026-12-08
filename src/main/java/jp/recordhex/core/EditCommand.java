@@ -118,7 +118,9 @@ final class EditCommand {
     long anchor() { return anchor; }
 
     /** Caret target for redo; defaults to {@link #anchor}. */
-    long redoAnchor() { return redoAnchor != null ? redoAnchor : anchor; }
+    long redoAnchor() {
+        return redoAnchor != null ? redoAnchor : anchor;
+    }
 
     /** Sets redo caret target after a delete is applied. */
     void redoAnchor(long index) { redoAnchor = index; }
@@ -148,9 +150,12 @@ final class EditCommand {
 
         private void run(ByteBuffer buf) {
             int head = buf.getInt();
-            if (head == DELETE_MARK) applyDelete(buf);
-            else if (head < 0) applyInsert(buf, head);
-            else applyValues(buf, head);
+            if (head == DELETE_MARK)
+                applyDelete(buf);
+            else if (head < 0)
+                applyInsert(buf, head);
+            else
+                applyValues(buf, head);
         }
 
         /** Delete removes a logical range on apply; undo restores the captured range. */
@@ -169,9 +174,12 @@ final class EditCommand {
             if (head != INSERT_MARK) throw new IllegalStateException("未知の履歴です");
             long at = buf.getLong();
             int count = buf.getInt();
-            if (baked) moveSavedInsert(at, count);
-            else if (forward) redoUnsavedInsert(at, count);
-            else bytes.removeGap(at, count);
+            if (baked)
+                moveSavedInsert(at, count);
+            else if (forward)
+                redoUnsavedInsert(at, count);
+            else
+                bytes.removeGap(at, count);
         }
 
         /** A saved insert removes or restores a baseline range. Moved bytes keep their source offsets. */
@@ -201,8 +209,10 @@ final class EditCommand {
             var before = new byte[count];
             var after = new byte[count];
             readValues(buf, indexes, before, after);
-            if (forward) writeForward(indexes, after);
-            else writeBackward(indexes, before);
+            if (forward)
+                writeForward(indexes, after);
+            else
+                writeBackward(indexes, before);
         }
 
         /** Skips the baseline byte captured with the edit. The live baseline decides the override. */
@@ -216,11 +226,13 @@ final class EditCommand {
         }
 
         private void writeForward(long[] indexes, byte[] values) {
-            for (int i = 0; i < indexes.length; i++) bytes.setValue(indexes[i], values[i]);
+            for (int i = 0; i < indexes.length; i++)
+                bytes.setValue(indexes[i], values[i]);
         }
 
         private void writeBackward(long[] indexes, byte[] values) {
-            for (int i = indexes.length - 1; i >= 0; i--) bytes.setValue(indexes[i], values[i]);
+            for (int i = indexes.length - 1; i >= 0; i--)
+                bytes.setValue(indexes[i], values[i]);
         }
     }
 

@@ -27,6 +27,7 @@ public final class LayoutExportMemoryRunner {
                 List.of(new LayoutField("種別", 0, WIDTH, LayoutField.Type.TEXT, 0, 0)));
         var source = new ByteSource() {
             public long size() { return SIZE; }
+
             public byte get(long index) { return 'A'; }
         };
         Path dir = Files.createTempDirectory("hexcel-export-check-");
@@ -34,7 +35,8 @@ public final class LayoutExportMemoryRunner {
         try {
             long start = System.nanoTime();
             var result = LayoutExport.write(source, layout, UTF_8, output, List.of(),
-                    () -> false, (done, total) -> {});
+                    () -> false, (done, total) -> {
+                    });
             long bytes = Files.size(output);
             if (!result.equals(new LayoutExport.Result(0, 0, 0)) || bytes <= Runtime.getRuntime().maxMemory()) {
                 throw new AssertionError("Expected a clean export larger than the JVM heap");
@@ -42,8 +44,8 @@ public final class LayoutExportMemoryRunner {
             System.out.printf("records=%d bytes=%d heap_bytes=%d export_ms=%d%n", SIZE / WIDTH, bytes,
                     Runtime.getRuntime().maxMemory(), (System.nanoTime() - start) / 1_000_000);
 
-            long[] completed = {0};
-            long[] requestedAt = {0};
+            long[] completed = { 0 };
+            long[] requestedAt = { 0 };
             try {
                 LayoutExport.write(source, layout, UTF_8, output, List.of(), () -> requestedAt[0] != 0,
                         (done, total) -> {

@@ -15,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class SearchFocusTest {
-    @Test void typingAfterScrollAndFindStaysInSearch(@TempDir Path dir) throws Exception {
+    @Test
+    void typingAfterScrollAndFindStaysInSearch(@TempDir Path dir) throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "Requires a desktop or Xvfb");
         Path path = dir.resolve("large.bin");
         try (var file = new RandomAccessFile(path.toFile(), "rw")) {
@@ -25,7 +26,8 @@ class SearchFocusTest {
         var holder = new ReviewApp[1];
         try {
             SwingUtilities.invokeAndWait(() -> {
-                var app = new ReviewApp(frame, new SwingReviewDialogs(frame), new Clipboard("test"), jp.recordhex.core.LayoutStore.inMemory());
+                var app = new ReviewApp(frame, new SwingReviewDialogs(frame), new Clipboard("test"),
+                        jp.recordhex.core.LayoutStore.inMemory());
                 holder[0] = app;
                 try {
                     app.openPath(path);
@@ -60,8 +62,8 @@ class SearchFocusTest {
             awaitFocus(holder[0].grid());
             click(robot, at[0]);
             awaitFocus(search[0]);
-            for (int key : new int[]{KeyEvent.VK_H, KeyEvent.VK_I, KeyEvent.VK_T, KeyEvent.VK_MINUS,
-                    KeyEvent.VK_A, KeyEvent.VK_A, KeyEvent.VK_ENTER}) {
+            for (int key : new int[] { KeyEvent.VK_H, KeyEvent.VK_I, KeyEvent.VK_T, KeyEvent.VK_MINUS,
+                    KeyEvent.VK_A, KeyEvent.VK_A, KeyEvent.VK_ENTER }) {
                 robot.keyPress(key);
                 robot.keyRelease(key);
             }
@@ -79,7 +81,8 @@ class SearchFocusTest {
             });
             robot.waitForIdle();
             awaitFocus(holder[0].grid());
-            int mod = ReviewApp.menuShortcutMask() == InputEvent.META_DOWN_MASK ? KeyEvent.VK_META : KeyEvent.VK_CONTROL;
+            int mod = ReviewApp.menuShortcutMask() == InputEvent.META_DOWN_MASK ? KeyEvent.VK_META
+                    : KeyEvent.VK_CONTROL;
             robot.keyPress(mod);
             robot.keyPress(KeyEvent.VK_F);
             robot.keyRelease(KeyEvent.VK_F);
@@ -100,6 +103,7 @@ class SearchFocusTest {
             if (holder[0] != null) holder[0].session().close();
         }
     }
+
     private static void click(Robot robot, Point location) {
         robot.mouseMove(location.x + 5, location.y + 5);
         robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
@@ -109,7 +113,7 @@ class SearchFocusTest {
     /** Native focus can arrive after the AWT event queue has become idle. */
     private static void awaitFocus(Component target) throws Exception {
         long start = System.nanoTime();
-        boolean[] focused = {false};
+        boolean[] focused = { false };
         do {
             SwingUtilities.invokeAndWait(() -> focused[0] = target.isFocusOwner());
             if (focused[0]) return;

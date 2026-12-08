@@ -72,7 +72,7 @@ final class TsvPaste {
     }
 
     private static Plan place(CharSequence text, int end, WrapLayout layout, long originRow,
-                              int originColumn, long fileSize) {
+            int originColumn, long fileSize) {
         var cells = new Cells(text, end);
         var indexes = new ArrayList<Long>();
         var values = new ArrayList<Byte>();
@@ -97,7 +97,7 @@ final class TsvPaste {
      * that row is also past the file. The file end is the other trim.
      */
     private static Target locate(WrapLayout layout, long originRow, int originColumn, long fileSize,
-                                 int rowOffset, int columnOffset) {
+            int rowOffset, int columnOffset) {
         long column = (long) originColumn + columnOffset;
         if (column >= layout.width()) return Target.rightEdge();
         long logicalRow;
@@ -114,13 +114,18 @@ final class TsvPaste {
 
     /** A cell inside the record and the file, or one of the two trims. */
     private record Target(Kind kind, long index) {
-        enum Kind { WRITE, RIGHT, END }
+        enum Kind {
+            WRITE, RIGHT, END
+        }
 
         private static Target write(long index) { return new Target(Kind.WRITE, index); }
+
         private static Target rightEdge() { return new Target(Kind.RIGHT, -1); }
+
         private static Target fileEnd() { return new Target(Kind.END, -1); }
 
         private boolean pastRight() { return kind == Kind.RIGHT; }
+
         private boolean pastEnd() { return kind == Kind.END; }
     }
 
@@ -200,7 +205,9 @@ final class TsvPaste {
         }
 
         private int row() { return cellRow; }
+
         private int column() { return cellColumn; }
+
         private boolean isBlank() { return cellFrom == cellTo; }
 
         private boolean isHexByte() {

@@ -15,10 +15,13 @@ import java.util.function.BooleanSupplier;
 public final class RecordSearch {
     private RecordSearch() {}
 
-    public enum Status { FOUND, MORE, DONE, CANCELLED }
+    public enum Status {
+        FOUND, MORE, DONE, CANCELLED
+    }
 
     /** {@code resume} is the next index to pass as {@code from}. {@code match} is set only for {@link Status#FOUND}. */
-    public record Step(Status status, long match, long resume) {}
+    public record Step(Status status, long match, long resume) {
+    }
 
     /** Hex digits only, after ASCII whitespace is removed. Returns null when the text is not whole bytes. */
     public static byte[] parseHex(String text) {
@@ -38,7 +41,8 @@ public final class RecordSearch {
             char c = text.charAt(i);
             if (whitespace(c)) continue;
             int digit = hex(c);
-            if (high < 0) high = digit;
+            if (high < 0)
+                high = digit;
             else {
                 out[at++] = (byte) ((high << 4) | digit);
                 high = -1;
@@ -59,7 +63,7 @@ public final class RecordSearch {
      * invalidate the session and make {@code stop} reject that hit.
      */
     public static Step forward(EditSession session, int width, byte[] needle, long from, long end,
-                               int budget, Runnable beforeFound, BooleanSupplier stop) {
+            int budget, Runnable beforeFound, BooleanSupplier stop) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(needle, "needle");
         Objects.requireNonNull(stop, "stop");
@@ -75,7 +79,7 @@ public final class RecordSearch {
 
     /** Scans downward through {@code [low, from]}. {@code low} is inclusive. */
     public static Step backward(EditSession session, int width, byte[] needle, long from, long low,
-                                int budget, Runnable beforeFound, BooleanSupplier stop) {
+            int budget, Runnable beforeFound, BooleanSupplier stop) {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(needle, "needle");
         Objects.requireNonNull(stop, "stop");
@@ -93,8 +97,8 @@ public final class RecordSearch {
      * budget boundary, so an interrupted run cannot apply a match from either walk.
      */
     private static Step scan(EditSession session, int width, byte[] needle, Direction direction,
-                             long low, long high, long from, int budget,
-                             Runnable beforeFound, BooleanSupplier stop) {
+            long low, long high, long from, int budget,
+            Runnable beforeFound, BooleanSupplier stop) {
         long size = session.size();
         long index = from;
         int seen = 0;
@@ -123,23 +127,40 @@ public final class RecordSearch {
     /** Direction-specific candidate movement. Bounds and shared checks live in {@link #scan}. */
     private enum Direction {
         FORWARD {
-            @Override boolean inside(long index, long low, long high) { return index < high; }
-            @Override long step(long index) { return index + 1; }
-            @Override long skip(long index, long size, int width, int needle, long high) { return nextRow(index, width, high); }
-            @Override long done(long index, long high) { return high; }
+            @Override
+            boolean inside(long index, long low, long high) { return index < high; }
+
+            @Override
+            long step(long index) { return index + 1; }
+
+            @Override
+            long skip(long index, long size, int width, int needle, long high) { return nextRow(index, width, high); }
+
+            @Override
+            long done(long index, long high) { return high; }
         },
         BACKWARD {
-            @Override boolean inside(long index, long low, long high) { return index >= low; }
-            @Override long step(long index) { return index - 1; }
-            @Override long skip(long index, long size, int width, int needle, long high) {
+            @Override
+            boolean inside(long index, long low, long high) { return index >= low; }
+
+            @Override
+            long step(long index) { return index - 1; }
+
+            @Override
+            long skip(long index, long size, int width, int needle, long high) {
                 return previousCandidate(size, width, needle, index);
             }
-            @Override long done(long index, long high) { return index; }
+
+            @Override
+            long done(long index, long high) { return index; }
         };
 
         abstract boolean inside(long index, long low, long high);
+
         abstract long step(long index);
+
         abstract long skip(long index, long size, int width, int needle, long high);
+
         abstract long done(long index, long high);
     }
 

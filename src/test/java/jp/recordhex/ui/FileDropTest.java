@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FileDropTest {
-    @Test void fileListTransferKeepsTheOrderSuppliedByTheOs() {
+    @Test
+    void fileListTransferKeepsTheOrderSuppliedByTheOs() {
         Path first = Path.of("first.bin");
         Path second = Path.of("second.bin");
         Transferable transfer = new FileListTransfer(List.of(first.toFile(), second.toFile()));
@@ -18,21 +19,26 @@ class FileDropTest {
         assertEquals(List.of(first, second), FileDrop.paths(transfer));
     }
 
-    @Test void emptyFileListStaysEmpty() {
+    @Test
+    void emptyFileListStaysEmpty() {
         assertEquals(List.of(), FileDrop.paths(new FileListTransfer(List.of())));
     }
 
-    @Test void otherTransfersAreNotReadAsFiles() {
+    @Test
+    void otherTransfersAreNotReadAsFiles() {
         assertNull(FileDrop.paths(null));
         assertNull(FileDrop.paths(new StringTransfer("41 42")));
         assertNull(FileDrop.paths(new FileListTransfer("not a file list")));
         assertNull(FileDrop.paths(new FileListTransfer(List.of("not a file"))));
     }
 
-    @Test void aTransferThatFailsToDeliverFilesIsIgnored() {
+    @Test
+    void aTransferThatFailsToDeliverFilesIsIgnored() {
         Transferable broken = new Transferable() {
-            public DataFlavor[] getTransferDataFlavors() { return new DataFlavor[] {DataFlavor.javaFileListFlavor}; }
+            public DataFlavor[] getTransferDataFlavors() { return new DataFlavor[] { DataFlavor.javaFileListFlavor }; }
+
             public boolean isDataFlavorSupported(DataFlavor flavor) { return true; }
+
             public Object getTransferData(DataFlavor flavor) throws IOException {
                 throw new IOException("gone");
             }
@@ -46,7 +52,7 @@ class FileDropTest {
 
         FileListTransfer(Object data) { this.data = data; }
 
-        public DataFlavor[] getTransferDataFlavors() { return new DataFlavor[] {DataFlavor.javaFileListFlavor}; }
+        public DataFlavor[] getTransferDataFlavors() { return new DataFlavor[] { DataFlavor.javaFileListFlavor }; }
 
         public boolean isDataFlavorSupported(DataFlavor flavor) {
             return DataFlavor.javaFileListFlavor.equals(flavor);
@@ -64,7 +70,7 @@ class FileDropTest {
 
         StringTransfer(String text) { this.text = text; }
 
-        public DataFlavor[] getTransferDataFlavors() { return new DataFlavor[] {DataFlavor.stringFlavor}; }
+        public DataFlavor[] getTransferDataFlavors() { return new DataFlavor[] { DataFlavor.stringFlavor }; }
 
         public boolean isDataFlavorSupported(DataFlavor flavor) { return DataFlavor.stringFlavor.equals(flavor); }
 

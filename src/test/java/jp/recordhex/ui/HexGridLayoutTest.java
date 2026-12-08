@@ -19,10 +19,12 @@ class HexGridLayoutTest {
 
     private static HexGrid grid(int width, byte[] bytes) {
         var session = new EditSession(ByteSource.of(bytes), new Clipboard("test"));
-        return new HexGrid(session, width, () -> {});
+        return new HexGrid(session, width, () -> {
+        });
     }
 
-    @Test void setColumnNameAndClear() throws Exception {
+    @Test
+    void setColumnNameAndClear() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
             assertEquals("", grid.columnName(4));
@@ -47,7 +49,8 @@ class HexGridLayoutTest {
         });
     }
 
-    @Test void unicodeNamesRoundTripInHeader() throws Exception {
+    @Test
+    void unicodeNamesRoundTripInHeader() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
             grid.setColumnName(4, "種別 区分 🚀");
@@ -58,7 +61,8 @@ class HexGridLayoutTest {
         });
     }
 
-    @Test void longNamesAreTruncatedInHeaderButFullInTooltipAndWidthUnchanged() throws Exception {
+    @Test
+    void longNamesAreTruncatedInHeaderButFullInTooltipAndWidthUnchanged() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
             TableColumn column = grid.getColumnModel().getColumn(4);
@@ -74,7 +78,8 @@ class HexGridLayoutTest {
         });
     }
 
-    @Test void statusShowsLogicalPositionAndCountsOnlyRealBytesInSelection() throws Exception {
+    @Test
+    void statusShowsLogicalPositionAndCountsOnlyRealBytesInSelection() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(4, new byte[6]);
             grid.changeSelection(0, 1, false, false);
@@ -86,13 +91,16 @@ class HexGridLayoutTest {
         });
     }
 
-    @Test void rowNumbersFollowTheVirtualWindow() throws Exception {
+    @Test
+    void rowNumbersFollowTheVirtualWindow() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             var source = new ByteSource() {
                 public long size() { return 3_000_000_000L; }
+
                 public byte get(long index) { return 0; }
             };
-            var grid = new HexGrid(new EditSession(source, new Clipboard("test")), 1, () -> {});
+            var grid = new HexGrid(new EditSession(source, new Clipboard("test")), 1, () -> {
+            });
             grid.reveal(source.size() - 1);
             assertEquals(source.size(), grid.rowNumber(grid.getSelectedRow()));
             assertTrue(grid.positionSummary().contains("0xB2D05DFF"));
@@ -100,12 +108,15 @@ class HexGridLayoutTest {
         });
     }
 
-    @Test void nameDoesNotChangeDataUnsavedOrHistory() throws Exception {
+    @Test
+    void nameDoesNotChangeDataUnsavedOrHistory() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] bytes = new byte[200];
-            for (int i = 0; i < bytes.length; i++) bytes[i] = (byte) i;
+            for (int i = 0; i < bytes.length; i++)
+                bytes[i] = (byte) i;
             var session = new EditSession(ByteSource.of(bytes), new Clipboard("test"));
-            HexGrid grid = new HexGrid(session, 80, () -> {});
+            HexGrid grid = new HexGrid(session, 80, () -> {
+            });
             // make an edit so dirty + history are non-trivial
             grid.reveal(0);
             grid.input(4);
@@ -117,7 +128,7 @@ class HexGridLayoutTest {
             byte[] snapshot = readAll(session);
 
             grid.setColumnName(4, "種別");
-            grid.rewrap(16);                       // layout operation
+            grid.rewrap(16); // layout operation
             grid.rewrap(80);
             grid.setColumnName(4, "");
             grid.applyLayout(40, Map.of(1, "x"));
@@ -134,7 +145,8 @@ class HexGridLayoutTest {
         });
     }
 
-    @Test void shrinkRetainsInRangeAndOutOfRangeNamesRegrowRestores() throws Exception {
+    @Test
+    void shrinkRetainsInRangeAndOutOfRangeNamesRegrowRestores() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
             grid.setColumnName(4, "種別");
@@ -153,10 +165,11 @@ class HexGridLayoutTest {
         });
     }
 
-    @Test void recordLengthChangeUsesRewrapAndKeepsSelectedLogicalByte() throws Exception {
+    @Test
+    void recordLengthChangeUsesRewrapAndKeepsSelectedLogicalByte() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[400]);
-            grid.reveal(100);                      // some logical byte
+            grid.reveal(100); // some logical byte
             long anchor = grid.selectedIndex();
             grid.rewrap(16);
             assertEquals(anchor, grid.selectedIndex(), "selected logical byte preserved");
@@ -164,7 +177,8 @@ class HexGridLayoutTest {
         });
     }
 
-    @Test void applyLayoutSwitchesWidthAndNamesTogetherAndPreservesAnchor() throws Exception {
+    @Test
+    void applyLayoutSwitchesWidthAndNamesTogetherAndPreservesAnchor() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[400]);
             grid.setColumnName(0, "old");
@@ -183,7 +197,8 @@ class HexGridLayoutTest {
         });
     }
 
-    @Test void headerMenuOffersColumnNameEditing() throws Exception {
+    @Test
+    void headerMenuOffersColumnNameEditing() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
             assertNotNull(grid.columnNameMenu());
@@ -195,11 +210,12 @@ class HexGridLayoutTest {
         });
     }
 
-    @Test void editColumnNameAtUsesInjectedPrompter() throws Exception {
+    @Test
+    void editColumnNameAtUsesInjectedPrompter() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
-            int[] seenColumn = {-1};
-            String[] seenCurrent = {null};
+            int[] seenColumn = { -1 };
+            String[] seenCurrent = { null };
             grid.setColumnNamePrompter((column, current) -> {
                 seenColumn[0] = column;
                 seenCurrent[0] = current;
@@ -218,16 +234,22 @@ class HexGridLayoutTest {
             grid.editColumnNameAt(4);
             assertEquals("", grid.columnName(4));
             // out-of-range column is ignored
-            grid.setColumnNamePrompter((column, current) -> { throw new AssertionError(); });
+            grid.setColumnNamePrompter((column, current) -> {
+                throw new AssertionError();
+            });
             grid.editColumnNameAt(999);
         });
     }
 
-    @Test void headerMenuEditOpensPrompterForClickedColumn() throws Exception {
+    @Test
+    void headerMenuEditOpensPrompterForClickedColumn() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
-            int[] column = {-1};
-            grid.setColumnNamePrompter((c, current) -> { column[0] = c; return null; });
+            int[] column = { -1 };
+            grid.setColumnNamePrompter((c, current) -> {
+                column[0] = c;
+                return null;
+            });
             // simulate the action wired to the menu item; column recorded by popup trigger in real use
             grid.editColumnNameAt(7);
             assertEquals(7, column[0]);
@@ -249,7 +271,8 @@ class HexGridLayoutTest {
 
     private static byte[] readAll(EditSession session) {
         byte[] out = new byte[(int) session.size()];
-        for (int i = 0; i < out.length; i++) out[i] = session.get(i);
+        for (int i = 0; i < out.length; i++)
+            out[i] = session.get(i);
         return out;
     }
 }

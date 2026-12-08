@@ -43,14 +43,15 @@ public final class ReviewApp {
     interface SaveFile {
         void save(EditSession session, Path target) throws IOException;
     }
+
     private final JMenuBar bar = new JMenuBar();
     private final List<JMenuItem> documentActions = new ArrayList<>();
     private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
     private final JTextField width = new JTextField("80", 6);
-    private final JComboBox<String> encoding = new JComboBox<>(new String[] {"MS932", "UTF-8"});
+    private final JComboBox<String> encoding = new JComboBox<>(new String[] { "MS932", "UTF-8" });
     private final JToggleButton preview = new JToggleButton("文字プレビュー", true);
     private final JTextField searchBox = new JTextField(12);
-    private final JComboBox<String> searchMode = new JComboBox<>(new String[] {"文字列", "Hex"});
+    private final JComboBox<String> searchMode = new JComboBox<>(new String[] { "文字列", "Hex" });
     private JMenuItem deleteRecordItem;
     private final JLabel status = new JLabel("カーソル —");
     private final JTabbedPane tabs = new JTabbedPane();
@@ -61,8 +62,12 @@ public final class ReviewApp {
     private ThemeStore themeStore;
     private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
     private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
+
     @FunctionalInterface
-    interface ThemeInstaller { void install(AppTheme theme) throws Exception; }
+    interface ThemeInstaller {
+        void install(AppTheme theme) throws Exception;
+    }
+
     private ThemeInstaller themeInstaller = AppTheme::install;
     private Doc current;
     private boolean adjusting;
@@ -74,8 +79,12 @@ public final class ReviewApp {
             try {
                 ThemeStore store = ThemeStore.preferences();
                 AppTheme initial = ThemeStore.load(store);
-                try { initial.install(); }
-                catch (Exception ex) { initial = AppTheme.LIGHT; initial.install(); }
+                try {
+                    initial.install();
+                } catch (Exception ex) {
+                    initial = AppTheme.LIGHT;
+                    initial.install();
+                }
                 JFrame frame = new JFrame();
                 Clipboard board = Toolkit.getDefaultToolkit().getSystemClipboard();
                 ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), board,
@@ -155,25 +164,39 @@ public final class ReviewApp {
         action(file, "別名保存…", KeyEvent.VK_S, shortcut | InputEvent.SHIFT_DOWN_MASK, this::saveAs, true);
         file.addSeparator();
         action(file, "閉じる", KeyEvent.VK_W, shortcut, this::closeActive, true);
-        action(edit, "元に戻す", KeyEvent.VK_Z, shortcut, () -> { if (current != null) current.grid.history(false); }, true);
-        action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, () -> { if (current != null) current.grid.history(true); }, true);
-        action(edit, "コピー", KeyEvent.VK_C, shortcut, () -> { if (current != null) current.grid.copy(); }, true);
-        action(edit, "貼り付け", KeyEvent.VK_V, shortcut, () -> { if (current != null) current.grid.paste(); }, true);
+        action(edit, "元に戻す", KeyEvent.VK_Z, shortcut, () -> {
+            if (current != null) current.grid.history(false);
+        }, true);
+        action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, () -> {
+            if (current != null) current.grid.history(true);
+        }, true);
+        action(edit, "コピー", KeyEvent.VK_C, shortcut, () -> {
+            if (current != null) current.grid.copy();
+        }, true);
+        action(edit, "貼り付け", KeyEvent.VK_V, shortcut, () -> {
+            if (current != null) current.grid.paste();
+        }, true);
         action(edit, "検索欄へ移動", KeyEvent.VK_F, shortcut, this::focusSearch, true);
         JMenuItem insertRow = edit.add(new RowShortcutMenuItem("行を挿入"));
         insertRow.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, shortcut | InputEvent.SHIFT_DOWN_MASK));
-        insertRow.addActionListener(e -> { if (current != null) current.grid.insertRecord(); });
+        insertRow.addActionListener(e -> {
+            if (current != null) current.grid.insertRecord();
+        });
         documentActions.add(insertRow);
         JMenuItem deleteRecord = edit.add(new RowShortcutMenuItem("レコードを削除"));
         deleteRecord.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, shortcut));
-        deleteRecord.addActionListener(e -> { if (current != null) current.grid.deleteRecord(); });
+        deleteRecord.addActionListener(e -> {
+            if (current != null) current.grid.deleteRecord();
+        });
         documentActions.add(deleteRecord);
         this.deleteRecordItem = deleteRecord;
         bindRowShortcuts(insertRow, deleteRecord);
         // re-evaluate enablement when the menu opens; selection may have changed
         edit.addMenuListener(new javax.swing.event.MenuListener() {
             public void menuSelected(javax.swing.event.MenuEvent e) { updateActions(); }
+
             public void menuDeselected(javax.swing.event.MenuEvent e) {}
+
             public void menuCanceled(javax.swing.event.MenuEvent e) {}
         });
         bar.add(file);
@@ -214,23 +237,31 @@ public final class ReviewApp {
     void switchTheme(AppTheme next) {
         if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Theme requires EDT");
         AppTheme previous = theme;
-        if (next == previous) { selectThemeMenu(); return; }
+        if (next == previous) {
+            selectThemeMenu();
+            return;
+        }
         try {
             themeInstaller.install(next);
             theme = next;
             refreshTheme();
         } catch (Exception ex) {
             theme = previous;
-            try { themeInstaller.install(previous); refreshTheme(); }
-            catch (Exception rollback) { ex.addSuppressed(rollback); }
+            try {
+                themeInstaller.install(previous);
+                refreshTheme();
+            } catch (Exception rollback) {
+                ex.addSuppressed(rollback);
+            }
             selectThemeMenu();
             dialogs.error("テーマを変更できません", ex.toString());
             return;
         }
         selectThemeMenu();
         if (themeStore != null) {
-            try { themeStore.write(next.value); }
-            catch (Exception ex) {
+            try {
+                themeStore.write(next.value);
+            } catch (Exception ex) {
                 dialogs.notice("テーマ設定を保存できません",
                         "今回のテーマは使用できますが、次回起動に反映できません。\n" + ex, true);
             }
@@ -239,7 +270,8 @@ public final class ReviewApp {
 
     private void refreshTheme() {
         List<Point> positions = docs.stream().map(doc -> doc.scroll.getViewport().getViewPosition()).toList();
-        for (Window window : Window.getWindows()) SwingUtilities.updateComponentTreeUI(window);
+        for (Window window : Window.getWindows())
+            SwingUtilities.updateComponentTreeUI(window);
         SwingUtilities.updateComponentTreeUI(host);
         SwingUtilities.updateComponentTreeUI(bar);
         for (int i = 0; i < docs.size(); i++) {
@@ -258,9 +290,10 @@ public final class ReviewApp {
         boolean light = theme == AppTheme.LIGHT;
         scroll.getViewport().setBackground(light ? UIManager.getColor("Viewport.background") : palette.BACKGROUND());
         scroll.getRowHeader().setBackground(light ? UIManager.getColor("Viewport.background") : palette.HEADER_BG());
-        for (String corner : new String[] {JScrollPane.UPPER_LEFT_CORNER, JScrollPane.UPPER_RIGHT_CORNER,
-                JScrollPane.LOWER_LEFT_CORNER, JScrollPane.LOWER_RIGHT_CORNER}) {
-            if (light) scroll.setCorner(corner, null);
+        for (String corner : new String[] { JScrollPane.UPPER_LEFT_CORNER, JScrollPane.UPPER_RIGHT_CORNER,
+                JScrollPane.LOWER_LEFT_CORNER, JScrollPane.LOWER_RIGHT_CORNER }) {
+            if (light)
+                scroll.setCorner(corner, null);
             else {
                 JPanel panel = new JPanel();
                 panel.setBackground(palette.HEADER_BG());
@@ -280,39 +313,43 @@ public final class ReviewApp {
     static final class RowShortcutMenuItem extends JMenuItem {
         RowShortcutMenuItem(String label) { super(label); }
 
-        @Override protected boolean processKeyBinding(KeyStroke key, KeyEvent event, int condition, boolean pressed) {
+        @Override
+        protected boolean processKeyBinding(KeyStroke key, KeyEvent event, int condition, boolean pressed) {
             return !textHasFocus() && super.processKeyBinding(key, event, condition, pressed);
         }
     }
 
     private static boolean textHasFocus() {
-        return KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner()
-                instanceof javax.swing.text.JTextComponent;
+        return KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                .getFocusOwner() instanceof javax.swing.text.JTextComponent;
     }
 
     private void bindRowShortcuts(JMenuItem insert, JMenuItem delete) {
         InputMap map = tabs.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         ActionMap actions = tabs.getActionMap();
         // Control remains available on macOS alongside the toolkit's Command modifier.
-        for (int modifier : new int[] {InputEvent.CTRL_DOWN_MASK, menuShortcutMask()}) {
+        for (int modifier : new int[] { InputEvent.CTRL_DOWN_MASK, menuShortcutMask() }) {
             bindRowShortcut(map, actions, insert, "insert-record", KeyEvent.VK_EQUALS,
                     modifier | InputEvent.SHIFT_DOWN_MASK);
-            for (int key : new int[] {KeyEvent.VK_ADD, KeyEvent.VK_PLUS, KeyEvent.VK_SEMICOLON}) {
+            for (int key : new int[] { KeyEvent.VK_ADD, KeyEvent.VK_PLUS, KeyEvent.VK_SEMICOLON }) {
                 bindRowShortcut(map, actions, insert, "insert-record", key, modifier);
                 bindRowShortcut(map, actions, insert, "insert-record", key, modifier | InputEvent.SHIFT_DOWN_MASK);
             }
-            for (int key : new int[] {KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT}) {
+            for (int key : new int[] { KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT }) {
                 bindRowShortcut(map, actions, delete, "delete-record", key, modifier);
             }
         }
     }
 
     private static void bindRowShortcut(InputMap map, ActionMap actions, JMenuItem item,
-                                        String name, int key, int modifiers) {
+            String name, int key, int modifiers) {
         map.put(KeyStroke.getKeyStroke(key, modifiers), name);
         actions.put(name, new AbstractAction() {
-            @Override public boolean isEnabled() { return item.isEnabled() && !textHasFocus(); }
-            @Override public void actionPerformed(ActionEvent e) {
+            @Override
+            public boolean isEnabled() { return item.isEnabled() && !textHasFocus(); }
+
+            @Override
+            public void actionPerformed(ActionEvent e) {
                 if (isEnabled()) item.doClick(0);
             }
         });
@@ -338,7 +375,8 @@ public final class ReviewApp {
         JLabel searchLabel = new JLabel("検索");
         searchLabel.setLabelFor(searchBox);
         searchLabel.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mousePressed(java.awt.event.MouseEvent e) { focusSearch(); }
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) { focusSearch(); }
         });
         controls.add(searchLabel);
         controls.add(searchBox);
@@ -346,7 +384,9 @@ public final class ReviewApp {
         searchBox.setToolTipText("Enter か F3 で次、Shift+F3 で前。Esc で探索を中断");
         searchBox.getDocument().addDocumentListener(new DocumentListener() {
             public void insertUpdate(DocumentEvent e) { pushSearch(); }
+
             public void removeUpdate(DocumentEvent e) { pushSearch(); }
+
             public void changedUpdate(DocumentEvent e) { pushSearch(); }
         });
         searchBox.addActionListener(e -> {
@@ -377,9 +417,15 @@ public final class ReviewApp {
         // receives Ctrl+Tab. The window map still covers the search field, which is not a descendant.
         inside.put(next, "next-tab");
         inside.put(previous, "previous-tab");
-        bind(window, actions, KeyStroke.getKeyStroke("F3"), "find-next", () -> { if (current != null) current.grid.findNext(); });
-        bind(window, actions, KeyStroke.getKeyStroke("shift F3"), "find-previous", () -> { if (current != null) current.grid.findPrevious(); });
-        bind(window, actions, KeyStroke.getKeyStroke("ESCAPE"), "escape-tab", () -> { if (current != null) current.grid.escape(); });
+        bind(window, actions, KeyStroke.getKeyStroke("F3"), "find-next", () -> {
+            if (current != null) current.grid.findNext();
+        });
+        bind(window, actions, KeyStroke.getKeyStroke("shift F3"), "find-previous", () -> {
+            if (current != null) current.grid.findPrevious();
+        });
+        bind(window, actions, KeyStroke.getKeyStroke("ESCAPE"), "escape-tab", () -> {
+            if (current != null) current.grid.escape();
+        });
         reserveCtrlTab(tabs);
     }
 
@@ -600,7 +646,7 @@ public final class ReviewApp {
             LayoutLoad load = layouts.load();
             notifyLayoutProblems(load);
             boolean exists = load.layouts().stream().anyMatch(l -> l.key().equals(key));
-            if (exists && !dialogs.confirmLayoutOverwrite(key)) return;   // cancelled overwrite keeps old layout
+            if (exists && !dialogs.confirmLayoutOverwrite(key)) return; // cancelled overwrite keeps old layout
             layouts.saveLayout(layout);
         } catch (java.io.IOException | RuntimeException ex) {
             dialogs.error("レイアウトを保存", ex.toString());
@@ -613,7 +659,7 @@ public final class ReviewApp {
         LayoutLoad load = layouts.load();
         notifyLayoutProblems(load);
         SavedLayout chosen = dialogs.chooseSavedLayout(load.layouts());
-        if (chosen == null) return;   // cancelled; saved settings untouched
+        if (chosen == null) return; // cancelled; saved settings untouched
         applySavedLayout(doc, chosen);
     }
 
@@ -622,7 +668,7 @@ public final class ReviewApp {
         doc.grid.applyLayout(saved.width(), saved.names());
         doc.fields = saved.fields();
         updateActions();
-        reflect();   // sync the width field and other controls to the applied layout
+        reflect(); // sync the width field and other controls to the applied layout
         doc.grid.requestFocusInWindow();
     }
 
@@ -801,8 +847,10 @@ public final class ReviewApp {
             return;
         }
         int next = stay == null ? Math.min(index, docs.size() - 1) : docs.indexOf(stay);
-        if (tabs.getSelectedIndex() != next) tabs.setSelectedIndex(next);
-        else applySelection();
+        if (tabs.getSelectedIndex() != next)
+            tabs.setSelectedIndex(next);
+        else
+            applySelection();
     }
 
     private void release(Doc doc) {
@@ -856,7 +904,8 @@ public final class ReviewApp {
         boolean enabled = current != null;
         status.setText(enabled ? current.grid.positionSummary() : "カーソル —");
         preview.setEnabled(enabled);
-        for (JMenuItem item : documentActions) item.setEnabled(enabled);
+        for (JMenuItem item : documentActions)
+            item.setEnabled(enabled);
         if (deleteRecordItem != null) {
             deleteRecordItem.setEnabled(enabled && current.grid.hasLogicalSelection());
         }

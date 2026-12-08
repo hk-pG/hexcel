@@ -30,11 +30,13 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReviewAppTest {
-    @TempDir Path dir;
+    @TempDir
+    Path dir;
 
-    @Test void startWithoutArgumentsKeepsAnEmptyWorkspace() throws Exception {
+    @Test
+    void startWithoutArgumentsKeepsAnEmptyWorkspace() throws Exception {
         Path file = dir.resolve("opened.bin");
-        Files.write(file, new byte[] {0x41});
+        Files.write(file, new byte[] { 0x41 });
         ScriptDialogs dialogs = new ScriptDialogs();
         dialogs.open = file;
         SwingUtilities.invokeAndWait(() -> {
@@ -57,24 +59,25 @@ class ReviewAppTest {
             try {
                 app.menuItem("開く…").doClick();
                 assertEquals(1, app.tabCount());
-                assertArrayEquals(new byte[] {0x41}, bytesOf(app.session()));
+                assertArrayEquals(new byte[] { 0x41 }, bytesOf(app.session()));
             } finally {
                 app.closeAll();
             }
         });
     }
 
-    @Test void startWithAPathOpensTheFile() throws Exception {
+    @Test
+    void startWithAPathOpensTheFile() throws Exception {
         Path file = dir.resolve("startup.bin");
-        Files.write(file, new byte[] {0x41, 0x42});
+        Files.write(file, new byte[] { 0x41, 0x42 });
         ScriptDialogs dialogs = new ScriptDialogs();
         SwingUtilities.invokeAndWait(() -> {
             ReviewApp app = app(dialogs);
             try {
-                app.start(new String[] {file.toString()});
+                app.start(new String[] { file.toString() });
                 assertEquals(1, app.tabCount());
                 assertEquals(file.toAbsolutePath().normalize(), app.session().file());
-                assertArrayEquals(new byte[] {0x41, 0x42}, bytesOf(app.session()));
+                assertArrayEquals(new byte[] { 0x41, 0x42 }, bytesOf(app.session()));
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             } finally {
@@ -83,11 +86,12 @@ class ReviewAppTest {
         });
     }
 
-    @Test void ctrlTabFollowsDisplayOrderAndKeepsASingleTabDigit() throws Exception {
+    @Test
+    void ctrlTabFollowsDisplayOrderAndKeepsASingleTabDigit() throws Exception {
         Path[] files = new Path[4];
         for (int i = 0; i < files.length; i++) {
             files[i] = dir.resolve((char) ('a' + i) + ".bin");
-            Files.write(files[i], new byte[] {1, 2, 3, 4});
+            Files.write(files[i], new byte[] { 1, 2, 3, 4 });
         }
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
@@ -95,7 +99,8 @@ class ReviewAppTest {
             ReviewApp app = app(dialogs);
             holder[0] = app;
             try {
-                for (Path file : files) app.openPath(file);
+                for (Path file : files)
+                    app.openPath(file);
                 assertEquals(4, app.tabCount());
                 app.select(0);
                 app.select(3);
@@ -136,20 +141,23 @@ class ReviewAppTest {
         closeQuietly(alone[0], aloneDialogs);
     }
 
-    @Test void ctrlTabOnTheFocusedGridFollowsDisplayOrder() throws Exception {
+    @Test
+    void ctrlTabOnTheFocusedGridFollowsDisplayOrder() throws Exception {
         Path[] files = new Path[4];
         for (int i = 0; i < files.length; i++) {
             files[i] = dir.resolve("grid-" + (char) ('a' + i) + ".bin");
-            Files.write(files[i], new byte[] {1, 2, 3, 4});
+            Files.write(files[i], new byte[] { 1, 2, 3, 4 });
         }
         ScriptDialogs dialogs = new ScriptDialogs();
         JPanel host = new JPanel();
         ReviewApp[] holder = new ReviewApp[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = new ReviewApp(host, dialogs, new Clipboard("tabs"), jp.recordhex.core.LayoutStore.inMemory());
+            ReviewApp app = new ReviewApp(host, dialogs, new Clipboard("tabs"),
+                    jp.recordhex.core.LayoutStore.inMemory());
             holder[0] = app;
             try {
-                for (Path file : files) app.openPath(file);
+                for (Path file : files)
+                    app.openPath(file);
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
@@ -179,7 +187,8 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
-    @Test void switchingTabsRestoresPlaceSearchAndDropsTheNibble() throws Exception {
+    @Test
+    void switchingTabsRestoresPlaceSearchAndDropsTheNibble() throws Exception {
         byte[] data = new byte[800];
         data[20] = 0x11;
         data[21] = 0x11;
@@ -280,7 +289,8 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
-    @Test void logicalScrollSurvivesATabSwitch() throws Exception {
+    @Test
+    void logicalScrollSurvivesATabSwitch() throws Exception {
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
         SwingUtilities.invokeAndWait(() -> {
@@ -293,6 +303,7 @@ class ReviewAppTest {
             long length = fileRows * width;
             app.openSource(new ByteSource() {
                 public long size() { return length; }
+
                 public byte get(long index) { return 0; }
             }, null, "huge");
             app.applyWidthText(Integer.toString(width));
@@ -314,11 +325,12 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
-    @Test void eachTabKeepsItsOwnHistory() throws Exception {
+    @Test
+    void eachTabKeepsItsOwnHistory() throws Exception {
         Path a = dir.resolve("a.bin");
         Path b = dir.resolve("b.bin");
-        Files.write(a, new byte[] {0x11, 0x22, 0x33, 0x44});
-        Files.write(b, new byte[] {0x00, 0x00, 0x00, 0x00});
+        Files.write(a, new byte[] { 0x11, 0x22, 0x33, 0x44 });
+        Files.write(b, new byte[] { 0x00, 0x00, 0x00, 0x00 });
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
         SwingUtilities.invokeAndWait(() -> {
@@ -375,13 +387,14 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
-    @Test void newTabInheritsDisplaySettingsAndReusesTheSamePath() throws Exception {
+    @Test
+    void newTabInheritsDisplaySettingsAndReusesTheSamePath() throws Exception {
         Path a = dir.resolve("a.bin");
         Path b = dir.resolve("b.bin");
         Path c = dir.resolve("c.bin");
-        Files.write(a, new byte[] {1, 2, 3, 4});
-        Files.write(b, new byte[] {5, 6, 7, 8});
-        Files.write(c, new byte[] {9, 9, 9, 9});
+        Files.write(a, new byte[] { 1, 2, 3, 4 });
+        Files.write(b, new byte[] { 5, 6, 7, 8 });
+        Files.write(c, new byte[] { 9, 9, 9, 9 });
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[2];
         SwingUtilities.invokeAndWait(() -> {
@@ -441,8 +454,9 @@ class ReviewAppTest {
         if (holder[1] != null) closeQuietly(holder[1], new ScriptDialogs());
     }
 
-    @Test void symbolicLinkHasItsOwnTabAndCanBeReopened() throws Exception {
-        Path file = Files.write(dir.resolve("file.bin"), new byte[]{1});
+    @Test
+    void symbolicLinkHasItsOwnTabAndCanBeReopened() throws Exception {
+        Path file = Files.write(dir.resolve("file.bin"), new byte[] { 1 });
         Path link = dir.resolve("link.bin");
         TestFileLinks.createOrSkip(link, file);
         ScriptDialogs dialogs = new ScriptDialogs();
@@ -465,16 +479,17 @@ class ReviewAppTest {
         }
     }
 
-    @Test void newTabInheritsTheCurrentCharsetWithoutGuessingBytes() throws Exception {
+    @Test
+    void newTabInheritsTheCurrentCharsetWithoutGuessingBytes() throws Exception {
         // 「あ」 in UTF-8 and in MS932. Opening must keep the current charset and the stored bytes.
-        byte[] utf8A = {(byte) 0xE3, (byte) 0x81, (byte) 0x82};
-        byte[] ms932A = {(byte) 0x82, (byte) 0xA0};
+        byte[] utf8A = { (byte) 0xE3, (byte) 0x81, (byte) 0x82 };
+        byte[] ms932A = { (byte) 0x82, (byte) 0xA0 };
         Path utf8 = dir.resolve("utf8.txt");
         Path ms932 = dir.resolve("ms932.txt");
         Path plain = dir.resolve("plain.bin");
         Files.write(utf8, utf8A);
         Files.write(ms932, ms932A);
-        Files.write(plain, new byte[] {0x41});
+        Files.write(plain, new byte[] { 0x41 });
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
         SwingUtilities.invokeAndWait(() -> {
@@ -524,12 +539,13 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
-    @Test void dropOpensFromAnEmptyWorkspaceAndMultipleFilesKeepTheirOrder() throws Exception {
+    @Test
+    void dropOpensFromAnEmptyWorkspaceAndMultipleFilesKeepTheirOrder() throws Exception {
         Path a = dir.resolve("a.bin");
         Path b = dir.resolve("b.bin");
         Path empty = dir.resolve("empty.bin");
-        Files.write(a, new byte[] {1});
-        Files.write(b, new byte[] {2});
+        Files.write(a, new byte[] { 1 });
+        Files.write(b, new byte[] { 2 });
         Files.write(empty, new byte[0]);
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
@@ -561,9 +577,10 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
-    @Test void droppingAnOpenFileKeepsItsSelectionEditsAndHistory() throws Exception {
+    @Test
+    void droppingAnOpenFileKeepsItsSelectionEditsAndHistory() throws Exception {
         Path a = dir.resolve("a.bin");
-        Files.write(a, new byte[] {1, 2, 3, 4});
+        Files.write(a, new byte[] { 1, 2, 3, 4 });
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
         SwingUtilities.invokeAndWait(() -> {
@@ -598,13 +615,14 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
-    @Test void dropSkipsFailuresAndReportsThemOnceAfterOpeningTheRest() throws Exception {
+    @Test
+    void dropSkipsFailuresAndReportsThemOnceAfterOpeningTheRest() throws Exception {
         Path folder = Files.createDirectory(dir.resolve("folder"));
         Path missing = dir.resolve("missing.bin");
         Path a = dir.resolve("a.bin");
         Path b = dir.resolve("b.bin");
-        Files.write(a, new byte[] {1});
-        Files.write(b, new byte[] {2});
+        Files.write(a, new byte[] { 1 });
+        Files.write(b, new byte[] { 2 });
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
         SwingUtilities.invokeAndWait(() -> {
@@ -630,13 +648,14 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
-    @Test void droppingOnlyFailuresKeepsTheSelectedTab() throws Exception {
+    @Test
+    void droppingOnlyFailuresKeepsTheSelectedTab() throws Exception {
         Path folder = Files.createDirectory(dir.resolve("folder"));
         Path missing = dir.resolve("missing.bin");
         Path a = dir.resolve("a.bin");
         Path b = dir.resolve("b.bin");
-        Files.write(a, new byte[] {1});
-        Files.write(b, new byte[] {2});
+        Files.write(a, new byte[] { 1 });
+        Files.write(b, new byte[] { 2 });
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
         SwingUtilities.invokeAndWait(() -> {
@@ -658,9 +677,10 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
-    @Test void closeCancelAndFailedSaveLeaveTheTab() throws Exception {
+    @Test
+    void closeCancelAndFailedSaveLeaveTheTab() throws Exception {
         Path file = dir.resolve("a.bin");
-        byte[] original = {1, 2, 3, 4};
+        byte[] original = { 1, 2, 3, 4 };
         Files.write(file, original);
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
@@ -716,13 +736,14 @@ class ReviewAppTest {
         }
     }
 
-    @Test void saveAndDiscardCloseOnlyThatTab() throws Exception {
+    @Test
+    void saveAndDiscardCloseOnlyThatTab() throws Exception {
         Path a = dir.resolve("a.bin");
         Path b = dir.resolve("b.bin");
         Path keep = dir.resolve("keep.bin");
-        Files.write(a, new byte[] {1, 2, 3, 4});
-        Files.write(b, new byte[] {5, 6, 7, 8});
-        Files.write(keep, new byte[] {9, 9, 9, 9});
+        Files.write(a, new byte[] { 1, 2, 3, 4 });
+        Files.write(b, new byte[] { 5, 6, 7, 8 });
+        Files.write(keep, new byte[] { 9, 9, 9, 9 });
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
         SwingUtilities.invokeAndWait(() -> {
@@ -743,20 +764,20 @@ class ReviewAppTest {
                 dialogs.close = CloseChoice.CANCEL;
                 app.menuItem("閉じる").doClick();
                 assertEquals(2, app.tabCount());
-                assertArrayEquals(new byte[] {5, 6, 7, 8}, Files.readAllBytes(b));
+                assertArrayEquals(new byte[] { 5, 6, 7, 8 }, Files.readAllBytes(b));
                 assertEquals(1, dialogs.closeAsks);
 
                 dialogs.close = CloseChoice.DISCARD;
                 app.menuItem("閉じる").doClick();
                 assertEquals(1, app.tabCount());
-                assertArrayEquals(new byte[] {5, 6, 7, 8}, Files.readAllBytes(b));
+                assertArrayEquals(new byte[] { 5, 6, 7, 8 }, Files.readAllBytes(b));
                 assertEquals(0x41, app.session().get(0));
                 assertTrue(app.tabTitle(0).contains("a.bin"));
 
                 dialogs.close = CloseChoice.SAVE;
                 app.menuItem("閉じる").doClick();
                 assertEquals(0, app.tabCount());
-                assertArrayEquals(new byte[] {0x41, 2, 3, 4}, Files.readAllBytes(a));
+                assertArrayEquals(new byte[] { 0x41, 2, 3, 4 }, Files.readAllBytes(a));
 
                 app.openSample();
                 app.grid().reveal(0);
@@ -776,7 +797,7 @@ class ReviewAppTest {
                 app.menuItem("閉じる").doClick();
                 assertEquals(1, dialogs.overwriteAsks);
                 assertEquals(1, app.tabCount());
-                assertArrayEquals(new byte[] {9, 9, 9, 9}, Files.readAllBytes(keep));
+                assertArrayEquals(new byte[] { 9, 9, 9, 9 }, Files.readAllBytes(keep));
                 assertTrue(app.session().dirty());
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
@@ -829,19 +850,22 @@ class ReviewAppTest {
         closeQuietly(window[0], windowDialogs);
     }
 
-    @Test void rowShortcutsEditBytesAndRespectSelectionAndTextFocus() throws Exception {
+    @Test
+    void rowShortcutsEditBytesAndRespectSelectionAndTextFocus() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             ScriptDialogs dialogs = new ScriptDialogs();
             ReviewApp app = app(dialogs);
             var originalManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
             class FocusManager extends java.awt.DefaultKeyboardFocusManager {
                 java.awt.Component owner;
-                @Override public java.awt.Component getFocusOwner() { return owner; }
+
+                @Override
+                public java.awt.Component getFocusOwner() { return owner; }
             }
             var focus = new FocusManager();
             KeyboardFocusManager.setCurrentKeyboardFocusManager(focus);
             try {
-                byte[] original = {1, 2, 3, 4, 5, 6, 7, 8};
+                byte[] original = { 1, 2, 3, 4, 5, 6, 7, 8 };
                 app.openSource(ByteSource.of(original), null, "rows");
                 app.applyWidthText("4");
                 var insert = (ReviewApp.RowShortcutMenuItem) app.menuItem("行を挿入");
@@ -850,13 +874,13 @@ class ReviewAppTest {
                         ReviewApp.menuShortcutMask() | InputEvent.SHIFT_DOWN_MASK), insert.getAccelerator());
                 assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, ReviewApp.menuShortcutMask()),
                         delete.getAccelerator());
-                for (int modifier : new int[] {InputEvent.CTRL_DOWN_MASK, ReviewApp.menuShortcutMask()}) {
+                for (int modifier : new int[] { InputEvent.CTRL_DOWN_MASK, ReviewApp.menuShortcutMask() }) {
                     for (int[] entry : new int[][] {
-                            {KeyEvent.VK_EQUALS, InputEvent.SHIFT_DOWN_MASK},
-                            {KeyEvent.VK_ADD, 0}, {KeyEvent.VK_ADD, InputEvent.SHIFT_DOWN_MASK},
-                            {KeyEvent.VK_PLUS, 0}, {KeyEvent.VK_PLUS, InputEvent.SHIFT_DOWN_MASK},
-                            {KeyEvent.VK_SEMICOLON, 0}, {KeyEvent.VK_SEMICOLON, InputEvent.SHIFT_DOWN_MASK},
-                            {KeyEvent.VK_MINUS, 0}, {KeyEvent.VK_SUBTRACT, 0}}) {
+                            { KeyEvent.VK_EQUALS, InputEvent.SHIFT_DOWN_MASK },
+                            { KeyEvent.VK_ADD, 0 }, { KeyEvent.VK_ADD, InputEvent.SHIFT_DOWN_MASK },
+                            { KeyEvent.VK_PLUS, 0 }, { KeyEvent.VK_PLUS, InputEvent.SHIFT_DOWN_MASK },
+                            { KeyEvent.VK_SEMICOLON, 0 }, { KeyEvent.VK_SEMICOLON, InputEvent.SHIFT_DOWN_MASK },
+                            { KeyEvent.VK_MINUS, 0 }, { KeyEvent.VK_SUBTRACT, 0 } }) {
                         boolean inserting = entry[0] != KeyEvent.VK_MINUS && entry[0] != KeyEvent.VK_SUBTRACT;
                         var key = KeyStroke.getKeyStroke(entry[0], modifier | entry[1]);
                         Object name = app.tabs().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(key);
@@ -866,14 +890,14 @@ class ReviewAppTest {
                         focus.owner = app.grid();
                         assertTrue(action.isEnabled(), key.toString());
                         action.actionPerformed(new ActionEvent(app.tabs(), 0, ""));
-                        assertArrayEquals(inserting ? new byte[] {1, 2, 3, 4, 32, 32, 32, 32, 5, 6, 7, 8}
-                                : new byte[] {5, 6, 7, 8}, bytesOf(app.session()));
+                        assertArrayEquals(inserting ? new byte[] { 1, 2, 3, 4, 32, 32, 32, 32, 5, 6, 7, 8 }
+                                : new byte[] { 5, 6, 7, 8 }, bytesOf(app.session()));
                         app.menuItem("元に戻す").doClick(0);
                         assertArrayEquals(original, bytesOf(app.session()));
 
                         // Search/width/header editors are all JTextComponents, even when read-only.
                         for (var text : new javax.swing.text.JTextComponent[] {
-                                new javax.swing.JTextField(), new javax.swing.JTextArea()}) {
+                                new javax.swing.JTextField(), new javax.swing.JTextArea() }) {
                             focus.owner = text;
                             assertFalse(action.isEnabled());
                             action.actionPerformed(new ActionEvent(app.tabs(), 0, ""));
@@ -903,7 +927,8 @@ class ReviewAppTest {
         });
     }
 
-    @Test void menuShortcutsUseThePlatformModifier() throws Exception {
+    @Test
+    void menuShortcutsUseThePlatformModifier() throws Exception {
         ScriptDialogs dialogs = new ScriptDialogs();
         ReviewApp[] holder = new ReviewApp[1];
         SwingUtilities.invokeAndWait(() -> {
@@ -953,7 +978,8 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
-    @Test void escapeKeepsTheSearchFieldAndConfirmedHighlights() throws Exception {
+    @Test
+    void escapeKeepsTheSearchFieldAndConfirmedHighlights() throws Exception {
         Charset ms932 = Charset.forName("MS932");
         byte[] word = RecordText.encode("日本語", ms932);
         assertNotNull(word);
@@ -999,7 +1025,8 @@ class ReviewAppTest {
      * save, save-as, then a single Undo restores the last edit. No history entry is left empty
      * or selection-only. Save itself is not an undo step.
      */
-    @Test void firstUndoAfterSaveRestoresTheEditWhenAnInsertWasUndone() throws Exception {
+    @Test
+    void firstUndoAfterSaveRestoresTheEditWhenAnInsertWasUndone() throws Exception {
         byte[] initial = new byte[64];
         initial[3] = 0x30;
         Path path = dir.resolve("sample.bin");
@@ -1068,7 +1095,8 @@ class ReviewAppTest {
 
     private static byte[] bytesOf(jp.recordhex.core.EditSession session) {
         byte[] out = new byte[Math.toIntExact(session.size())];
-        for (int i = 0; i < out.length; i++) out[i] = session.get(i);
+        for (int i = 0; i < out.length; i++)
+            out[i] = session.get(i);
         return out;
     }
 
@@ -1095,7 +1123,7 @@ class ReviewAppTest {
     }
 
     private static void press(HexGrid grid, KeyStroke key) {
-        for (int condition : new int[] {JComponent.WHEN_FOCUSED, JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT}) {
+        for (int condition : new int[] { JComponent.WHEN_FOCUSED, JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT }) {
             Object binding = grid.getInputMap(condition).get(key);
             if (binding != null) {
                 Action action = grid.getActionMap().get(binding);
@@ -1112,7 +1140,7 @@ class ReviewAppTest {
     }
 
     private static void finishSearch(HexGrid grid) throws Exception {
-        boolean[] done = {false};
+        boolean[] done = { false };
         for (int i = 0; i < 100_000 && !done[0]; i++) {
             SwingUtilities.invokeAndWait(() -> {
                 if (grid.searchFailure() != null) throw new AssertionError(grid.searchFailure());
@@ -1133,6 +1161,7 @@ class ReviewAppTest {
         final List<String> notices = new ArrayList<>();
 
         public Path chooseOpen() { return open; }
+
         public Path chooseSave(Path suggested) { return save; }
 
         public boolean confirmOverwrite(Path target) {
@@ -1155,43 +1184,45 @@ class ReviewAppTest {
         }
     }
 
-    @Test void deleteRecordMenuDeletesSelectedRowsAndIsDisabledWithoutSelection() throws Exception {
+    @Test
+    void deleteRecordMenuDeletesSelectedRowsAndIsDisabledWithoutSelection() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-                ReviewApp app = app(new ScriptDialogs());
-                app.openSource(ByteSource.of(new byte[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}), null, "x");
-                HexGrid grid = app.grid();
-                app.applyWidthText("4");
+            ReviewApp app = app(new ScriptDialogs());
+            app.openSource(ByteSource.of(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }), null, "x");
+            HexGrid grid = app.grid();
+            app.applyWidthText("4");
 
-                javax.swing.JMenuItem item = app.menuItem("レコードを削除");
-                assertNotNull(item);
+            javax.swing.JMenuItem item = app.menuItem("レコードを削除");
+            assertNotNull(item);
 
-                // no selection -> disabled
-                grid.clearSelection();
-                assertFalse(app.menuItem("レコードを削除").isEnabled(), "no selection");
+            // no selection -> disabled
+            grid.clearSelection();
+            assertFalse(app.menuItem("レコードを削除").isEnabled(), "no selection");
 
-                // single cell -> enabled
-                grid.changeSelection(1, 1, false, false);
-                assertTrue(app.menuItem("レコードを削除").isEnabled());
+            // single cell -> enabled
+            grid.changeSelection(1, 1, false, false);
+            assertTrue(app.menuItem("レコードを削除").isEnabled());
 
-                // rectangular multi-row -> delete all covered rows in one undo step
-                grid.changeSelection(1, 0, false, false);
-                grid.changeSelection(2, 3, false, true);
-                app.menuItem("レコードを削除").doClick();
-                assertEquals(4, app.session().size());
-                assertArrayEquals(new byte[] {1, 2, 3, 4}, bytesOf(app.session()));
-                // undo restores
-                app.menuItem("元に戻す").doClick();
-                assertEquals(12, app.session().size());
+            // rectangular multi-row -> delete all covered rows in one undo step
+            grid.changeSelection(1, 0, false, false);
+            grid.changeSelection(2, 3, false, true);
+            app.menuItem("レコードを削除").doClick();
+            assertEquals(4, app.session().size());
+            assertArrayEquals(new byte[] { 1, 2, 3, 4 }, bytesOf(app.session()));
+            // undo restores
+            app.menuItem("元に戻す").doClick();
+            assertEquals(12, app.session().size());
         });
     }
 
-    @Test void deleteRecordMenuDisabledOnEmptyFile() throws Exception {
+    @Test
+    void deleteRecordMenuDisabledOnEmptyFile() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-                ReviewApp app = app(new ScriptDialogs());
-                app.openSource(ByteSource.of(new byte[0]), null, "empty");
-                app.menuItem("レコードを削除").doClick(); // no-op
-                assertEquals(0, app.session().size());
-                assertFalse(app.menuItem("レコードを削除").isEnabled());
+            ReviewApp app = app(new ScriptDialogs());
+            app.openSource(ByteSource.of(new byte[0]), null, "empty");
+            app.menuItem("レコードを削除").doClick(); // no-op
+            assertEquals(0, app.session().size());
+            assertFalse(app.menuItem("レコードを削除").isEnabled());
         });
     }
 }
