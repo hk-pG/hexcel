@@ -42,6 +42,14 @@
 
 W を変更する際は、`HexGrid.rewrap` が旧 `WrapLayout` で選択中のバイト位置を求める。新しい幅と仮想窓を適用した後、新しい `WrapLayout` で同じバイトを再表示する。
 
+## ウィンドウの表示設定
+
+[ReviewSettings](../src/main/java/jp/recordhex/ui/ReviewSettings.java) は現在の `GridDisplay` と `GridFonts` を持つ。起動時は `ThemeStore` と `GridDisplayStore` から EDT 外で順に読み、読込結果を `SwingUtilities.invokeLater` で `ReviewApp` に渡す。`ReviewApp` は EDT でテーマをインストールし、表示設定を初期化してから最初のタブを開く。稼働中のテーマ値とテーマ適用は `ReviewApp` が持つ。
+
+表示設定を確定すると、`ReviewSettings` が現在値を更新し、`ReviewApp` から渡された操作で全タブに適用してから保存を要求する。新規タブはその時点の表示設定とフォントを参照する。テーマは `ReviewApp` が適用とメニュー選択を済ませてから保存を要求する。
+
+書込は [SettingsPersistence](../src/main/java/jp/recordhex/ui/SettingsPersistence.java) の共通ワーカーが EDT 外で直列に実行し、ウィンドウを閉じた後も待機中の書込を完了する。Preferences のノードは `/jp/recordhex/ui` で、既存ストアが `theme` と `gridDisplay` を従来の形式で読み書きする。保存時の flush が失敗したら、以前の値を復元して再度 flush する。以前のキーがなければキーを削除し、復元も確認できなかった場合はその旨を例外に含める。失敗はワーカーから EDT に戻し、`ReviewSettings` が設定ごとの書込要求世代を照合して最新の要求だけを通知する。画面には適用済みの設定を保つ。
+
 ## グリッドの編集操作
 
 [GridEdits](../src/main/java/jp/recordhex/ui/GridEdits.java) はタブのコピー、貼り付け、Undo／Redo、行挿入・削除を受け持つ。JTable のキー割り当ては `HexGrid` にあり、メニューと同じ `GridEdits` を呼ぶ。各操作は同じタブの `EditSession` に一度だけ渡す。比較基準と履歴はセッションが管理し、保存後も同じ編集経路を使う。

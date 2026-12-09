@@ -10,7 +10,7 @@ interface GridDisplayStore {
 
     static GridDisplayStore preferences() {
         return new GridDisplayStore() {
-            private Preferences node() { return Preferences.userNodeForPackage(ReviewApp.class); }
+            private Preferences node() { return Preferences.userNodeForPackage(GridDisplayStore.class); }
 
             public String read() { return node().get("gridDisplay", null); }
 

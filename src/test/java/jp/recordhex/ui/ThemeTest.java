@@ -367,7 +367,7 @@ class ThemeTest {
 
             public void write(String value) { throw new AssertionError(); }
         };
-        SwingUtilities.invokeAndWait(() -> ReviewApp.loadSettings(themes, displays, (theme, display) -> {
+        SwingUtilities.invokeAndWait(() -> ReviewSettings.load(themes, displays, (theme, display) -> {
             assertTrue(SwingUtilities.isEventDispatchThread());
             settings.complete(List.of(theme, display));
         }));
