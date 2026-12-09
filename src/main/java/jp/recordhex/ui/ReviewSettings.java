@@ -60,7 +60,7 @@ final class ReviewSettings {
         }
     }
 
-    void saveTheme(AppTheme next) {
+    void saveAppliedTheme(AppTheme next) {
         if (themeStore != null) {
             long request = ++themeSave;
             SettingsPersistence.save(themeStore::write, next.value, ex -> {

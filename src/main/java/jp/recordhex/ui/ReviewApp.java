@@ -58,17 +58,11 @@ public final class ReviewApp {
     private final List<Doc> docs = new ArrayList<>();
     /** Per-user saved layouts; storage is injectable. View-only, independent of data save. */
     private final LayoutStore layouts;
-    private AppTheme theme = AppTheme.LIGHT;
+    private final ReviewTheme theme;
     private final ReviewSettings settings;
     private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
     private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
 
-    @FunctionalInterface
-    interface ThemeInstaller {
-        void install(AppTheme theme) throws Exception;
-    }
-
-    private ThemeInstaller themeInstaller = AppTheme::install;
     private Doc current;
     private boolean adjusting;
     private boolean syncing;
@@ -84,18 +78,12 @@ public final class ReviewApp {
     private static void startWindow(String[] args, ThemeStore themeStore, GridDisplayStore displayStore,
             AppTheme initial, GridDisplay display) {
         try {
-            try {
-                initial.install();
-            } catch (Exception ex) {
-                initial = AppTheme.LIGHT;
-                initial.install();
-            }
+            ReviewTheme theme = ReviewTheme.installInitial(initial);
             JFrame frame = new JFrame();
             Clipboard board = Toolkit.getDefaultToolkit().getSystemClipboard();
-            ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), board,
-                    LayoutStore.defaultLocation());
+            ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), board, EditSession::save,
+                    LayoutStore.defaultLocation(), theme);
             app.settings.configureTheme(themeStore);
-            app.theme = initial;
             app.selectThemeMenu();
             app.settings.configureDisplay(displayStore);
             app.settings.setInitialDisplay(display);
@@ -120,6 +108,12 @@ public final class ReviewApp {
     }
 
     ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard, SaveFile saveFile, LayoutStore layouts) {
+        this(host, dialogs, clipboard, saveFile, layouts, new ReviewTheme(AppTheme.LIGHT));
+    }
+
+    private ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard, SaveFile saveFile,
+            LayoutStore layouts, ReviewTheme theme) {
+        this.theme = theme;
         this.host = Objects.requireNonNull(host);
         this.saveFile = Objects.requireNonNull(saveFile);
         this.dialogs = Objects.requireNonNull(dialogs);
@@ -231,9 +225,9 @@ public final class ReviewApp {
         bar.add(view);
     }
 
-    void configureTheme(ThemeStore store, ThemeInstaller installer) {
+    void configureTheme(ThemeStore store, ReviewTheme.Installer installer) {
         settings.configureTheme(store);
-        themeInstaller = installer;
+        theme.configureInstaller(installer);
     }
 
     void configureDisplay(GridDisplayStore store) {
@@ -263,72 +257,26 @@ public final class ReviewApp {
         });
     }
 
-    AppTheme theme() { return theme; }
+    AppTheme theme() { return theme.current(); }
 
     private void selectThemeMenu() {
-        lightTheme.setSelected(theme == AppTheme.LIGHT);
-        darkTheme.setSelected(theme == AppTheme.DARK);
+        lightTheme.setSelected(theme.current() == AppTheme.LIGHT);
+        darkTheme.setSelected(theme.current() == AppTheme.DARK);
     }
 
     void switchTheme(AppTheme next) {
         if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Theme requires EDT");
-        AppTheme previous = theme;
-        if (next == previous) {
-            selectThemeMenu();
-            return;
-        }
+        boolean changed;
         try {
-            themeInstaller.install(next);
-            theme = next;
-            refreshTheme();
+            changed = theme.switchTo(next, host, bar,
+                    docs.stream().map(doc -> new ReviewTheme.Tab(doc.grid, doc.scroll)).toList());
         } catch (Exception ex) {
-            theme = previous;
-            try {
-                themeInstaller.install(previous);
-                refreshTheme();
-            } catch (Exception rollback) {
-                ex.addSuppressed(rollback);
-            }
             selectThemeMenu();
             dialogs.error("テーマを変更できません", ex.toString());
             return;
         }
         selectThemeMenu();
-        settings.saveTheme(next);
-    }
-
-    private void refreshTheme() {
-        for (Doc doc : docs)
-            doc.grid.beginThemeUpdate();
-        for (Window window : Window.getWindows())
-            SwingUtilities.updateComponentTreeUI(window);
-        SwingUtilities.updateComponentTreeUI(host);
-        SwingUtilities.updateComponentTreeUI(bar);
-        host.validate();
-        for (Doc doc : docs) {
-            colorDocument(doc.grid, doc.scroll);
-            doc.grid.finishThemeUpdate();
-        }
-        host.revalidate();
-        host.repaint();
-    }
-
-    private void colorDocument(HexGrid grid, JScrollPane scroll) {
-        GridPalette palette = theme.palette;
-        grid.applyPalette(palette);
-        boolean light = theme == AppTheme.LIGHT;
-        scroll.getViewport().setBackground(light ? UIManager.getColor("Viewport.background") : palette.BACKGROUND());
-        scroll.getRowHeader().setBackground(light ? UIManager.getColor("Viewport.background") : palette.HEADER_BG());
-        for (String corner : new String[] { JScrollPane.UPPER_LEFT_CORNER, JScrollPane.UPPER_RIGHT_CORNER,
-                JScrollPane.LOWER_LEFT_CORNER, JScrollPane.LOWER_RIGHT_CORNER }) {
-            if (light)
-                scroll.setCorner(corner, null);
-            else {
-                JPanel panel = new JPanel();
-                panel.setBackground(palette.HEADER_BG());
-                scroll.setCorner(corner, panel);
-            }
-        }
+        if (changed) settings.saveAppliedTheme(next);
     }
 
     private void action(JMenu menu, String label, int key, int modifier, Runnable run, boolean needsDocument) {
@@ -620,7 +568,7 @@ public final class ReviewApp {
         grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions());
         JScrollPane scroll = new JScrollPane(grid);
         scroll.setRowHeaderView(grid.rowHeader());
-        colorDocument(grid, scroll);
+        theme.colorTab(grid, scroll);
         Doc doc = new Doc(session, grid, scroll, label);
         docs.add(doc);
         adjusting = true;

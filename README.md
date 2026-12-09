@@ -37,9 +37,11 @@ Close Hexcel before rebuilding so the script can replace the existing image.
 
 ## Theme
 
-Choose **View → Theme → Light / Dark** (`表示 → テーマ → ライト / ダーク`). The choice applies immediately to every tab, including newly opened tabs, and is saved per user for the next launch. The first launch uses Light; unavailable or invalid settings also fall back to Light. Light uses the system look and feel; Dark uses the JDK's Metal look and feel with Hexcel colors. The setting is independent of saved layouts. If saving preferences fails, the selected theme remains active and a warning explains that it cannot be restored next time.
+Choose **View → Theme → Light / Dark** (`表示 → テーマ → ライト / ダーク`). Light uses the system look and feel. Dark uses the JDK's Metal look and feel with Hexcel colors. A successful switch applies to every open tab, including hidden tabs, and to tabs opened later. Hexcel updates the menu selection before saving the theme per user for the next launch. The first launch uses Light. Invalid or unreadable settings, or failure to apply the saved theme at startup, also fall back to Light.
 
-Switching keeps committed edits, undo/redo, selection, scroll positions, searches, and column names. An unfinished hex digit or IME composition follows the existing focus-loss cancellation rule. Window frames, native Open / Save As dialogs, and IME candidate windows follow the OS and JDK. Automatic OS theme detection is not supported.
+If switching fails while Hexcel is running, it restores the previous theme and menu selection, reports the error, and leaves the saved choice alone. If saving fails after a successful switch, the new theme stays active and Hexcel warns that it could not save the choice for the next launch.
+
+Switching preserves the logical caret, rectangular selection, and first visible cell in each tab, with the offset within that cell clamped to the new size. A hidden tab can finish restoring its scroll position when shown. The switch also preserves committed edits, undo/redo, searches, column names, and an explicitly chosen data-cell font. An unfinished hex digit or IME composition follows the existing focus-loss cancellation rule. Window frames, native Open / Save As dialogs, and IME candidate windows follow the OS and JDK. Theme selection is manual and stored separately from saved layouts. See [Grid display](#grid-display) for font and height settings.
 
 ## Grid display
 
@@ -47,7 +49,7 @@ Choose **View → Grid Display Settings…** (`表示 → グリッド表示設�
 
 The font section offers **System default** or a specified family and point size chosen from the families the JDK reports. It applies only to the hex and character preview inside data cells; menus, headers, and row numbers keep the theme font. Choosing **System default** again is how you return to the theme's font, which also follows theme switches; a specified font is kept across theme changes. If the specified family is missing on the system, the grid falls back to the system default while the dialog keeps showing the requested value next to the one actually in use. Preview characters the chosen font cannot display are drawn with a logical-font fallback; the underlying bytes and decoded text are unchanged. The dialog sample shows letters, hex digits, and Japanese so you can check coverage before confirming.
 
-Confirming applies to every open tab and to tabs opened later, and is saved per user for the next launch. Cancelling discards the change. The setting is independent of saved layouts, and the caret byte, rectangle selection, scroll position, record width, file bytes, and edit history are preserved where the new dimensions allow. If saving preferences fails, the setting still applies and a warning explains that it cannot be restored next time.
+Confirming applies the settings to every open tab, including hidden tabs, and to tabs opened later. Hexcel requests per-user persistence after applying the settings. Cancelling discards the change. The setting is independent of saved layouts, and the caret byte, rectangle selection, scroll position, record width, file bytes, and edit history are preserved where the new dimensions allow. If saving preferences fails, the setting still applies and a warning explains that it cannot be restored next time.
 
 ## Release process
 
