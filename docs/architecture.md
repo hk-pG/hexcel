@@ -22,6 +22,14 @@
 
 `HexGrid` の Swing 接続フックが `GridScrolling` に境界モデルの装着・取り外しを委ねる。取り外し時は現在値と範囲を標準モデルへ渡す。
 
+### データセルの描画と文字プレビュー
+
+[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) は Swing の表示行・列を論理バイト位置へ変換し、[GridCellRenderer](../src/main/java/jp/recordhex/ui/GridCellRenderer.java) にセル単位の参照結果を渡す。レンダラーは現在の寸法、パレット、入力・検索・変更状態と文字列を受け取り、Swing が渡す選択状態と合わせて配色と描画を決める。読み取りに失敗したバイトは Hex 側に `!` とツールチップを表示し、末尾の空きセルには文字も入力枠も出さない。
+
+[GridMetrics](../src/main/java/jp/recordhex/ui/GridMetrics.java) が、Hex 2桁、代表的なプレビュー字形、見出し番号、余白と罫線をもとに全データ列共通の幅を決める。[GlyphText](../src/main/java/jp/recordhex/ui/GlyphText.java) が主フォントと代替フォントを同じ規則で選ぶため、幅の計測、描画、IME キャレットの前進幅が揃う。描画は各段の余白内でクリップする。2段表示では上段に文字、下段に Hex を描き、クリック判定と入力枠に共通の段境界を使う。入力枠は文字の描画後に対象段の内側へ引く。Hex のみの表示では Swing のフォーカス枠とその余白を使う。
+
+[GridPreview](../src/main/java/jp/recordhex/ui/GridPreview.java) は論理行番号をキーに [RecordText](../src/main/java/jp/recordhex/core/RecordText.java) の結果を1行分だけ保持する。読めないバイトを境に読める連続区間を復号し、読めない位置と文字の継続位置は空欄にする。別の論理行を表示するとキャッシュを入れ替える。文字コードや W の変更、バイト編集、貼り付け、履歴操作、行の挿入・削除で `HexGrid` が従来のタイミングで無効化する。
+
 ### 寸法変更時の表示位置と選択
 
 [GridViewState](../src/main/java/jp/recordhex/ui/GridViewState.java) は、先頭可視セルの論理行・列とセル内のピクセルオフセット、両軸の選択範囲・anchor・lead、窓外の論理キャレットを持つ。表示設定やテーマによる寸法変更では、状態を退避し、`HexGrid` が `GridMetrics` と新しい仮想窓を適用してから復元する。表示位置の復元に窓の移動が必要なら、`HexGrid` が窓を動かして表モデルへ通知し、その後にビューポートと選択を復元する。オフセットと表示位置は新しいセル・表示範囲の端に収め、anchor と lead は次の Shift 選択に引き継ぐ。
