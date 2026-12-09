@@ -59,10 +59,7 @@ public final class ReviewApp {
     /** Per-user saved layouts; storage is injectable. View-only, independent of data save. */
     private final LayoutStore layouts;
     private AppTheme theme = AppTheme.LIGHT;
-    private ThemeStore themeStore;
-    private GridDisplay display = GridDisplay.SYSTEM;
-    private GridDisplayStore displayStore;
-    private GridFonts fonts = GridFonts.system();
+    private final ReviewSettings settings;
     private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
     private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
 
@@ -71,8 +68,6 @@ public final class ReviewApp {
         void install(AppTheme theme) throws Exception;
     }
 
-    private long displaySave;
-    private long themeSave;
     private ThemeInstaller themeInstaller = AppTheme::install;
     private Doc current;
     private boolean adjusting;
@@ -82,17 +77,8 @@ public final class ReviewApp {
     public static void main(String[] args) {
         ThemeStore themeStore = ThemeStore.preferences();
         GridDisplayStore displayStore = GridDisplayStore.preferences();
-        loadSettings(themeStore, displayStore,
+        ReviewSettings.load(themeStore, displayStore,
                 (theme, display) -> startWindow(args, themeStore, displayStore, theme, display));
-    }
-
-    static void loadSettings(ThemeStore themes, GridDisplayStore displays,
-            java.util.function.BiConsumer<AppTheme, GridDisplay> onLoaded) {
-        Thread.ofPlatform().name("hexcel-startup-settings").start(() -> {
-            AppTheme theme = ThemeStore.load(themes);
-            GridDisplay display = GridDisplayStore.load(displays);
-            SwingUtilities.invokeLater(() -> onLoaded.accept(theme, display));
-        });
     }
 
     private static void startWindow(String[] args, ThemeStore themeStore, GridDisplayStore displayStore,
@@ -108,11 +94,11 @@ public final class ReviewApp {
             Clipboard board = Toolkit.getDefaultToolkit().getSystemClipboard();
             ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), board,
                     LayoutStore.defaultLocation());
-            app.themeStore = themeStore;
+            app.settings.configureTheme(themeStore);
             app.theme = initial;
             app.selectThemeMenu();
-            app.displayStore = displayStore;
-            app.display = display;
+            app.settings.configureDisplay(displayStore);
+            app.settings.setInitialDisplay(display);
             app.start(args);
             frame.setVisible(true);
             app.focusGrid();
@@ -139,6 +125,7 @@ public final class ReviewApp {
         this.dialogs = Objects.requireNonNull(dialogs);
         this.clipboard = Objects.requireNonNull(clipboard);
         this.layouts = Objects.requireNonNull(layouts);
+        settings = new ReviewSettings((title, message) -> this.dialogs.notice(title, message, true));
         buildMenus();
         buildControls();
         bindWindowKeys();
@@ -245,42 +232,35 @@ public final class ReviewApp {
     }
 
     void configureTheme(ThemeStore store, ThemeInstaller installer) {
-        themeStore = store;
+        settings.configureTheme(store);
         themeInstaller = installer;
     }
 
     void configureDisplay(GridDisplayStore store) {
-        displayStore = store;
+        settings.configureDisplay(store);
     }
 
     void configureFonts(GridFonts fonts) {
-        this.fonts = Objects.requireNonNull(fonts);
+        settings.configureFonts(fonts);
     }
 
-    GridDisplay display() { return display; }
+    GridDisplay display() { return settings.display(); }
 
     /**
      * 表示 → グリッド表示設定. Confirming applies the result to every open tab and to tabs
      * opened later, then persists it; cancelling discards the dialog state.
      */
     private void openGridDisplay() {
-        GridDisplay chosen = dialogs.chooseGridDisplay(display, fonts);
+        GridDisplay chosen = dialogs.chooseGridDisplay(settings.display(), settings.fonts());
         if (chosen == null) return;
         applyDisplay(chosen);
     }
 
     void applyDisplay(GridDisplay next) {
-        if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Display requires EDT");
-        display = Objects.requireNonNull(next);
-        for (Doc doc : docs)
-            doc.grid.applyDisplay(next);
-        if (displayStore != null) {
-            long request = ++displaySave;
-            SettingsPersistence.save(displayStore::write, next.serialize(), ex -> {
-                if (request == displaySave) dialogs.notice("表示設定を保存できません",
-                        "今回の設定は使用できます。次回起動時の設定を保存できませんでした。\n" + ex, true);
-            });
-        }
+        settings.applyDisplay(next, chosen -> {
+            for (Doc doc : docs)
+                doc.grid.applyDisplay(chosen);
+        });
     }
 
     AppTheme theme() { return theme; }
@@ -314,13 +294,7 @@ public final class ReviewApp {
             return;
         }
         selectThemeMenu();
-        if (themeStore != null) {
-            long request = ++themeSave;
-            SettingsPersistence.save(themeStore::write, next.value, ex -> {
-                if (request == themeSave) dialogs.notice("テーマ設定を保存できません",
-                        "今回のテーマは使用できます。次回起動時の設定を保存できませんでした。\n" + ex, true);
-            });
-        }
+        settings.saveTheme(next);
     }
 
     private void refreshTheme() {
@@ -640,8 +614,8 @@ public final class ReviewApp {
         FileDrop.install(grid.rowHeader(), this::openDropped);
         grid.edits().setNotice(this::showPasteNotice);
         grid.setColumnNamePrompter((column, currentName) -> dialogs.editColumnName(column + 1, currentName));
-        grid.setFonts(fonts);
-        grid.applyDisplay(display);
+        grid.setFonts(settings.fonts());
+        grid.applyDisplay(settings.display());
         grid.getSelectionModel().addListSelectionListener(e -> updateActions());
         grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions());
         JScrollPane scroll = new JScrollPane(grid);

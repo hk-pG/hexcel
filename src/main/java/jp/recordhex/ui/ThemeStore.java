@@ -10,7 +10,7 @@ interface ThemeStore {
 
     static ThemeStore preferences() {
         return new ThemeStore() {
-            private Preferences node() { return Preferences.userNodeForPackage(ReviewApp.class); }
+            private Preferences node() { return Preferences.userNodeForPackage(ThemeStore.class); }
 
             public String read() { return node().get("theme", "light"); }
 
