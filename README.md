@@ -103,12 +103,15 @@ history, and it is saved independently of saving the data file.
 
 **Name a column.** Right-click a column header (`列見出し`) and choose **列名を編集**. The name is
 attached to that one-byte column position inside every record, so in width 80 the 5th column's name
-applies to the 5th column of every row. The one-based column number stays visible, a name may repeat
-across columns, Unicode (e.g. Japanese) names are supported, long names are truncated in the header
-with a tooltip showing the full text, cell width is unchanged, and clearing the name (empty input)
-restores the default column number. Names are per tab. When you shrink the record length, names on
-columns that remain in range stay at the same position, names that fall out of range are kept in the
-tab and reappear when you widen again, and only names inside the saved width are written to settings.
+applies to the 5th column of every row. If at least one named column is within the current record
+length, the whole header has space for two lines. The one-based number appears on top, with the
+name below it for named columns. With no names in range, the header has one line of numbers. Names
+may repeat across columns and can contain Unicode (e.g. Japanese). Long names are truncated in the
+header, and the tooltip shows the full number and name. Cell width stays the same. Clearing the
+name (empty input) leaves only the number in that column. Names are per tab. When you shrink the
+record length, names on columns that remain in range stay at the same position. Names that fall out
+of range are kept in the tab and reappear when you widen again. Only names inside the saved width
+are written to settings.
 
 **Save a layout.** **レイアウト → レイアウトを保存** stores the current file name (no directory,
 case-sensitive, extension included), the record length, and per-column-position names in a per-user

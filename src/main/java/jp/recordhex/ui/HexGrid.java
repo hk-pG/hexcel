@@ -5,6 +5,7 @@ import jp.recordhex.core.PasteResult;
 import jp.recordhex.core.RecordSearch;
 import jp.recordhex.core.RecordText;
 import jp.recordhex.core.RowWindow;
+import jp.recordhex.core.SavedLayout;
 import jp.recordhex.core.TextCommit;
 import jp.recordhex.core.WrapLayout;
 
@@ -32,7 +33,9 @@ import java.text.AttributedCharacterIterator;
 import java.text.CharacterIterator;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.Objects;
+import java.util.SortedMap;
 import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.table.*;
@@ -87,12 +90,7 @@ final class HexGrid extends JTable {
     private byte[] hitNeedle;
     private int hitWidth;
     private boolean[] hitCovered = new boolean[0];
-    /**
-     * Per-tab column names keyed by zero-based column inside the record. Never written to the data
-     * session; entries outside the current width are kept so shrinking then regrowing W restores them.
-     */
-    private final java.util.TreeMap<Integer, String> columnNames = new java.util.TreeMap<>();
-    private ColumnNamePrompter columnNamePrompter = (column, current) -> null;
+    private final GridColumnNames columnNames = new GridColumnNames();
 
     private GridPalette palette = GridPalette.LIGHT;
     private GridDisplay display = GridDisplay.SYSTEM;
@@ -229,7 +227,7 @@ final class HexGrid extends JTable {
 
     private GridMetrics resolveMetrics(Font dataOverride, Font headingOverride) {
         return GridMetrics.resolve(this, display, fonts, dataOverride, headingOverride,
-                layout.width(), recordCount(), previewVisible, hasVisibleColumnNames());
+                layout.width(), recordCount(), previewVisible, columnNames.hasVisibleNames(layout.width()));
     }
 
     private void updateGeometry(GridMetrics next, boolean rewrap, long anchor) {
@@ -366,7 +364,7 @@ final class HexGrid extends JTable {
         else
             applyDarkColors(colors);
         setGridColor(colors.GRID());
-        if (headerMenu != null) SwingUtilities.updateComponentTreeUI(headerMenu);
+        columnHeader().refreshMenuUI();
         if (getDefaultRenderer(Object.class) instanceof JComponent renderer) renderer.updateUI();
         if (getTableHeader().getDefaultRenderer() instanceof JComponent renderer) renderer.updateUI();
         if (rowHeader != null) rowHeader.refresh();
@@ -411,7 +409,7 @@ final class HexGrid extends JTable {
         getTableHeader().setResizingAllowed(false);
         getTableHeader().setReorderingAllowed(false);
         setDefaultRenderer(Object.class, new CellRenderer());
-        installHeaderMenu();
+        columnHeader().installMenu();
         rewrap(width);
         addPropertyChangeListener("font", event -> refreshMetrics(getFont(), metrics.headingFont()));
         getTableHeader().addPropertyChangeListener("font",
@@ -620,7 +618,7 @@ final class HexGrid extends JTable {
 
             public int getColumnCount() { return layout.width(); }
 
-            public String getColumnName(int col) { return headerText(col); }
+            public String getColumnName(int col) { return columnHeader().headerText(col); }
 
             public Object getValueAt(int row, int col) {
                 long index = indexAt(row, col);
@@ -642,7 +640,7 @@ final class HexGrid extends JTable {
 
     /** Name for zero-based {@code column} inside the record, or "" when it uses the default number. */
     String columnName(int column) {
-        return columnNames.getOrDefault(column, "");
+        return columnNames.get(column);
     }
 
     /**
@@ -653,162 +651,52 @@ final class HexGrid extends JTable {
     void setColumnName(int column, String name) {
         requireEdt();
         if (column < 0) return;
-        boolean hadNames = hasVisibleColumnNames();
-        if (name == null || name.isBlank())
-            columnNames.remove(column);
-        else
-            columnNames.put(column, name);
+        boolean hadNames = columnNames.hasVisibleNames(layout.width());
+        columnNames.set(column, name);
         if (column < getColumnCount()) {
-            getColumnModel().getColumn(column).setHeaderValue(headerText(column));
+            getColumnModel().getColumn(column).setHeaderValue(columnHeader().headerText(column));
         }
-        if (hasVisibleColumnNames() != hadNames)
+        if (columnNames.hasVisibleNames(layout.width()) != hadNames)
             refreshMetrics();
         else
             getTableHeader().repaint();
     }
 
     /** Column names for saving: only names inside the current width, keyed by zero-based column. */
-    java.util.SortedMap<Integer, String> columnNamesSnapshot() {
-        java.util.SortedMap<Integer, String> out = new java.util.TreeMap<>();
+    SortedMap<Integer, String> columnNamesSnapshot() {
         int width = layout == null ? Integer.MAX_VALUE : layout.width();
-        for (var entry : columnNames.entrySet()) {
-            if (entry.getKey() >= 0 && entry.getKey() < width) out.put(entry.getKey(), entry.getValue());
-        }
-        return out;
+        return columnNames.snapshot(width);
     }
 
     /** Applies a saved layout: switches record length and column names together via {@link #rewrap}. */
-    void applyLayout(int width, java.util.Map<Integer, String> names) {
-        // Validate width + build the replacement map BEFORE mutating anything, so a bad input
-        // leaves the current layout untouched. Apply atomically, then rewrap.
-        if (width < 1 || width > jp.recordhex.core.SavedLayout.MAX_WIDTH) {
-            throw new IllegalArgumentException("レコード長は1〜" + jp.recordhex.core.SavedLayout.MAX_WIDTH + "です: " + width);
+    void applyLayout(int width, Map<Integer, String> names) {
+        if (width < 1 || width > SavedLayout.MAX_WIDTH) {
+            throw new IllegalArgumentException("レコード長は1〜" + SavedLayout.MAX_WIDTH + "です: " + width);
         }
-        java.util.TreeMap<Integer, String> next = new java.util.TreeMap<>();
-        if (names != null) {
-            for (var entry : names.entrySet()) {
-                Integer column = entry.getKey();
-                String name = entry.getValue();
-                if (column != null && column >= 0 && name != null && !name.isBlank()) {
-                    next.put(column, name); // a Map cannot carry duplicate normalized keys
-                }
-            }
-        }
-        columnNames.clear();
-        columnNames.putAll(next);
+        // Build the replacement before changing the current names or width.
+        var next = GridColumnNames.replacement(names);
+        columnNames.replace(next);
         rewrap(width);
         JTableHeader header = getTableHeader();
         if (header != null) header.repaint();
     }
 
-    /** Opens the column-name editing flow for {@code column} (zero-based). */
     void editColumnNameAt(int column) {
         if (layout == null || column < 0 || column >= layout.width()) return;
-        String next = columnNamePrompter.prompt(column, columnName(column));
-        if (next != null) setColumnName(column, next);
+        columnHeader().editColumnNameAt(column);
     }
 
-    void setColumnNamePrompter(ColumnNamePrompter prompter) {
-        this.columnNamePrompter = prompter == null ? (column, current) -> null : prompter;
+    void setColumnNamePrompter(GridColumnHeader.ColumnNamePrompter prompter) {
+        columnHeader().setColumnNamePrompter(prompter);
     }
 
-    /** Asks the user for a column name. Returns null to cancel, "" to clear, else the new name. */
-    @FunctionalInterface
-    interface ColumnNamePrompter {
-        String prompt(int column, String currentName);
-    }
+    JPopupMenu columnNameMenu() { return columnHeader().columnNameMenu(); }
 
-    /** Full header text: one-based column number, plus name when set. */
-    private String headerText(int column) {
-        String name = columnName(column);
-        int number = column + 1;
-        return name.isEmpty() ? Integer.toString(number) : number + " " + name;
-    }
-
-    private JPopupMenu headerMenu;
-
-    /** Column-header popup, containing 列名を編集. */
-    JPopupMenu columnNameMenu() { return headerMenu; }
-
-    private void installHeaderMenu() {
-        JTableHeader header = getTableHeader();
-        header.setDefaultRenderer(new HeaderRenderer());
-        JPopupMenu menu = new JPopupMenu();
-        headerMenu = menu;
-        JMenuItem editName = new JMenuItem("列名を編集");
-        editName.addActionListener(e -> {
-            if (headerPopupColumn >= 0) editColumnNameAt(headerPopupColumn);
-        });
-        menu.add(editName);
-        java.awt.event.MouseAdapter trigger = new java.awt.event.MouseAdapter() {
-            @Override
-            public void mousePressed(MouseEvent e) { maybePopup(e); }
-
-            @Override
-            public void mouseReleased(MouseEvent e) { maybePopup(e); }
-
-            private void maybePopup(MouseEvent e) {
-                if (!e.isPopupTrigger()) return;
-                int column = header.columnAtPoint(e.getPoint());
-                if (column < 0) return;
-                headerPopupColumn = column;
-                menu.show(header, e.getX(), e.getY());
-            }
-        };
-        header.addMouseListener(trigger);
-    }
-
-    private int headerPopupColumn = -1;
+    private GridColumnHeader columnHeader() { return (GridColumnHeader) getTableHeader(); }
 
     @Override
     protected JTableHeader createDefaultTableHeader() {
-        return new JTableHeader(columnModel) {
-            @Override
-            public Dimension getPreferredSize() {
-                if (metrics == null) return super.getPreferredSize();
-                return new Dimension(getColumnModel().getTotalColumnWidth(), metrics.headerHeight());
-            }
-        };
-    }
-
-    private boolean hasVisibleColumnNames() {
-        return !columnNames.isEmpty() && columnNames.firstKey() < layout.width();
-    }
-
-    /** Paints fixed baselines with the same theme font used to size the whole header. */
-    private final class HeaderRenderer extends DefaultTableCellRenderer {
-        private String number;
-        private String name;
-
-        @Override
-        public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
-                boolean focus, int row, int column) {
-            super.getTableCellRendererComponent(table, value, selected, focus, row, column);
-            setBackground(palette == GridPalette.LIGHT ? table.getBackground() : getTableHeader().getBackground());
-            setForeground(palette == GridPalette.LIGHT ? table.getForeground() : getTableHeader().getForeground());
-            setToolTipText(headerText(column));
-            setFont(metrics.headingFont());
-            setBorder(null);
-            setText("");
-            number = Integer.toString(column + 1);
-            name = metrics.visibleColumnName(columnName(column), getColumnModel().getColumn(column).getWidth());
-            getAccessibleContext().setAccessibleName(headerText(column));
-            return this;
-        }
-
-        @Override
-        protected void paintComponent(java.awt.Graphics graphics) {
-            super.paintComponent(graphics);
-            graphics.setFont(metrics.headingFont());
-            graphics.setColor(getForeground());
-            drawLine(graphics, number, 0);
-            if (!name.isEmpty()) drawLine(graphics, name, 1);
-        }
-
-        private void drawLine(java.awt.Graphics graphics, String text, int line) {
-            int x = (getWidth() - metrics.headings().stringWidth(text)) / 2;
-            graphics.drawString(text, x, metrics.headerBaseline(line));
-        }
+        return new GridColumnHeader(columnModel, this);
     }
 
     GridRowHeader rowHeader() { return rowHeader; }
