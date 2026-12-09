@@ -7,6 +7,7 @@ import java.awt.event.ActionEvent;
 import javax.swing.*;
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.EditSession;
+import jp.recordhex.ui.GridScrolling.PixelScroll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,43 +18,43 @@ class HexGridScrollPaintTest {
     void pixelScrollKeepsAShortRemainderInsideTheView() {
         int stride = 10;
         int maxY = 20;
-        HexGrid.PixelScroll inside = HexGrid.pixelScroll(4, 5, maxY, stride);
+        PixelScroll inside = PixelScroll.plan(4, 5, maxY, stride);
         assertEquals(0, inside.rows());
         assertEquals(9, inside.viewY());
 
-        HexGrid.PixelScroll back = HexGrid.pixelScroll(-4, inside.viewY(), maxY, stride);
+        PixelScroll back = PixelScroll.plan(-4, inside.viewY(), maxY, stride);
         assertEquals(0, back.rows());
         assertEquals(5, back.viewY());
 
-        HexGrid.PixelScroll down = HexGrid.pixelScroll(25, maxY, maxY, stride);
+        PixelScroll down = PixelScroll.plan(25, maxY, maxY, stride);
         assertEquals(3, down.rows());
         assertEquals(15, down.viewY());
         assertEquals(maxY + 25L, down.rows() * stride + down.viewY());
 
-        HexGrid.PixelScroll exact = HexGrid.pixelScroll(20, maxY, maxY, stride);
+        PixelScroll exact = PixelScroll.plan(20, maxY, maxY, stride);
         assertEquals(2, exact.rows());
         assertEquals(maxY, exact.viewY());
 
-        HexGrid.PixelScroll up = HexGrid.pixelScroll(-25, 0, maxY, stride);
+        PixelScroll up = PixelScroll.plan(-25, 0, maxY, stride);
         assertEquals(-3, up.rows());
         assertEquals(5, up.viewY());
         assertEquals(-25L, up.rows() * stride + up.viewY());
 
-        HexGrid.PixelScroll exactUp = HexGrid.pixelScroll(-20, 0, maxY, stride);
+        PixelScroll exactUp = PixelScroll.plan(-20, 0, maxY, stride);
         assertEquals(-2, exactUp.rows());
         assertEquals(0, exactUp.viewY());
 
-        HexGrid.PixelScroll clamped = HexGrid.pixelScroll(3, 5, 5, stride);
+        PixelScroll clamped = PixelScroll.plan(3, 5, 5, stride);
         assertEquals(1, clamped.rows());
         assertEquals(0, clamped.viewY());
 
-        assertEquals(0, HexGrid.pixelScroll(0, 4, maxY, 0).rows());
-        assertEquals(4, HexGrid.pixelScroll(0, 4, maxY, 0).viewY());
+        assertEquals(0, PixelScroll.plan(0, 4, maxY, 0).rows());
+        assertEquals(4, PixelScroll.plan(0, 4, maxY, 0).viewY());
 
-        assertEquals(-1, HexGrid.reflectedViewY(2, 0, 15, maxY));
-        assertEquals(15, HexGrid.reflectedViewY(2, 2, 15, maxY));
-        assertEquals(maxY, HexGrid.reflectedViewY(3, 1, 15, maxY));
-        assertEquals(0, HexGrid.reflectedViewY(-3, -1, 5, maxY));
+        assertEquals(-1, PixelScroll.reflectedViewY(2, 0, 15, maxY));
+        assertEquals(15, PixelScroll.reflectedViewY(2, 2, 15, maxY));
+        assertEquals(maxY, PixelScroll.reflectedViewY(3, 1, 15, maxY));
+        assertEquals(0, PixelScroll.reflectedViewY(-3, -1, 5, maxY));
     }
 
     @Test
@@ -87,7 +88,7 @@ class HexGridScrollPaintTest {
             long top = fileTop(grid, pane, width);
 
             int delta = 40_000;
-            HexGrid.PixelScroll planned = HexGrid.pixelScroll(delta, maxY, maxY, stride);
+            PixelScroll planned = PixelScroll.plan(delta, maxY, maxY, stride);
             assertEquals(1, planned.rows());
             assertEquals(maxY - (stride - delta), planned.viewY());
             bar.setValue(limit + delta);
@@ -116,7 +117,7 @@ class HexGridScrollPaintTest {
             bar.setValue(limit);
             long origin = grid.indexAt(0, 0);
             int overshoot = 2 * stride + 1_000;
-            HexGrid.PixelScroll tooFar = HexGrid.pixelScroll(overshoot, maxY, maxY, stride);
+            PixelScroll tooFar = PixelScroll.plan(overshoot, maxY, maxY, stride);
             assertNotEquals(maxY, tooFar.viewY());
             bar.setValue(limit + overshoot);
             assertEquals(origin + width, grid.indexAt(0, 0));
@@ -133,6 +134,40 @@ class HexGridScrollPaintTest {
             assertEquals(pinned, pane.getViewport().getViewPosition().y);
             assertEquals(last, grid.selectedIndex());
             assertEquals("5A", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
+        });
+    }
+
+    @Test
+    void detachingRestoresTheScrollbarRangeAndStopsBoundaryScrolling() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            int stride = 100_000;
+            long rows = Integer.MAX_VALUE / stride + 6L;
+            EditSession session = new EditSession(new ByteSource() {
+                public long size() { return rows; }
+
+                public byte get(long index) { return 0; }
+            }, new Clipboard("test"));
+            HexGrid grid = new HexGrid(session, 1, () -> {
+            });
+            grid.setRowHeight(stride);
+            JScrollPane pane = show(grid, 420, stride * 3 + 120);
+            pane.addNotify();
+            JScrollBar bar = pane.getVerticalScrollBar();
+            BoundedRangeModel boundary = bar.getModel();
+            int limit = boundary.getMaximum() - boundary.getExtent();
+            bar.setValue(limit);
+            bar.setValue(limit + stride);
+            assertEquals(1, grid.indexAt(0, 0));
+
+            pane.removeNotify();
+            BoundedRangeModel restored = bar.getModel();
+            assertEquals(DefaultBoundedRangeModel.class, restored.getClass());
+            assertEquals(boundary.getValue(), restored.getValue());
+            assertEquals(boundary.getMinimum(), restored.getMinimum());
+            assertEquals(boundary.getMaximum(), restored.getMaximum());
+            assertEquals(boundary.getExtent(), restored.getExtent());
+            bar.setValue(limit + stride);
+            assertEquals(1, grid.indexAt(0, 0));
         });
     }
 
