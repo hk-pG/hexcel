@@ -15,33 +15,39 @@ import javax.swing.table.TableColumnModel;
 
 /** Paints column headings and delegates name edits for one grid. */
 final class GridColumnHeader extends JTableHeader {
-    private final HexGrid grid;
+    private final Access access;
     private ColumnNamePrompter columnNamePrompter = (column, current) -> null;
     private JPopupMenu headerMenu;
     private int headerPopupColumn = -1;
 
-    GridColumnHeader(TableColumnModel columnModel, HexGrid grid) {
+    GridColumnHeader(TableColumnModel columnModel, Access access) {
         super(columnModel);
-        this.grid = grid;
+        this.access = access;
+    }
+
+    interface Access {
+        GridMetrics metrics();
+
+        GridPalette palette();
+
+        String columnName(int column);
+
+        boolean canEditName(int column);
+
+        void setColumnName(int column, String name);
     }
 
     @Override
     public Dimension getPreferredSize() {
-        GridMetrics metrics = grid == null ? null : grid.metrics();
+        GridMetrics metrics = access == null ? null : access.metrics();
         if (metrics == null) return super.getPreferredSize();
         return new Dimension(getColumnModel().getTotalColumnWidth(), metrics.headerHeight());
     }
 
-    /** Full header text: one-based column number, plus name when set. */
-    String headerText(int column) {
-        String name = grid.columnName(column);
-        int number = column + 1;
-        return name.isEmpty() ? Integer.toString(number) : number + " " + name;
-    }
-
     void editColumnNameAt(int column) {
-        String next = columnNamePrompter.prompt(column, grid.columnName(column));
-        if (next != null) grid.setColumnName(column, next);
+        if (!access.canEditName(column)) return;
+        String next = columnNamePrompter.prompt(column, access.columnName(column));
+        if (next != null) access.setColumnName(column, next);
     }
 
     void setColumnNamePrompter(ColumnNamePrompter prompter) {
@@ -65,9 +71,7 @@ final class GridColumnHeader extends JTableHeader {
         JPopupMenu menu = new JPopupMenu();
         headerMenu = menu;
         JMenuItem editName = new JMenuItem("列名を編集");
-        editName.addActionListener(e -> {
-            if (headerPopupColumn >= 0) grid.editColumnNameAt(headerPopupColumn);
-        });
+        editName.addActionListener(e -> editColumnNameAt(headerPopupColumn));
         menu.add(editName);
         MouseAdapter trigger = new MouseAdapter() {
             @Override
@@ -96,25 +100,28 @@ final class GridColumnHeader extends JTableHeader {
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                 boolean focus, int row, int column) {
             super.getTableCellRendererComponent(table, value, selected, focus, row, column);
-            GridMetrics metrics = grid.metrics();
-            setBackground(grid.palette() == GridPalette.LIGHT ? table.getBackground()
+            GridMetrics metrics = access.metrics();
+            GridPalette palette = access.palette();
+            setBackground(palette == GridPalette.LIGHT ? table.getBackground()
                     : GridColumnHeader.this.getBackground());
-            setForeground(grid.palette() == GridPalette.LIGHT ? table.getForeground()
+            setForeground(palette == GridPalette.LIGHT ? table.getForeground()
                     : GridColumnHeader.this.getForeground());
-            setToolTipText(headerText(column));
+            String columnName = access.columnName(column);
+            String headerText = GridColumnNames.headerText(column, columnName);
+            setToolTipText(headerText);
             setFont(metrics.headingFont());
             setBorder(null);
             setText("");
             number = Integer.toString(column + 1);
-            name = metrics.visibleColumnName(grid.columnName(column), getColumnModel().getColumn(column).getWidth());
-            getAccessibleContext().setAccessibleName(headerText(column));
+            name = metrics.visibleColumnName(columnName, getColumnModel().getColumn(column).getWidth());
+            getAccessibleContext().setAccessibleName(headerText);
             return this;
         }
 
         @Override
         protected void paintComponent(Graphics graphics) {
             super.paintComponent(graphics);
-            GridMetrics metrics = grid.metrics();
+            GridMetrics metrics = access.metrics();
             graphics.setFont(metrics.headingFont());
             graphics.setColor(getForeground());
             drawLine(graphics, number, 0, metrics);

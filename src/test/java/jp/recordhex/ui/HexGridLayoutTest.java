@@ -12,6 +12,7 @@ import javax.swing.JMenuItem;
 import javax.swing.JScrollPane;
 import javax.swing.UIManager;
 import javax.swing.SwingUtilities;
+import javax.swing.table.JTableHeader;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
 import jp.recordhex.core.ByteSource;
@@ -51,6 +52,18 @@ class HexGridLayoutTest {
             assertEquals("", grid.columnName(9));
             grid.setColumnName(9, null);
             assertEquals("", grid.columnName(9));
+        });
+    }
+
+    @Test
+    void modelColumnNamesSurviveHeaderReplacement() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            HexGrid grid = grid(5, new byte[10]);
+            grid.setColumnName(4, "種別");
+            grid.setTableHeader(new JTableHeader(grid.getColumnModel()));
+
+            assertEquals("1", grid.getModel().getColumnName(0));
+            assertEquals("5 種別", grid.getModel().getColumnName(4));
         });
     }
 

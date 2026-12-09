@@ -8,6 +8,12 @@ import java.util.TreeMap;
 final class GridColumnNames {
     private final TreeMap<Integer, String> names = new TreeMap<>();
 
+    /** Full header text: one-based column number, plus name when set. */
+    static String headerText(int column, String name) {
+        int number = column + 1;
+        return name.isEmpty() ? Integer.toString(number) : number + " " + name;
+    }
+
     String get(int column) {
         return names.getOrDefault(column, "");
     }

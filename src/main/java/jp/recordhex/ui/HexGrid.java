@@ -91,6 +91,7 @@ final class HexGrid extends JTable {
     private int hitWidth;
     private boolean[] hitCovered = new boolean[0];
     private final GridColumnNames columnNames = new GridColumnNames();
+    private final GridColumnHeader defaultColumnHeader;
 
     private GridPalette palette = GridPalette.LIGHT;
     private GridDisplay display = GridDisplay.SYSTEM;
@@ -364,7 +365,7 @@ final class HexGrid extends JTable {
         else
             applyDarkColors(colors);
         setGridColor(colors.GRID());
-        columnHeader().refreshMenuUI();
+        defaultColumnHeader.refreshMenuUI();
         if (getDefaultRenderer(Object.class) instanceof JComponent renderer) renderer.updateUI();
         if (getTableHeader().getDefaultRenderer() instanceof JComponent renderer) renderer.updateUI();
         if (rowHeader != null) rowHeader.refresh();
@@ -396,6 +397,8 @@ final class HexGrid extends JTable {
     }
 
     HexGrid(EditSession session, int width, Charset charset, Runnable onChange) {
+        // JTable installed the header returned by createDefaultTableHeader during construction.
+        defaultColumnHeader = (GridColumnHeader) getTableHeader();
         this.session = session;
         this.charset = Objects.requireNonNull(charset);
         this.onChange = onChange;
@@ -409,7 +412,7 @@ final class HexGrid extends JTable {
         getTableHeader().setResizingAllowed(false);
         getTableHeader().setReorderingAllowed(false);
         setDefaultRenderer(Object.class, new CellRenderer());
-        columnHeader().installMenu();
+        defaultColumnHeader.installMenu();
         rewrap(width);
         addPropertyChangeListener("font", event -> refreshMetrics(getFont(), metrics.headingFont()));
         getTableHeader().addPropertyChangeListener("font",
@@ -618,7 +621,7 @@ final class HexGrid extends JTable {
 
             public int getColumnCount() { return layout.width(); }
 
-            public String getColumnName(int col) { return columnHeader().headerText(col); }
+            public String getColumnName(int col) { return GridColumnNames.headerText(col, columnName(col)); }
 
             public Object getValueAt(int row, int col) {
                 long index = indexAt(row, col);
@@ -654,7 +657,7 @@ final class HexGrid extends JTable {
         boolean hadNames = columnNames.hasVisibleNames(layout.width());
         columnNames.set(column, name);
         if (column < getColumnCount()) {
-            getColumnModel().getColumn(column).setHeaderValue(columnHeader().headerText(column));
+            getColumnModel().getColumn(column).setHeaderValue(GridColumnNames.headerText(column, columnName(column)));
         }
         if (columnNames.hasVisibleNames(layout.width()) != hadNames)
             refreshMetrics();
@@ -682,21 +685,35 @@ final class HexGrid extends JTable {
     }
 
     void editColumnNameAt(int column) {
-        if (layout == null || column < 0 || column >= layout.width()) return;
-        columnHeader().editColumnNameAt(column);
+        defaultColumnHeader.editColumnNameAt(column);
     }
 
     void setColumnNamePrompter(GridColumnHeader.ColumnNamePrompter prompter) {
-        columnHeader().setColumnNamePrompter(prompter);
+        defaultColumnHeader.setColumnNamePrompter(prompter);
     }
 
-    JPopupMenu columnNameMenu() { return columnHeader().columnNameMenu(); }
-
-    private GridColumnHeader columnHeader() { return (GridColumnHeader) getTableHeader(); }
+    JPopupMenu columnNameMenu() { return defaultColumnHeader.columnNameMenu(); }
 
     @Override
     protected JTableHeader createDefaultTableHeader() {
-        return new GridColumnHeader(columnModel, this);
+        return new GridColumnHeader(columnModel, new GridColumnHeader.Access() {
+            @Override
+            public GridMetrics metrics() { return HexGrid.this.metrics(); }
+
+            @Override
+            public GridPalette palette() { return HexGrid.this.palette(); }
+
+            @Override
+            public String columnName(int column) { return HexGrid.this.columnName(column); }
+
+            @Override
+            public boolean canEditName(int column) {
+                return layout != null && column >= 0 && column < layout.width();
+            }
+
+            @Override
+            public void setColumnName(int column, String name) { HexGrid.this.setColumnName(column, name); }
+        });
     }
 
     GridRowHeader rowHeader() { return rowHeader; }
