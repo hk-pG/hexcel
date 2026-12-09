@@ -127,18 +127,7 @@ final class HexGrid extends JTable {
             if (window.scrollBy(rows) != 0) ((AbstractTableModel) getModel()).fireTableDataChanged();
         }
     }, scrolling);
-    private String query = "";
-    private boolean textMode = true;
-    private byte[] needle;
-    private long currentHit = -1;
-    private long runId;
-    private boolean searching;
-    private int budget = 32 * 1024;
-    private Runnable chunkHook = () -> {
-    };
-    private Runnable beforeFound = () -> {
-    };
-    private RuntimeException searchFailure;
+    private final GridSearch search;
     private long hitRow = Long.MIN_VALUE;
     private long hitRevision = -1;
     private byte[] hitNeedle;
@@ -293,6 +282,7 @@ final class HexGrid extends JTable {
         // JTable installed the header returned by createDefaultTableHeader during construction.
         defaultColumnHeader = (GridColumnHeader) getTableHeader();
         this.session = session;
+        search = new GridSearch(session, () -> layout == null ? 0 : layout.width(), this::reveal, this::repaint);
         this.charset = Objects.requireNonNull(charset);
         this.onChange = onChange;
         enableInputMethods(true);
@@ -438,7 +428,7 @@ final class HexGrid extends JTable {
         this.charset = Objects.requireNonNull(charset);
         clearComposition();
         invalidatePreview();
-        if (textMode) setSearch(query, false);
+        if (!hexSearch()) setSearch(searchQuery(), false);
         repaint();
     }
 
@@ -491,8 +481,8 @@ final class HexGrid extends JTable {
     void rewrap(int width) {
         requireEdt();
         WrapLayout next = new WrapLayout(width);
-        abortSearch();
-        currentHit = -1;
+        search.abortSearch();
+        search.clearCurrentHit();
         long anchor = layout == null ? 0 : Math.max(0, selectedIndex());
         cancelInput();
         viewState.getSelectionState().clearOffscreenCaret();
@@ -833,9 +823,9 @@ final class HexGrid extends JTable {
             if (afterRow < 0) return;
         }
         long caret = session.insertRecord(afterRow, layout.width());
-        currentHit = -1;
+        search.clearCurrentHit();
         hitRow = Long.MIN_VALUE;
-        abortSearch();
+        search.abortSearch();
         adoptSize();
         reveal(caret);
         onChange.run();
@@ -859,9 +849,9 @@ final class HexGrid extends JTable {
         Axis rows = selection().rows();
         if (rows.first() < 0) return;
         long target = session.deleteRecords(rows.first(), rows.last(), layout.width());
-        currentHit = -1;
+        search.clearCurrentHit();
         hitRow = Long.MIN_VALUE;
-        abortSearch();
+        search.abortSearch();
         adoptSize();
         if (target < 0) {
             viewState.getSelectionState().clearOffscreenCaret();
@@ -887,66 +877,39 @@ final class HexGrid extends JTable {
         updateGeometry(metrics.withRecordCount(recordCount()), false, -1);
     }
 
-    /**
-     * Installs the needle and drops an in-flight search when the bytes or the mode change.
-     * Equal bytes keep the current hit. An empty or rejected query clears it.
-     */
-    String searchQuery() { return query; }
+    String searchQuery() { return search.getQuery(); }
 
-    boolean hexSearch() { return !textMode; }
+    boolean hexSearch() { return search.isHex(); }
 
     void setSearch(String text, boolean hex) {
-        String nextQuery = text == null ? "" : text;
-        boolean nextText = !hex;
-        byte[] next = compile(nextQuery, hex);
-        if (nextText == textMode && java.util.Arrays.equals(next, needle)) {
-            query = nextQuery;
-            return;
-        }
-        query = nextQuery;
-        textMode = nextText;
-        needle = next;
-        currentHit = -1;
+        if (!search.updateQuery(text, hex, charset)) return;
         hitRow = Long.MIN_VALUE;
-        abortSearch();
+        search.abortSearch();
         repaint();
     }
 
-    void findNext() { find(true); }
+    void findNext() { search.find(true, this::cancelInput, this::selectedIndex); }
 
-    void findPrevious() { find(false); }
+    void findPrevious() { search.find(false, this::cancelInput, this::selectedIndex); }
 
-    void searchBudget(int budget) { this.budget = Math.max(1, budget); }
+    void searchBudget(int budget) { search.setBudget(budget); }
 
-    void onSearchChunk(Runnable hook) {
-        chunkHook = hook == null ? () -> {
-        } : hook;
-    }
+    void onSearchChunk(Runnable hook) { search.setChunkHook(hook); }
 
-    void beforeSearchMatch(Runnable hook) {
-        beforeFound = hook == null ? () -> {
-        } : hook;
-    }
+    void beforeSearchMatch(Runnable hook) { search.setBeforeMatch(hook); }
 
-    boolean searchRunning() { return searching; }
+    boolean searchRunning() { return search.isRunning(); }
 
-    RuntimeException searchFailure() { return searchFailure; }
+    RuntimeException searchFailure() { return search.getFailure(); }
 
-    long currentHit() { return currentHit; }
+    long currentHit() { return search.getCurrentHit(); }
 
     /** One current hit, never a file-sized list. The paint cache is a single visible row. */
     int retainedHitCount() {
-        return currentHit < 0 ? 0 : 1;
+        return currentHit() < 0 ? 0 : 1;
     }
 
     int searchPaintSpan() { return hitCovered.length; }
-
-    private byte[] compile(String text, boolean hex) {
-        if (hex) return RecordSearch.parseHex(text);
-        if (text.isEmpty()) return null;
-        byte[] encoded = RecordText.encode(text, charset);
-        return encoded == null || encoded.length == 0 ? null : encoded;
-    }
 
     /**
      * Drops an uncommitted nibble and any search still walking this grid.
@@ -954,163 +917,12 @@ final class HexGrid extends JTable {
      */
     void escape() {
         cancelInput();
-        abortSearch();
-    }
-
-    private void abortSearch() {
-        runId++;
-        searching = false;
-    }
-
-    private void find(boolean forward) {
-        if (needle == null || needle.length == 0 || layout == null || session.size() == 0) return;
-        cancelInput();
-        searchFailure = null;
-        long origin = forward ? forwardOrigin() : backwardOrigin();
-        Run run = new Run(forward, origin);
-        searching = true;
-        SwingUtilities.invokeLater(() -> step(run));
-    }
-
-    /** Forward includes the caret unless it is already the active hit, which then starts on the next byte. */
-    private long forwardOrigin() {
-        long anchor = selectedIndex();
-        if (anchor < 0) return 0;
-        if (anchor != currentHit) return anchor;
-        return anchor == Long.MAX_VALUE ? anchor : anchor + 1;
-    }
-
-    /** Backward includes the caret unless it is already the active hit. No caret starts at the last byte. */
-    private long backwardOrigin() {
-        long anchor = selectedIndex();
-        if (anchor < 0) return session.size() - 1;
-        if (anchor == currentHit) return anchor - 1;
-        return anchor;
-    }
-
-    private boolean same(Run run) {
-        return run.id == runId
-                && run.revision == session.revision()
-                && run.width == layout.width()
-                && run.needle == needle
-                && run.text == textMode;
-    }
-
-    private void step(Run run) {
-        try {
-            if (!same(run)) {
-                retire(run);
-                return;
-            }
-            chunkHook.run();
-            if (!same(run)) {
-                retire(run);
-                return;
-            }
-            if (run.forward)
-                stepForward(run);
-            else
-                stepBackward(run);
-        } catch (RuntimeException e) {
-            retire(run);
-            searchFailure = e;
-            throw e;
-        }
-    }
-
-    private void stepForward(Run run) {
-        long size = session.size();
-        long end = run.wrapping ? Math.min(Math.max(run.origin, 0), size) : size;
-        if (!walkForward(run, end)) return;
-        if (!run.wrapping && run.origin > 0) {
-            run.wrapping = true;
-            run.cursor = 0;
-            SwingUtilities.invokeLater(() -> step(run));
-            return;
-        }
-        miss(run);
-    }
-
-    private void stepBackward(Run run) {
-        long size = session.size();
-        if (!run.wrapping) {
-            if (!walkBackward(run, 0)) return;
-            if (size > 0 && run.origin < size - 1) {
-                run.wrapping = true;
-                run.cursor = size - 1;
-                SwingUtilities.invokeLater(() -> step(run));
-                return;
-            }
-            miss(run);
-            return;
-        }
-        if (!walkBackward(run, run.origin + 1)) return;
-        miss(run);
-    }
-
-    /** One budgeted forward segment. False when it found, queued more, or was interrupted. */
-    private boolean walkForward(Run run, long end) {
-        if (run.cursor >= end) return true;
-        var scanned = RecordSearch.forward(session, run.width, run.needle, run.cursor, end, budget,
-                beforeFound, () -> !same(run));
-        return advance(run, scanned);
-    }
-
-    /** One budgeted backward segment. False when it found, queued more, or was interrupted. */
-    private boolean walkBackward(Run run, long low) {
-        if (run.cursor < low) return true;
-        var scanned = RecordSearch.backward(session, run.width, run.needle, run.cursor, low, budget,
-                beforeFound, () -> !same(run));
-        return advance(run, scanned);
-    }
-
-    /** Applies a segment result. True only when the walk should continue at the next boundary. */
-    private boolean advance(Run run, RecordSearch.Step scanned) {
-        if (stop(run, scanned)) return false;
-        if (scanned.status() == RecordSearch.Status.FOUND) {
-            apply(run, scanned.match());
-            return false;
-        }
-        if (scanned.status() == RecordSearch.Status.MORE) {
-            run.cursor = scanned.resume();
-            SwingUtilities.invokeLater(() -> step(run));
-            return false;
-        }
-        return true;
-    }
-
-    private boolean stop(Run run, RecordSearch.Step step) {
-        if (same(run) && step.status() != RecordSearch.Status.CANCELLED) return false;
-        retire(run);
-        return true;
-    }
-
-    private void apply(Run run, long match) {
-        if (!same(run)) {
-            retire(run);
-            return;
-        }
-        currentHit = match;
-        retire(run);
-        reveal(match);
-        repaint();
-    }
-
-    private void miss(Run run) {
-        if (!same(run)) {
-            retire(run);
-            return;
-        }
-        currentHit = -1;
-        retire(run);
-        repaint();
-    }
-
-    private void retire(Run run) {
-        if (run.id == runId) searching = false;
+        search.abortSearch();
     }
 
     private boolean coversCurrent(long index) {
+        long currentHit = search.getCurrentHit();
+        byte[] needle = search.needle();
         if (index < 0 || currentHit < 0 || needle == null || needle.length == 0) return false;
         if (index < currentHit || index >= currentHit + needle.length) return false;
         if (layout.row(index) != layout.row(currentHit)) return false;
@@ -1122,16 +934,17 @@ final class HexGrid extends JTable {
     }
 
     private boolean coversAny(long index) {
+        byte[] needle = search.needle();
         if (index < 0 || needle == null || needle.length == 0) return false;
         long row = layout.row(index);
         if (hitRow != row || hitRevision != session.revision() || hitNeedle != needle || hitWidth != layout.width()) {
-            fillHits(row);
+            fillHits(row, needle);
         }
         int column = layout.column(index);
         return column < hitCovered.length && hitCovered[column];
     }
 
-    private void fillHits(long row) {
+    private void fillHits(long row, byte[] needle) {
         hitRow = row;
         hitRevision = session.revision();
         hitNeedle = needle;
@@ -1158,24 +971,6 @@ final class HexGrid extends JTable {
             }
         }
         hitCovered = covered;
-    }
-
-    private final class Run {
-        final long id = ++runId;
-        final byte[] needle = HexGrid.this.needle;
-        final int width = layout.width();
-        final long revision = session.revision();
-        final boolean text = textMode;
-        final boolean forward;
-        final long origin;
-        long cursor;
-        boolean wrapping;
-
-        Run(boolean forward, long origin) {
-            this.forward = forward;
-            this.origin = origin;
-            this.cursor = origin;
-        }
     }
 
     private Color cellBackground(JTable table, boolean selected, long index, String shown) {

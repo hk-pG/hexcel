@@ -979,6 +979,45 @@ class ReviewAppTest {
     }
 
     @Test
+    void closingATabDiscardsItsQueuedSearchContinuation() throws Exception {
+        ScriptDialogs dialogs = new ScriptDialogs();
+        ReviewApp[] holder = new ReviewApp[1];
+        HexGrid[] grids = new HexGrid[1];
+        boolean[] runningBeforeClose = new boolean[1];
+        SwingUtilities.invokeAndWait(() -> {
+            ReviewApp app = app(dialogs);
+            holder[0] = app;
+            app.openSource(ByteSource.of(new byte[] { 0, 0x42 }), dir.resolve("queued.bin"), "queued.bin");
+            HexGrid grid = app.grid();
+            grids[0] = grid;
+            grid.reveal(0);
+            app.applySearch("42", true);
+            grid.searchBudget(1);
+            grid.onSearchChunk(() -> {
+                grid.onSearchChunk(null);
+                // Close runs in the queue before the continuation posted by this chunk.
+                SwingUtilities.invokeLater(() -> {
+                    runningBeforeClose[0] = grid.searchRunning();
+                    app.closeButton(0).doClick(0);
+                });
+            });
+            grid.findNext();
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            // Wait through the first chunk so the close and continuation have both been posted.
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            HexGrid grid = grids[0];
+            assertTrue(runningBeforeClose[0]);
+            assertEquals(0, holder[0].tabCount());
+            assertFalse(grid.searchRunning());
+            assertNull(grid.searchFailure());
+            assertEquals(-1, grid.currentHit());
+            assertEquals(0, grid.selectedIndex());
+        });
+    }
+
+    @Test
     void escapeKeepsTheSearchFieldAndConfirmedHighlights() throws Exception {
         Charset ms932 = Charset.forName("MS932");
         byte[] word = RecordText.encode("日本語", ms932);
