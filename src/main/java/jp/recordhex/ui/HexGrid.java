@@ -4,10 +4,8 @@ import jp.recordhex.core.EditSession;
 import jp.recordhex.core.PasteResult;
 import jp.recordhex.core.RowWindow;
 import jp.recordhex.core.SavedLayout;
-import jp.recordhex.core.TextCommit;
 import jp.recordhex.core.WrapLayout;
 import jp.recordhex.ui.GridCellRenderer.CellState;
-import jp.recordhex.ui.GridCellRenderer.Frame;
 import jp.recordhex.ui.GridSearch.PaintHit;
 import jp.recordhex.ui.GridViewState.Axis;
 import jp.recordhex.ui.GridViewState.Selection;
@@ -24,13 +22,10 @@ import java.awt.event.InputEvent;
 import java.awt.event.InputMethodEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
-import java.awt.font.TextHitInfo;
 import java.awt.im.InputContext;
 import java.awt.im.InputMethodRequests;
 import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
-import java.text.AttributedCharacterIterator;
-import java.text.CharacterIterator;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
@@ -46,19 +41,12 @@ final class HexGrid extends JTable {
     private WrapLayout layout;
     private RowWindow window;
     private long laidOutBytes = -1;
-    private long pendingIndex = -1;
-    private int high;
     private boolean previewVisible = true;
-    private boolean characterEntry;
-    private boolean focused;
     private Charset charset = charset("MS932");
-    private String composition = "";
-    private long compositionIndex = -1;
-    private boolean suppressCommit;
     private final GridPreview preview;
+    private final GridInput input;
     private Consumer<PasteResult> notice = result -> {
     };
-    private final InputMethodRequests inputMethodRequests = new CharacterInput();
     private GridMetrics metrics;
     private final GridScrolling scrolling = new GridScrolling(new GridScrolling.Host() {
         @Override
@@ -229,7 +217,7 @@ final class HexGrid extends JTable {
     private void selectionChanged() {
         if (viewState.isGeometryChanging()) return;
         viewState.getSelectionState().selectionChanged();
-        cancelIfMoved();
+        input.cancelIfMoved();
     }
 
     void applyPalette(GridPalette colors) {
@@ -278,6 +266,45 @@ final class HexGrid extends JTable {
         search = new GridSearch(session, () -> layout == null ? 0 : layout.width(), this::reveal, this::repaint);
         this.charset = Objects.requireNonNull(charset);
         this.onChange = onChange;
+        input = new GridInput(session, new GridInput.Host() {
+            @Override
+            public long selectedIndex() { return HexGrid.this.selectedIndex(); }
+
+            @Override
+            public int recordWidth() { return layout.width(); }
+
+            @Override
+            public Charset charset() { return HexGrid.this.charset(); }
+
+            @Override
+            public GridInput.CaretGeometry caretGeometry(long index) {
+                int row = window.view(layout.row(index));
+                if (row < 0) return null;
+                Rectangle cell = getCellRect(row, layout.column(index), false);
+                return new GridInput.CaretGeometry(metrics, metrics.previewBand(cell, true));
+            }
+
+            @Override
+            public Point screenOrigin() { return isShowing() ? getLocationOnScreen() : null; }
+
+            @Override
+            public void endComposition() {
+                InputContext context = getInputContext();
+                if (context != null) context.endComposition();
+            }
+
+            @Override
+            public void reveal(long index) { HexGrid.this.reveal(index); }
+
+            @Override
+            public void repaint() { HexGrid.this.repaint(); }
+
+            @Override
+            public void invalidatePreview() { preview.invalidate(); }
+
+            @Override
+            public void dataChanged() { onChange.run(); }
+        });
         enableInputMethods(true);
         enableEvents(java.awt.AWTEvent.INPUT_METHOD_EVENT_MASK);
         setAutoResizeMode(AUTO_RESIZE_OFF);
@@ -296,9 +323,9 @@ final class HexGrid extends JTable {
         getSelectionModel().addListSelectionListener(e -> selectionChanged());
         getColumnModel().getSelectionModel().addListSelectionListener(e -> selectionChanged());
         addFocusListener(new FocusAdapter() {
-            public void focusGained(FocusEvent e) { focused = true; repaint(); }
+            public void focusGained(FocusEvent e) { input.focusChanged(true); }
 
-            public void focusLost(FocusEvent e) { focused = false; cancelInput(); }
+            public void focusLost(FocusEvent e) { input.focusChanged(false); }
         });
         for (char digit : "0123456789abcdefABCDEF".toCharArray()) {
             bind(KeyStroke.getKeyStroke(digit), "hex-" + digit, () -> input(Character.digit(digit, 16)));
@@ -331,8 +358,7 @@ final class HexGrid extends JTable {
     void setPreviewVisible(boolean visible) {
         requireEdt();
         if (previewVisible == visible) return;
-        cancelInput();
-        characterEntry = false;
+        input.resetBand();
         previewVisible = visible;
         enableInputMethods(visible);
         refreshMetrics();
@@ -365,8 +391,7 @@ final class HexGrid extends JTable {
         int col = columnAtPoint(e.getPoint());
         boolean top = false;
         if (previewVisible && row >= 0 && col >= 0) top = topHalf(getCellRect(row, col, false), e.getY());
-        if (top != characterEntry) cancelInput();
-        characterEntry = top;
+        input.selectBand(top);
         enableInputMethods(top);
         repaint();
     }
@@ -378,11 +403,7 @@ final class HexGrid extends JTable {
 
     @Override
     protected void processKeyEvent(KeyEvent e) {
-        char c = e.getKeyChar();
-        if (characterEntry && e.getID() == KeyEvent.KEY_TYPED && !e.isControlDown()
-                && !e.isMetaDown() && !e.isAltDown() && c != KeyEvent.CHAR_UNDEFINED
-                && !Character.isISOControl(c)) {
-            commitCharacters(String.valueOf(c));
+        if (input.getCharacterInput().typeCharacter(e)) {
             e.consume();
             return;
         }
@@ -419,7 +440,7 @@ final class HexGrid extends JTable {
 
     void setCharset(Charset charset) {
         this.charset = Objects.requireNonNull(charset);
-        clearComposition();
+        input.getCharacterInput().clearComposition();
         preview.invalidate();
         if (!hexSearch()) setSearch(searchQuery(), false);
         repaint();
@@ -432,29 +453,17 @@ final class HexGrid extends JTable {
         return preview.at(window.logical(row), col, layout, charset);
     }
 
-    String composition() { return composition; }
+    String composition() { return input.getCharacterInput().composition(); }
 
-    /** Top band of the selected cell, where the candidate window should anchor. */
-    Rectangle characterCaret() {
-        return characterCaret(composition.length());
-    }
-
-    private Rectangle characterCaret(int insertion) {
-        long index = selectedIndex();
-        if (index < 0) return new Rectangle();
-        int row = window.view(layout.row(index));
-        if (row < 0) return new Rectangle();
-        Rectangle cell = getCellRect(row, layout.column(index), false);
-        Rectangle band = metrics.previewBand(cell, true);
-        return new Rectangle(metrics.compositionCaret(band, composition, insertion), band.y, 1, band.height);
-    }
+    Rectangle characterCaret() { return input.getCharacterInput().characterCaret(); }
 
     @Override
-    public InputMethodRequests getInputMethodRequests() { return inputMethodRequests; }
+    public InputMethodRequests getInputMethodRequests() { return input == null ? null : input.getCharacterInput(); }
 
     @Override
     protected void processInputMethodEvent(InputMethodEvent event) {
-        if (previewVisible && event.getID() == InputMethodEvent.INPUT_METHOD_TEXT_CHANGED) applyInputMethodText(event);
+        if (previewVisible && event.getID() == InputMethodEvent.INPUT_METHOD_TEXT_CHANGED)
+            input.getCharacterInput().applyInputMethodText(event);
         event.consume();
         super.processInputMethodEvent(event);
     }
@@ -493,8 +502,8 @@ final class HexGrid extends JTable {
             public Object getValueAt(int row, int col) {
                 long index = indexAt(row, col);
                 if (index < 0) return "";
-                if (index == pendingIndex)
-                    return Integer.toHexString(high).toUpperCase(java.util.Locale.ROOT) + "_";
+                String pending = input.pendingHex(index);
+                if (pending != null) return pending;
                 try {
                     return HexFormat.of().withUpperCase().toHexDigits(session.get(index));
                 } catch (UncheckedIOException e) {
@@ -713,18 +722,7 @@ final class HexGrid extends JTable {
         return increment;
     }
 
-    private void cancelIfMoved() {
-        long selected = selectedIndex();
-        if (pendingIndex >= 0 && selected != pendingIndex)
-            cancelInput();
-        else if (compositionIndex >= 0 && selected != compositionIndex) cancelInput();
-    }
-
-    void cancelInput() {
-        pendingIndex = -1;
-        clearComposition();
-        repaint();
-    }
+    void cancelInput() { input.cancelInput(); }
 
     /** Drops an uncommitted hex digit and IME composition before a save writes the session. */
     void prepareSave() {
@@ -741,22 +739,7 @@ final class HexGrid extends JTable {
         processFocusEvent(new FocusEvent(this, FocusEvent.FOCUS_LOST));
     }
 
-    void input(int digit) {
-        long index = selectedIndex();
-        if (index < 0) return;
-        if (!composition.isEmpty()) clearComposition();
-        if (pendingIndex != index) {
-            pendingIndex = index;
-            high = digit;
-        } else {
-            cancelInput();
-            session.overwrite(index, (byte) ((high << 4) | digit));
-            preview.invalidate();
-            if (index < session.size() - 1) reveal(index + 1);
-            onChange.run();
-        }
-        repaint();
-    }
+    void input(int digit) { input.input(digit); }
 
     void history(boolean forward) {
         cancelInput();
@@ -903,125 +886,13 @@ final class HexGrid extends JTable {
     private CellState cellState(int row, int column, boolean tableFocused) {
         long index = indexAt(row, column);
         PaintHit hit = search.paintHit(index, layout);
-        boolean input = inputAt(index);
+        boolean editing = input.inputAt(index);
         boolean changed = index >= 0 && session.changed(index);
-        String text = characterLine(index, row, column);
-        return new CellState(metrics, palette, previewVisible, text, input, index < 0, hit, changed,
-                inputFrame(index, tableFocused));
-    }
-
-    private boolean inputAt(long index) {
-        return index >= 0 && (index == pendingIndex
-                || (index == compositionIndex && !composition.isEmpty()));
-    }
-
-    /** The frame follows the same edit target and input mode as typing. */
-    private Frame inputFrame(long index, boolean tableFocused) {
-        if (!previewVisible || !(tableFocused || focused) || index < 0 || index != selectedIndex())
-            return Frame.NONE;
-        return characterEntry ? Frame.CHARACTER : Frame.HEX;
-    }
-
-    private String characterLine(long index, int row, int col) {
-        if (index >= 0 && index == selectedIndex() && !composition.isEmpty()) return composition;
-        if (previewVisible && index >= 0) return previewAt(row, col);
-        return "";
-    }
-
-    private void clearComposition() {
-        boolean active = !composition.isEmpty() || compositionIndex >= 0;
-        composition = "";
-        compositionIndex = -1;
-        if (!active || suppressCommit) return;
-        suppressCommit = true;
-        try {
-            InputContext context = getInputContext();
-            if (context != null) context.endComposition();
-        } finally {
-            suppressCommit = false;
-        }
-    }
-
-    private void applyInputMethodText(InputMethodEvent event) {
-        if (suppressCommit) return;
-        String committed = "";
-        String composed = "";
-        AttributedCharacterIterator text = event.getText();
-        if (text != null) {
-            var buffer = new StringBuilder();
-            for (char c = text.first(); c != CharacterIterator.DONE; c = text.next())
-                buffer.append(c);
-            int count = Math.max(0, Math.min(event.getCommittedCharacterCount(), buffer.length()));
-            committed = buffer.substring(0, count);
-            composed = buffer.substring(count);
-        }
-        if (!committed.isEmpty()) {
-            pendingIndex = -1;
-            commitCharacters(committed);
-        }
-        if (selectedIndex() < 0) {
-            composition = "";
-            compositionIndex = -1;
-        } else {
-            composition = composed;
-            compositionIndex = composed.isEmpty() ? -1 : selectedIndex();
-            if (!composed.isEmpty()) pendingIndex = -1;
-        }
-        repaint();
-    }
-
-    /** One IME confirmation overwrites its encoded bytes, then the caret moves by that length. */
-    private void commitCharacters(String text) {
-        long index = selectedIndex();
-        if (index < 0) return;
-        TextCommit result = session.commitText(index, layout.width(), charset, text);
-        preview.invalidate();
-        if (result.status() == TextCommit.Status.REJECTED) return;
-        if (result.byteLength() > 0) {
-            long next = index + result.byteLength();
-            if (next < session.size())
-                reveal(next);
-            else
-                reveal(session.size() - 1);
-        }
-        onChange.run();
+        String text = input.compositionAt(index);
+        if (text.isEmpty() && previewVisible && index >= 0) text = previewAt(row, column);
+        return new CellState(metrics, palette, previewVisible, text, editing, index < 0, hit, changed,
+                input.inputFrame(index, previewVisible, tableFocused));
     }
 
     private static Charset charset(String name) { return Charset.forName(name); }
-
-    private final class CharacterInput implements InputMethodRequests {
-        public Rectangle getTextLocation(TextHitInfo offset) {
-            int insertion = offset == null ? composition.length()
-                    : Math.clamp(offset.getInsertionIndex(), 0, composition.length());
-            if (insertion > 0 && insertion < composition.length()
-                    && Character.isLowSurrogate(composition.charAt(insertion)))
-                insertion--;
-            Rectangle caret = characterCaret(insertion);
-            if (isShowing()) {
-                java.awt.Point origin = getLocationOnScreen();
-                caret.translate(origin.x, origin.y);
-            }
-            return caret;
-        }
-
-        public TextHitInfo getLocationOffset(int x, int y) { return null; }
-
-        public int getInsertPositionOffset() { return 0; }
-
-        public AttributedCharacterIterator getCommittedText(int begin, int end,
-                AttributedCharacterIterator.Attribute[] attributes) {
-            return null;
-        }
-
-        public int getCommittedTextLength() { return 0; }
-
-        public AttributedCharacterIterator getSelectedText(AttributedCharacterIterator.Attribute[] attributes) {
-            return null;
-        }
-
-        public AttributedCharacterIterator cancelLatestCommittedText(
-                AttributedCharacterIterator.Attribute[] attributes) {
-            return null;
-        }
-    }
 }

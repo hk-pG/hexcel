@@ -5,7 +5,7 @@
 ## 1回のキー入力が履歴になるまで
 
 1. [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) がファイル、OSクリップボード、ウィンドウの接点を持つ。ファイルを開くと読み取り元とクリップボードを渡してセッションを生成する。テストではこの2つを差し替えられる。
-2. [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) が選択と入力中の1桁を持つ。`4_` の段階では描画だけを更新する。次に `1` を押すと論理バイト位置と `0x41` をセッションに渡す。この境界が、入力取消でUndo履歴が増えるのを防ぐ。
+2. [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) が選択を持ち、[GridInput](../src/main/java/jp/recordhex/ui/GridInput.java) に入力を委譲する。入力中の1桁は `GridInput` が持つ。`4_` の段階では描画だけを更新する。次に `1` を押すと論理バイト位置と `0x41` をセッションに渡す。この境界が、入力取消でUndo履歴が増えるのを防ぐ。
 3. [EditSession](../src/main/java/jp/recordhex/core/EditSession.java) が現在値を調べ、値が変わるときだけ [EditCommand](../src/main/java/jp/recordhex/core/EditCommand.java) を適用して履歴に積む。表示用の読み出しでは、変更済みの値を優先し、その他は [ByteSource](../src/main/java/jp/recordhex/core/ByteSource.java) から取得する。ファイルはブロック単位で読む。
 4. Undo時はセッションがコマンドを逆適用し、対象のバイト位置を返す。グリッドはそこを再表示する。この流れは、GUIのキー操作からもヘッドレステストからも通る。
 
@@ -78,11 +78,17 @@ POSIX ファイルシステムでは、[SaveIo.preservePermissions](../src/main/
 
 [#4](https://github.com/hk-pG/record-hex-editor/issues/4) の文字コードは表示設定で、MS932 と UTF-8 を切り替えてもバイト位置は動かない。JTable の 1 行はこれまでどおり 1 レコードで、セルの上段に文字、下段に Hex を描く。表示行を 2 倍にすると [RowWindow](../src/main/java/jp/recordhex/core/RowWindow.java) と論理行の対応が崩れるため、2 段はセルの中に置く。列幅は Hex 2 桁が収まる幅のままで、行高だけ文字と Hex の 2 行分にする。
 
-[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) は既存の入力判定 `characterEntry`（上段クリックで文字入力、下段クリックでHex入力。クリックの上下判定は `topHalf`/`halfBoundary`）と実際の編集対象 `selectedIndex()` を描画側でも参照し、文字プレビューがオンでグリッドが入力フォーカスを持つとき、入力を受け付ける段だけを細い枠で囲む。文字入力なら上段、Hex入力なら下段。枠は背景色・罫線・文字とは別に `CellRenderer` が最後に描き、背景色の優先順位を変えない。枠専用の入力モードは持たず、バイト列、Undo/Redo、矩形選択の扱いは変えない。選択移動・スクロール・フォーカス・タブ切替で再描画し、空きセル（`indexAt` が -1）、画面外の論理セル、未フォーカス、プレビュー無効では出さない。
+[GridInput](../src/main/java/jp/recordhex/ui/GridInput.java) は未確定の Hex 1 桁、変換文字列、入力段、フォーカス状態を持つ。[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) は Swing イベントとリスナーの結線を担当し、`GridInput.Host` を介して論理編集位置、W、文字コード、現在の寸法、対象セルの矩形と画面座標への変換、キャレット移動と描画更新に必要な操作を渡す。入力イベントと取消は EDT 上で処理する。
+
+文字プレビューがオンでグリッドに入力フォーカスがあるとき、[GridCellRenderer](../src/main/java/jp/recordhex/ui/GridCellRenderer.java) は `GridInput` が返す入力段を、実際の編集対象セルだけに描く。上段クリックで文字、下段クリックで Hex に切り替わり、クリック判定と枠の境界は `GridMetrics` で揃える。レンダラーは文字の後に枠を描く。選択移動・スクロール・フォーカス・タブ切替で再描画し、空きセル、画面外の論理セル、未フォーカス、プレビュー無効では枠を出さない。
 
 [RecordText](../src/main/java/jp/recordhex/core/RecordText.java) は渡された 1 レコードだけを復号する。W の隣の行とは結合しない。復号できた文字は先頭バイトに置き、続くバイトの上段は空欄にする。復号できないバイトは、その列ごとに置換文字 U+FFFD を置く。途中で切れた多バイト列も各バイトが U+FFFD になる。継続位置は空欄だがバイトそのものなので、そこを選んで Hex 入力や IME 確定の起点にできる。
 
-Hex の 0-9 と A-F は従来どおり半端な 1 桁で、文字としては書かない。文字の上書きは IME の確定文字列だけで、[EditSession.commitText](../src/main/java/jp/recordhex/core/EditSession.java) が受け取る。先に全体を符号化し、現在のレコードの残りとファイル末尾の両方に収まるときだけ、そのバイト列を 1 回の `edit` にする。符号化できない文字が 1 つでもある、行末を越える、ファイル末尾を越える、のいずれでも 1 バイトも書かず、履歴と Redo は変えない。同じバイトになる確定も履歴を変えない。収まった確定のあと、キャレットは符号化したバイト数だけ進む。未確定の変換文字と半端な Hex 1 桁はグリッドの一時状態で、移動、Esc、フォーカス離脱では破棄する。候補ウィンドウの位置は選択セルの上段を返す。実機での見え方は自動テストと分けて確認する。
+Hex 段では 0–9 と A–F を 2 桁で確定する。文字段では Ctrl・Meta・Alt を伴わない `KEY_TYPED` で入力された文字を直接確定する。直接入力も IME の確定文字列も [EditSession.commitText](../src/main/java/jp/recordhex/core/EditSession.java) に渡す。先に全体を符号化し、現在のレコードの残りとファイル末尾の両方に収まるときだけ、そのバイト列を 1 回の `edit` にする。符号化不能、行末超過、ファイル末尾超過では入力全体を拒否し、同値入力と同様に履歴と Redo を保持する。確定後は符号化したバイト数だけ進み、ファイル末尾に達したら最後のバイトに留める。
+
+移動、Esc、フォーカス離脱、保存の書き込み前に未確定の入力を破棄する。文字コードの変更では変換中の文字だけを破棄する。`GridInput` は変換状態を消してから Swing の `InputContext.endComposition` を呼び、その呼び出し中に同期して届く確定イベントを無視する。再入ガードは `finally` で解除する。通常の IME イベントに確定と変換の両方が含まれるときは、確定とキャレット移動を済ませてから残りの変換文字を現在の選択位置に置く。
+
+`GridInput` の `InputMethodRequests` は、選択セルの上段と変換文字内の挿入位置から候補ウィンドウの基準位置を返す。挿入位置の指定がなければ変換文字の末尾を使い、変換文字がなければ上段の左余白を起点とする。字形の送りと右端の制限には描画と同じ `GridMetrics` と `GlyphText` を使い、グリッドの表示中は画面座標に変換する。
 
 ## レコード内の検索
 

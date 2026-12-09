@@ -1,5 +1,6 @@
 package jp.recordhex.ui;
 
+import jp.recordhex.ui.GridInput.Frame;
 import jp.recordhex.ui.GridSearch.PaintHit;
 
 import java.awt.Color;
@@ -12,10 +13,6 @@ import javax.swing.table.DefaultTableCellRenderer;
 /** Paints the data cell using the current display and edit state supplied by the grid. */
 final class GridCellRenderer extends DefaultTableCellRenderer {
     static final String UNREADABLE = "!";
-
-    enum Frame {
-        NONE, CHARACTER, HEX
-    }
 
     record CellState(GridMetrics metrics, GridPalette palette, boolean previewVisible, String characterText,
             boolean input, boolean empty, PaintHit hit, boolean changed, Frame frame) {
