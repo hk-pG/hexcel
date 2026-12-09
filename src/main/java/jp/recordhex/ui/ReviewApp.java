@@ -3,7 +3,6 @@ package jp.recordhex.ui;
 import jp.recordhex.core.AtomicReplaceException;
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.EditSession;
-import jp.recordhex.core.LayoutField;
 import jp.recordhex.core.LayoutLoad;
 import jp.recordhex.core.LayoutStore;
 import jp.recordhex.core.PasteResult;
@@ -54,8 +53,7 @@ public final class ReviewApp {
     private final JComboBox<String> searchMode = new JComboBox<>(new String[] { "文字列", "Hex" });
     private JMenuItem deleteRecordItem;
     private final JLabel status = new JLabel("カーソル —");
-    private final JTabbedPane tabs = new JTabbedPane();
-    private final List<Doc> docs = new ArrayList<>();
+    private final ReviewTabs tabs;
     /** Per-user saved layouts; storage is injectable. View-only, independent of data save. */
     private final LayoutStore layouts;
     private final ReviewTheme theme;
@@ -63,8 +61,6 @@ public final class ReviewApp {
     private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
     private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
 
-    private Doc current;
-    private boolean adjusting;
     private boolean syncing;
     private String titleText = APP;
 
@@ -120,12 +116,13 @@ public final class ReviewApp {
         this.clipboard = Objects.requireNonNull(clipboard);
         this.layouts = Objects.requireNonNull(layouts);
         settings = new ReviewSettings((title, message) -> this.dialogs.notice(title, message, true));
+        tabs = new ReviewTabs(this::applySelection, this::closeDocument);
         buildMenus();
         buildControls();
         bindWindowKeys();
         host.setLayout(new BorderLayout());
         host.add(controls, BorderLayout.NORTH);
-        host.add(tabs, BorderLayout.CENTER);
+        host.add(tabs.getPane(), BorderLayout.CENTER);
         status.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         host.add(status, BorderLayout.SOUTH);
         if (host instanceof JFrame frame) {
@@ -139,11 +136,8 @@ public final class ReviewApp {
                 }
             });
         }
-        tabs.addChangeListener(e -> {
-            if (!adjusting) applySelection();
-        });
         FileDrop.install(host, this::openDropped);
-        FileDrop.install(tabs, this::openDropped);
+        FileDrop.install(tabs.getPane(), this::openDropped);
         title();
         updateActions();
     }
@@ -166,28 +160,34 @@ public final class ReviewApp {
         file.addSeparator();
         action(file, "閉じる", KeyEvent.VK_W, shortcut, this::closeActive, true);
         action(edit, "元に戻す", KeyEvent.VK_Z, shortcut, () -> {
-            if (current != null) current.grid.edits().history(false);
+            HexGrid grid = grid();
+            if (grid != null) grid.edits().history(false);
         }, true);
         action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, () -> {
-            if (current != null) current.grid.edits().history(true);
+            HexGrid grid = grid();
+            if (grid != null) grid.edits().history(true);
         }, true);
         action(edit, "コピー", KeyEvent.VK_C, shortcut, () -> {
-            if (current != null) current.grid.edits().copy();
+            HexGrid grid = grid();
+            if (grid != null) grid.edits().copy();
         }, true);
         action(edit, "貼り付け", KeyEvent.VK_V, shortcut, () -> {
-            if (current != null) current.grid.edits().paste();
+            HexGrid grid = grid();
+            if (grid != null) grid.edits().paste();
         }, true);
         action(edit, "検索欄へ移動", KeyEvent.VK_F, shortcut, this::focusSearch, true);
         JMenuItem insertRow = edit.add(new RowShortcutMenuItem("行を挿入"));
         insertRow.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, shortcut | InputEvent.SHIFT_DOWN_MASK));
         insertRow.addActionListener(e -> {
-            if (current != null) current.grid.edits().insertRecord();
+            HexGrid grid = grid();
+            if (grid != null) grid.edits().insertRecord();
         });
         documentActions.add(insertRow);
         JMenuItem deleteRecord = edit.add(new RowShortcutMenuItem("レコードを削除"));
         deleteRecord.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, shortcut));
         deleteRecord.addActionListener(e -> {
-            if (current != null) current.grid.edits().deleteRecord();
+            HexGrid grid = grid();
+            if (grid != null) grid.edits().deleteRecord();
         });
         documentActions.add(deleteRecord);
         this.deleteRecordItem = deleteRecord;
@@ -252,7 +252,7 @@ public final class ReviewApp {
 
     void applyDisplay(GridDisplay next) {
         settings.applyDisplay(next, chosen -> {
-            for (Doc doc : docs)
+            for (ReviewDocument doc : tabs.documents())
                 doc.grid.applyDisplay(chosen);
         });
     }
@@ -269,7 +269,7 @@ public final class ReviewApp {
         boolean changed;
         try {
             changed = theme.switchTo(next, host, bar,
-                    docs.stream().map(doc -> new ReviewTheme.Tab(doc.grid, doc.scroll)).toList());
+                    tabs.documents().stream().map(doc -> new ReviewTheme.Tab(doc.grid, doc.scroll)).toList());
         } catch (Exception ex) {
             selectThemeMenu();
             dialogs.error("テーマを変更できません", ex.toString());
@@ -302,8 +302,8 @@ public final class ReviewApp {
     }
 
     private void bindRowShortcuts(JMenuItem insert, JMenuItem delete) {
-        InputMap map = tabs.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
-        ActionMap actions = tabs.getActionMap();
+        InputMap map = tabs.getPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+        ActionMap actions = tabs.getPane().getActionMap();
         // Control remains available on macOS alongside the toolkit's Command modifier.
         for (int modifier : new int[] { InputEvent.CTRL_DOWN_MASK, menuShortcutMask() }) {
             bindRowShortcut(map, actions, insert, "insert-record", KeyEvent.VK_EQUALS,
@@ -337,17 +337,19 @@ public final class ReviewApp {
         controls.add(width);
         controls.add(preview);
         preview.addActionListener(e -> {
-            if (current == null) return;
-            current.grid.setPreviewVisible(preview.isSelected());
+            HexGrid grid = grid();
+            if (grid == null) return;
+            grid.setPreviewVisible(preview.isSelected());
             focusGrid();
         });
         width.addActionListener(e -> applyWidth());
         controls.add(new JLabel("文字コード"));
         controls.add(encoding);
         encoding.addActionListener(e -> {
-            if (syncing || current == null) return;
-            current.grid.setCharset(selectedCharset());
-            current.grid.requestFocusInWindow();
+            HexGrid grid = grid();
+            if (syncing || grid == null) return;
+            grid.setCharset(selectedCharset());
+            grid.requestFocusInWindow();
         });
         JLabel searchLabel = new JLabel("検索");
         searchLabel.setLabelFor(searchBox);
@@ -368,12 +370,13 @@ public final class ReviewApp {
         });
         searchBox.addActionListener(e -> {
             pushSearch();
-            if (current == null) return;
-            current.grid.findNext();
+            HexGrid grid = grid();
+            if (grid == null) return;
+            grid.findNext();
         });
         searchMode.addActionListener(e -> {
             pushSearch();
-            if (!syncing && current != null) focusSearch();
+            if (!syncing && tabs.getCurrent() != null) focusSearch();
         });
     }
 
@@ -382,9 +385,9 @@ public final class ReviewApp {
      * at the ends. F3 and Esc follow the visible tab so a hidden tab does not consume them.
      */
     private void bindWindowKeys() {
-        InputMap window = tabs.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
-        InputMap inside = tabs.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
-        ActionMap actions = tabs.getActionMap();
+        InputMap window = tabs.getPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+        InputMap inside = tabs.getPane().getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
+        ActionMap actions = tabs.getPane().getActionMap();
         KeyStroke next = KeyStroke.getKeyStroke(KeyEvent.VK_TAB, InputEvent.CTRL_DOWN_MASK);
         KeyStroke previous = KeyStroke.getKeyStroke(KeyEvent.VK_TAB,
                 InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
@@ -395,15 +398,18 @@ public final class ReviewApp {
         inside.put(next, "next-tab");
         inside.put(previous, "previous-tab");
         bind(window, actions, KeyStroke.getKeyStroke("F3"), "find-next", () -> {
-            if (current != null) current.grid.findNext();
+            HexGrid grid = grid();
+            if (grid != null) grid.findNext();
         });
         bind(window, actions, KeyStroke.getKeyStroke("shift F3"), "find-previous", () -> {
-            if (current != null) current.grid.findPrevious();
+            HexGrid grid = grid();
+            if (grid != null) grid.findPrevious();
         });
         bind(window, actions, KeyStroke.getKeyStroke("ESCAPE"), "escape-tab", () -> {
-            if (current != null) current.grid.escape();
+            HexGrid grid = grid();
+            if (grid != null) grid.escape();
         });
-        reserveCtrlTab(tabs);
+        reserveCtrlTab(tabs.getPane());
     }
 
     private static void bind(InputMap map, ActionMap actions, KeyStroke key, String name, Runnable run) {
@@ -455,7 +461,7 @@ public final class ReviewApp {
         Path key = path.toAbsolutePath().normalize();
         int existing = findPath(key);
         if (existing >= 0) {
-            if (tabs.getSelectedIndex() != existing) tabs.setSelectedIndex(existing);
+            if (tabs.getSelectedIndex() != existing) tabs.select(existing);
             return;
         }
         add(ByteSource.open(key), key, key.getFileName().toString(), inheritedWidth(), inheritedCharset());
@@ -530,7 +536,7 @@ public final class ReviewApp {
             int existing = findPath(key);
             if (existing >= 0) {
                 closeQuietly(source);
-                if (tabs.getSelectedIndex() != existing) tabs.setSelectedIndex(existing);
+                if (tabs.getSelectedIndex() != existing) tabs.select(existing);
                 return;
             }
         }
@@ -538,16 +544,19 @@ public final class ReviewApp {
     }
 
     private int inheritedWidth() {
-        return current == null ? 80 : current.grid.getColumnCount();
+        HexGrid grid = grid();
+        return grid == null ? 80 : grid.getColumnCount();
     }
 
     private Charset inheritedCharset() {
-        return current == null ? MS932 : current.grid.charset();
+        HexGrid grid = grid();
+        return grid == null ? MS932 : grid.charset();
     }
 
     private int findPath(Path key) {
-        for (int i = 0; i < docs.size(); i++) {
-            if (key.equals(docs.get(i).session.file())) return i;
+        List<ReviewDocument> documents = tabs.documents();
+        for (int i = 0; i < documents.size(); i++) {
+            if (key.equals(documents.get(i).session.file())) return i;
         }
         return -1;
     }
@@ -569,19 +578,8 @@ public final class ReviewApp {
         JScrollPane scroll = new JScrollPane(grid);
         scroll.setRowHeaderView(grid.rowHeader());
         theme.colorTab(grid, scroll);
-        Doc doc = new Doc(session, grid, scroll, label);
-        docs.add(doc);
-        adjusting = true;
-        try {
-            tabs.addTab(caption(doc), doc.scroll);
-            int index = docs.size() - 1;
-            tabs.setTabComponentAt(index, header(doc));
-            tabs.setToolTipTextAt(index, path == null ? label : path.toString());
-            tabs.setSelectedIndex(index);
-        } finally {
-            adjusting = false;
-        }
-        applySelection();
+        ReviewDocument doc = new ReviewDocument(session, grid, scroll, label);
+        tabs.add(doc);
         // A saved layout for this file name takes precedence over the inherited/default record
         // length when opening a NEW tab. Re-selecting an existing tab never reaches here.
         SavedLayout saved = savedLayoutFor(path);
@@ -610,7 +608,7 @@ public final class ReviewApp {
     // ---- saved layouts (view-only; never changes data, unsaved state, history, or bindings) ----
 
     private void saveLayout() {
-        Doc doc = current;
+        ReviewDocument doc = tabs.getCurrent();
         if (doc == null) return;
         Path file = doc.session.file();
         Path name = file == null ? null : file.getFileName();
@@ -633,7 +631,7 @@ public final class ReviewApp {
     }
 
     private void applySavedLayout() {
-        Doc doc = current;
+        ReviewDocument doc = tabs.getCurrent();
         if (doc == null) return;
         LayoutLoad load = layouts.load();
         notifyLayoutProblems(load);
@@ -643,7 +641,7 @@ public final class ReviewApp {
     }
 
     /** Applies a saved layout to {@code doc}: record length, column names, and export fields together. Does not save. */
-    private void applySavedLayout(Doc doc, SavedLayout saved) {
+    private void applySavedLayout(ReviewDocument doc, SavedLayout saved) {
         doc.grid.applyLayout(saved.width(), saved.names());
         doc.fields = saved.fields();
         updateActions();
@@ -651,84 +649,55 @@ public final class ReviewApp {
         doc.grid.requestFocusInWindow();
     }
 
-    private JComponent header(Doc doc) {
-        JLabel label = new JLabel(caption(doc));
-        doc.label = label;
-        JButton close = new JButton("\u00d7");
-        close.setFocusable(false);
-        close.setMargin(new Insets(0, 2, 0, 2));
-        close.setToolTipText("閉じる");
-        close.addActionListener(e -> {
-            int index = docs.indexOf(doc);
-            if (index >= 0) closeIndex(index);
-        });
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEADING, 2, 0));
-        panel.setOpaque(false);
-        panel.add(label);
-        panel.add(close);
-        return panel;
-    }
-
-    /** Right is positive. One tab, or a step that lands on the current tab, leaves the nibble. */
-    void cycle(int direction) {
-        int n = docs.size();
-        if (n < 2) return;
-        int index = tabs.getSelectedIndex();
-        if (index < 0) index = 0;
-        int step = direction < 0 ? -1 : 1;
-        tabs.setSelectedIndex(Math.floorMod(index + step, n));
-    }
+    void cycle(int direction) { tabs.cycle(direction); }
 
     private void applySelection() {
-        int index = tabs.getSelectedIndex();
-        Doc next = index < 0 || index >= docs.size() ? null : docs.get(index);
-        if (current != null && current != next) current.grid.cancelInput();
-        current = next;
         reflect();
         title();
         updateActions();
-        if (current != null) {
-            current.grid.queueViewRestore();
-            current.grid.requestFocusInWindow();
-        }
+        focusGrid();
     }
 
     private void reflect() {
         syncing = true;
         try {
-            if (current == null) return;
-            preview.setSelected(current.grid.previewVisible());
-            width.setText(Integer.toString(current.grid.getColumnCount()));
+            HexGrid grid = grid();
+            if (grid == null) return;
+            preview.setSelected(grid.previewVisible());
+            width.setText(Integer.toString(grid.getColumnCount()));
             for (int i = 0; i < encoding.getItemCount(); i++) {
-                if (Charset.forName(encoding.getItemAt(i)).equals(current.grid.charset())) {
+                if (Charset.forName(encoding.getItemAt(i)).equals(grid.charset())) {
                     encoding.setSelectedIndex(i);
                     break;
                 }
             }
-            searchMode.setSelectedItem(current.grid.hexSearch() ? "Hex" : "文字列");
-            searchBox.setText(current.grid.searchQuery());
+            searchMode.setSelectedItem(grid.hexSearch() ? "Hex" : "文字列");
+            searchBox.setText(grid.searchQuery());
         } finally {
             syncing = false;
         }
     }
 
     private void applyWidth() {
-        if (syncing || current == null) return;
+        HexGrid grid = grid();
+        if (syncing || grid == null) return;
         try {
             int value = Integer.parseInt(width.getText().strip());
             if (value < SavedLayout.MIN_WIDTH || value > SavedLayout.MAX_WIDTH) throw new NumberFormatException();
-            current.grid.rewrap(value);
+            grid.rewrap(value);
             updateActions();
-            current.grid.requestFocusInWindow();
+            grid.requestFocusInWindow();
         } catch (NumberFormatException ex) {
             dialogs.error("レコード長", SavedLayout.MIN_WIDTH + "〜" + SavedLayout.MAX_WIDTH + " の整数を入力してください。");
         }
-        width.setText(Integer.toString(current.grid.getColumnCount()));
+        HexGrid active = grid();
+        if (active != null) width.setText(Integer.toString(active.getColumnCount()));
     }
 
     private void pushSearch() {
-        if (syncing || current == null) return;
-        current.grid.setSearch(searchBox.getText(), "Hex".equals(searchMode.getSelectedItem()));
+        HexGrid grid = grid();
+        if (syncing || grid == null) return;
+        grid.setSearch(searchBox.getText(), "Hex".equals(searchMode.getSelectedItem()));
     }
 
     private Charset selectedCharset() {
@@ -736,20 +705,22 @@ public final class ReviewApp {
     }
 
     private void save() {
-        if (current != null) save(current);
+        ReviewDocument doc = tabs.getCurrent();
+        if (doc != null) save(doc);
     }
 
     private void saveAs() {
-        if (current != null) saveAs(current);
+        ReviewDocument doc = tabs.getCurrent();
+        if (doc != null) saveAs(doc);
     }
 
-    private boolean save(Doc doc) {
+    private boolean save(ReviewDocument doc) {
         Path file = doc.session.file();
         if (file == null) return saveAs(doc);
         return writeTo(doc, file);
     }
 
-    private boolean saveAs(Doc doc) {
+    private boolean saveAs(ReviewDocument doc) {
         Path target = dialogs.chooseSave(doc.session.file());
         if (target == null) return false;
         try {
@@ -761,7 +732,7 @@ public final class ReviewApp {
         return writeTo(doc, target);
     }
 
-    private boolean writeTo(Doc doc, Path target) {
+    private boolean writeTo(ReviewDocument doc, Path target) {
         doc.grid.prepareSave();
         boolean saved = false;
         try {
@@ -782,23 +753,21 @@ public final class ReviewApp {
 
     private void closeActive() {
         int index = tabs.getSelectedIndex();
-        if (index >= 0) closeIndex(index);
+        if (index >= 0) closeDocument(tabs.documents().get(index));
     }
 
     /** Closes every tab from the selected one. A cancel or a failed save stops and leaves the rest. */
     boolean closeAll() {
-        int guard = docs.size() + 1;
-        while (!docs.isEmpty()) {
+        int guard = tabs.documents().size() + 1;
+        while (!tabs.documents().isEmpty()) {
             if (guard-- == 0) return false;
-            int index = tabs.getSelectedIndex();
-            if (index < 0) index = 0;
-            if (!closeIndex(index)) return false;
+            int index = Math.max(0, tabs.getSelectedIndex());
+            if (!closeDocument(tabs.documents().get(index))) return false;
         }
         return true;
     }
 
-    private boolean closeIndex(int index) {
-        Doc doc = docs.get(index);
+    private boolean closeDocument(ReviewDocument doc) {
         if (doc.session.dirty()) {
             CloseChoice choice = dialogs.confirmClose(doc.name);
             if (choice == CloseChoice.SAVE) {
@@ -807,35 +776,12 @@ public final class ReviewApp {
                 return false;
             }
         }
-        detach(index);
+        tabs.remove(doc, this::release);
         return true;
     }
 
-    private void detach(int index) {
-        Doc doc = docs.get(index);
-        Doc stay = doc == current ? null : current;
-        docs.remove(index);
-        adjusting = true;
-        try {
-            tabs.remove(index);
-        } finally {
-            adjusting = false;
-        }
+    private void release(ReviewDocument doc) {
         doc.grid.escape();
-        release(doc);
-        if (current == doc) current = null;
-        if (docs.isEmpty()) {
-            applySelection();
-            return;
-        }
-        int next = stay == null ? Math.min(index, docs.size() - 1) : docs.indexOf(stay);
-        if (tabs.getSelectedIndex() != next)
-            tabs.setSelectedIndex(next);
-        else
-            applySelection();
-    }
-
-    private void release(Doc doc) {
         try {
             doc.session.close();
         } catch (IOException ex) {
@@ -858,14 +804,12 @@ public final class ReviewApp {
     }
 
     private void refresh(EditSession session) {
-        for (Doc doc : docs) {
+        List<ReviewDocument> documents = tabs.documents();
+        for (int index = 0; index < documents.size(); index++) {
+            ReviewDocument doc = documents.get(index);
             if (doc.session != session) continue;
-            int index = docs.indexOf(doc);
-            if (doc.label != null) doc.label.setText(caption(doc));
-            tabs.setTitleAt(index, caption(doc));
-            Path path = doc.session.file();
-            tabs.setToolTipTextAt(index, path == null ? doc.name : path.toString());
-            if (doc == current) {
+            tabs.refresh(index);
+            if (doc == tabs.getCurrent()) {
                 title();
                 updateActions();
             }
@@ -873,57 +817,63 @@ public final class ReviewApp {
         }
     }
 
-    private static String caption(Doc doc) {
-        return (doc.session.dirty() ? "* " : "") + doc.name;
-    }
-
     private void title() {
-        titleText = current == null ? APP : caption(current) + " — " + APP;
+        ReviewDocument current = tabs.getCurrent();
+        titleText = current == null ? APP : current.caption() + " — " + APP;
         if (host instanceof Frame frame) frame.setTitle(titleText);
     }
 
     private void updateActions() {
-        boolean enabled = current != null;
-        status.setText(enabled ? current.grid.positionSummary() : "カーソル —");
+        HexGrid grid = grid();
+        boolean enabled = grid != null;
+        status.setText(enabled ? grid.positionSummary() : "カーソル —");
         preview.setEnabled(enabled);
         for (JMenuItem item : documentActions)
             item.setEnabled(enabled);
         if (deleteRecordItem != null) {
-            deleteRecordItem.setEnabled(enabled && current.grid.hasLogicalSelection());
+            deleteRecordItem.setEnabled(enabled && grid.hasLogicalSelection());
         }
     }
 
     private void focusSearch() {
-        if (current == null) return;
-        current.grid.cancelInput();
+        HexGrid grid = grid();
+        if (grid == null) return;
+        grid.cancelInput();
         searchBox.requestFocusInWindow();
         searchBox.selectAll();
     }
 
     private void focusGrid() {
-        if (current != null) {
-            current.grid.queueViewRestore();
-            current.grid.requestFocusInWindow();
+        HexGrid grid = grid();
+        if (grid != null) {
+            grid.queueViewRestore();
+            grid.requestFocusInWindow();
         }
     }
 
-    int tabCount() { return docs.size(); }
+    int tabCount() { return tabs.documents().size(); }
 
     int selectedIndex() { return tabs.getSelectedIndex(); }
 
-    void select(int index) { tabs.setSelectedIndex(index); }
+    void select(int index) { tabs.select(index); }
 
-    HexGrid grid() { return current == null ? null : current.grid; }
+    HexGrid grid() {
+        ReviewDocument doc = tabs.getCurrent();
+        return doc == null ? null : doc.grid;
+    }
 
-    EditSession session() { return current == null ? null : current.session; }
+    EditSession session() {
+        ReviewDocument doc = tabs.getCurrent();
+        return doc == null ? null : doc.session;
+    }
 
-    HexGrid gridAt(int index) { return docs.get(index).grid; }
+    HexGrid gridAt(int index) { return tabs.documents().get(index).grid; }
 
-    EditSession sessionAt(int index) { return docs.get(index).session; }
+    EditSession sessionAt(int index) { return tabs.documents().get(index).session; }
 
-    JScrollPane scrollAt(int index) { return docs.get(index).scroll; }
+    JScrollPane scrollAt(int index) { return tabs.documents().get(index).scroll; }
 
-    String tabTitle(int index) { return docs.get(index).label.getText(); }
+    String tabTitle(int index) { return tabs.getTabTitle(index); }
 
     String titleText() { return titleText; }
 
@@ -945,7 +895,7 @@ public final class ReviewApp {
         searchBox.setText(text);
     }
 
-    JTabbedPane tabs() { return tabs; }
+    JTabbedPane tabs() { return tabs.getPane(); }
 
     JMenuItem menuItem(String label) {
         for (int i = 0; i < bar.getMenuCount(); i++) {
@@ -967,23 +917,5 @@ public final class ReviewApp {
         return null;
     }
 
-    JButton closeButton(int index) {
-        return (JButton) ((Container) tabs.getTabComponentAt(index)).getComponent(1);
-    }
-
-    private static final class Doc {
-        final EditSession session;
-        final HexGrid grid;
-        final JScrollPane scroll;
-        List<LayoutField> fields = List.of();
-        JLabel label;
-        String name;
-
-        Doc(EditSession session, HexGrid grid, JScrollPane scroll, String name) {
-            this.session = session;
-            this.grid = grid;
-            this.scroll = scroll;
-            this.name = name;
-        }
-    }
+    JButton closeButton(int index) { return tabs.getCloseButton(index); }
 }
