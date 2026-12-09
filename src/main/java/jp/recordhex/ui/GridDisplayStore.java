@@ -15,18 +15,7 @@ interface GridDisplayStore {
             public String read() { return node().get("gridDisplay", null); }
 
             public void write(String value) throws Exception {
-                Preferences prefs = node();
-                String previous = prefs.get("gridDisplay", null);
-                prefs.put("gridDisplay", value);
-                try {
-                    prefs.flush();
-                } catch (Exception ex) {
-                    if (previous == null)
-                        prefs.remove("gridDisplay");
-                    else
-                        prefs.put("gridDisplay", previous);
-                    throw ex;
-                }
+                SettingsPersistence.write(node(), "gridDisplay", value);
             }
         };
     }

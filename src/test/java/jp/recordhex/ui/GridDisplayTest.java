@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.awt.Point;
 import java.awt.datatransfer.Clipboard;
 import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
@@ -33,8 +36,31 @@ class GridDisplayTest {
         assertEquals(GridDisplay.HeightMode.AUTO, auto.heightMode);
         assertFalse(auto.customFont());
         // A family containing the separator characters still round-trips.
-        GridDisplay tricky = new GridDisplay(GridDisplay.HeightMode.AUTO, 0, "A;B@C", 9.5f);
+        GridDisplay tricky = new GridDisplay(GridDisplay.HeightMode.AUTO, 0, "A;B@C\\", 9.5f);
         assertEquals(tricky, GridDisplay.parse(tricky.serialize()));
+    }
+
+    @Test
+    void validatesEachSettingIndependentlyAtConstructionAndOnLoad() {
+        for (int px : new int[] { 8, 512 }) {
+            for (float pt : new float[] { 6, 96 }) {
+                GridDisplay value = new GridDisplay(GridDisplay.HeightMode.MANUAL, px, "Missing", pt);
+                assertTrue(value.customHeight());
+                assertTrue(value.customFont());
+                assertEquals(value, GridDisplay.parse(value.serialize()));
+            }
+        }
+        for (int px : new int[] { 7, 513, Integer.MAX_VALUE }) {
+            GridDisplay parsed = GridDisplay.parse("height=manual:" + px + ";font=Missing@12");
+            assertFalse(parsed.customHeight());
+            assertEquals("Missing", parsed.fontFamily);
+        }
+        for (String size : new String[] { "5.99", "96.01", "Infinity", "-Infinity", "NaN", "1e30" }) {
+            GridDisplay parsed = GridDisplay.parse("height=manual:48;font=Dialog@" + size);
+            assertEquals(manual(48), parsed);
+        }
+        assertEquals(GridDisplay.SYSTEM,
+                new GridDisplay(GridDisplay.HeightMode.MANUAL, Integer.MAX_VALUE, "Dialog", Float.NaN));
     }
 
     @Test
@@ -95,7 +121,7 @@ class GridDisplayTest {
                     HexGrid grid = new HexGrid(session, 4, () -> {
                     });
                     int floor = grid.minBandHeight();
-                    grid.applyDisplay(manual(4));
+                    grid.applyDisplay(manual(GridDisplay.MIN_HEIGHT));
                     assertEquals(floor, grid.bandHeight(), "band height clamps to the text/frame minimum");
                     assertEquals(2 * floor + grid.getRowMargin(), grid.getRowHeight());
                 }
@@ -129,7 +155,10 @@ class GridDisplayTest {
                     int selLeft = grid.getSelectedColumns()[0];
                     int selRight = grid.getSelectedColumns()[grid.getSelectedColumns().length - 1];
                     scroll.getViewport().setViewPosition(new Point(120, 80));
-                    int firstColumn = grid.columnAtPoint(scroll.getViewport().getViewPosition());
+                    Point before = scroll.getViewport().getViewPosition();
+                    int firstColumn = grid.columnAtPoint(before);
+                    int firstViewRow = grid.rowAtPoint(before);
+                    var firstCell = grid.getCellRect(firstViewRow, firstColumn, true);
 
                     grid.applyDisplay(manual(64));
 
@@ -137,6 +166,11 @@ class GridDisplayTest {
                     assertEquals(firstRow, grid.firstLogicalRow(), "first visible logical row is preserved");
                     assertEquals(firstColumn, grid.columnAtPoint(scroll.getViewport().getViewPosition()),
                             "first visible column is preserved");
+                    Point after = scroll.getViewport().getViewPosition();
+                    assertEquals(firstViewRow, grid.rowAtPoint(after));
+                    var resized = grid.getCellRect(firstViewRow, firstColumn, true);
+                    assertEquals(before.x - firstCell.x, after.x - resized.x);
+                    assertEquals(before.y - firstCell.y, after.y - resized.y);
                     assertEquals(16, grid.getColumnCount(), "record width is unchanged");
                     assertEquals(0x55, session.get(3), "edited byte is unchanged");
                     assertTrue(session.dirty());
@@ -158,49 +192,212 @@ class GridDisplayTest {
     }
 
     @Test
-    void appAppliesSettingsToAllTabsFutureTabsAndPersists() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            DisplayDialogs dialogs = new DisplayDialogs();
-            MemoryStore store = new MemoryStore();
-            ReviewApp app = new ReviewApp(new JPanel(), dialogs, new Clipboard("d"), LayoutStore.inMemory());
-            app.configureDisplay(store);
-            try {
+    void appAppliesSettingsOnEdtWhileWritesAreSerializedOffEdt() throws Exception {
+        DisplayDialogs dialogs = new DisplayDialogs();
+        var entered = new CountDownLatch(1);
+        var finishFirst = new CountDownLatch(1);
+        var writes = new LinkedBlockingQueue<String>();
+        var store = new MemoryStore() {
+            @Override
+            public void write(String value) throws Exception {
+                assertFalse(SwingUtilities.isEventDispatchThread());
+                if (value.equals(manual(48).serialize())) {
+                    entered.countDown();
+                    assertTrue(finishFirst.await(10, TimeUnit.SECONDS));
+                }
+                if (value.equals(manual(60).serialize())) throw new Exception("read only");
+                super.write(value);
+                writes.add(value);
+            }
+        };
+        ReviewApp[] apps = new ReviewApp[1];
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                ReviewApp app = new ReviewApp(new JPanel(), dialogs, new Clipboard("d"), LayoutStore.inMemory());
+                apps[0] = app;
+                app.configureDisplay(store);
                 app.openSource(ByteSource.of(new byte[32]), null, "one");
                 app.openSource(ByteSource.of(new byte[32]), null, "two");
-                int before = app.gridAt(0).getRowHeight();
-
-                // Cancel leaves everything untouched.
-                dialogs.next = null;
                 app.menuItem("グリッド表示設定…").doClick();
                 assertEquals(GridDisplay.SYSTEM, app.display());
-                assertEquals(before, app.gridAt(0).getRowHeight());
                 assertNull(store.value);
-
-                // Confirm applies to every open tab, persists, and reaches new tabs.
                 dialogs.next = manual(48);
                 app.menuItem("グリッド表示設定…").doClick();
                 assertEquals(manual(48), app.display());
-                assertEquals(manual(48).serialize(), store.value);
-                for (int i = 0; i < app.tabCount(); i++) {
-                    assertEquals(48, app.gridAt(i).bandHeight());
-                }
+                assertEquals(48, app.gridAt(0).bandHeight());
+                assertEquals(48, app.gridAt(1).bandHeight());
                 app.openSource(ByteSource.of(new byte[32]), null, "three");
-                assertEquals(48, app.grid().bandHeight(), "new tabs inherit the setting");
+                assertEquals(48, app.grid().bandHeight());
+            });
+            assertTrue(entered.await(10, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> {
+                apps[0].applyDisplay(manual(50));
+                assertEquals(50, apps[0].gridAt(0).bandHeight());
+            });
+            assertTrue(writes.isEmpty(), "the second write waits for the first");
+            finishFirst.countDown();
+            assertEquals(manual(48).serialize(), writes.poll(10, TimeUnit.SECONDS));
+            assertEquals(manual(50).serialize(), writes.poll(10, TimeUnit.SECONDS));
+            assertEquals(manual(50), GridDisplayStore.load(store));
 
-                // A failed write still applies for this run and reports once.
-                store.failWrite = true;
-                dialogs.next = manual(60);
-                app.menuItem("グリッド表示設定…").doClick();
-                assertEquals(60, app.gridAt(0).bandHeight());
-                assertEquals(manual(48).serialize(), store.value, "failed write keeps the old stored value");
+            SwingUtilities.invokeAndWait(() -> apps[0].applyDisplay(manual(60)));
+            assertTrue(dialogs.notice.await(10, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(60, apps[0].gridAt(0).bandHeight());
                 assertEquals(1, dialogs.notices);
-            } finally {
-                app.closeAll();
+                apps[0].applyDisplay(manual(72));
+            });
+            assertEquals(manual(72).serialize(), writes.poll(10, TimeUnit.SECONDS));
+            assertEquals(manual(72), GridDisplayStore.load(store));
+        } finally {
+            finishFirst.countDown();
+            SwingUtilities.invokeAndWait(() -> {
+                if (apps[0] != null) apps[0].closeAll();
+            });
+        }
+    }
+
+    @Test
+    void virtualWindowKeepsLongVisibleRowAndOffscreenEditTarget() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            long length = (long) Integer.MAX_VALUE + 500_000_000L;
+            try (EditSession session = new EditSession(new ByteSource() {
+                public long size() { return length; }
+
+                public byte get(long index) { return 0; }
+            }, new Clipboard("long"))) {
+                HexGrid grid = new HexGrid(session, 1, () -> {
+                });
+                JScrollPane pane = new JScrollPane(grid);
+                pane.setSize(300, 240);
+                pane.doLayout();
+                pane.getViewport().doLayout();
+                grid.reveal(length - 1);
+                long caret = length - grid.getRowCount() + 10;
+                grid.reveal(caret);
+                int y = grid.getPreferredSize().height - pane.getViewport().getHeight() - 17;
+                pane.getViewport().setViewPosition(new Point(0, y));
+                int originalRow = grid.rowAtPoint(new Point(0, y));
+                long first = grid.rowNumber(originalRow);
+                int offset = y - grid.getCellRect(originalRow, 0, true).y;
+                assertTrue(first > Integer.MAX_VALUE);
+
+                grid.applyDisplay(manual(512));
+                Point position = pane.getViewport().getViewPosition();
+                int row = grid.rowAtPoint(position);
+                assertEquals(first, grid.rowNumber(row));
+                assertEquals(offset, position.y - grid.getCellRect(row, 0, true).y);
+                assertEquals(-1, grid.getSelectedRow());
+                assertEquals(caret, grid.selectedIndex());
+
+                grid.input(0xA);
+                grid.input(0xB);
+                assertEquals((byte) 0xAB, session.get(caret));
+                assertEquals((byte) 0, session.get(caret + 1));
+            } catch (Exception ex) {
+                throw new AssertionError(ex);
             }
         });
     }
 
-    private static final class MemoryStore implements GridDisplayStore {
+    @Test
+    void failureFlushesThePreviousValueAndReportsAnUnconfirmedRollback() throws Exception {
+        var prefs = new FailingPreferences();
+        SettingsPersistence.write(prefs, "display", "old");
+        prefs.failures = 1;
+        assertThrows(java.util.prefs.BackingStoreException.class,
+                () -> SettingsPersistence.write(prefs, "display", "new"));
+        assertEquals("old", prefs.durable);
+        assertEquals(3, prefs.flushes);
+        prefs.failures = 2;
+        var failure = assertThrows(IllegalStateException.class,
+                () -> SettingsPersistence.write(prefs, "display", "new"));
+        assertInstanceOf(java.util.prefs.BackingStoreException.class, failure.getCause());
+        assertEquals(1, failure.getCause().getSuppressed().length);
+        SettingsPersistence.write(prefs, "display", "latest");
+        assertEquals("latest", prefs.durable);
+    }
+
+    private static final class FailingPreferences extends java.util.prefs.AbstractPreferences {
+        private String pending;
+        private String durable;
+        private int failures;
+        private int flushes;
+
+        FailingPreferences() { super(null, ""); }
+
+        @Override
+        protected void putSpi(String key, String value) { pending = value; }
+
+        @Override
+        protected String getSpi(String key) { return pending; }
+
+        @Override
+        protected void removeSpi(String key) { pending = null; }
+
+        @Override
+        protected void flushSpi() throws java.util.prefs.BackingStoreException {
+            flushes++;
+            if (failures > 0) {
+                failures--;
+                throw new java.util.prefs.BackingStoreException("write failed");
+            }
+            durable = pending;
+        }
+
+        @Override
+        protected void removeNodeSpi() {}
+
+        @Override
+        protected String[] keysSpi() { return new String[0]; }
+
+        @Override
+        protected String[] childrenNamesSpi() { return new String[0]; }
+
+        @Override
+        protected java.util.prefs.AbstractPreferences childSpi(String name) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        protected void syncSpi() {}
+    }
+
+    @Test
+    void shrinkClampsOffsetsAndPartiallyFilledTailKeepsTheSameEditTarget() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            int width = 16;
+            int length = width * 100 + 3;
+            try (EditSession session = new EditSession(ByteSource.of(new byte[length]), new Clipboard("tail"))) {
+                HexGrid grid = new HexGrid(session, width, () -> {
+                });
+                JScrollPane pane = new JScrollPane(grid);
+                pane.setSize(150, 110);
+                grid.applyDisplay(manual(200));
+                pane.doLayout();
+                pane.getViewport().doLayout();
+                grid.reveal(length - 1);
+                var cell = grid.getCellRect(20, 8, true);
+                pane.getViewport().setViewPosition(new Point(cell.x + cell.width - 1, cell.y + cell.height - 1));
+                grid.applyDisplay(GridDisplay.SYSTEM);
+                Point view = pane.getViewport().getViewPosition();
+                assertEquals(20, grid.rowAtPoint(view));
+                assertEquals(8, grid.columnAtPoint(view));
+                var resized = grid.getCellRect(20, 8, true);
+                assertEquals(resized.width - 1, view.x - resized.x);
+                assertEquals(resized.height - 1, view.y - resized.y);
+                assertEquals(length - 1, grid.selectedIndex());
+                grid.input(0xF);
+                grid.input(0xF);
+                assertEquals((byte) 0xFF, session.get(length - 1));
+                assertEquals(length, session.size());
+            } catch (Exception ex) {
+                throw new AssertionError(ex);
+            }
+        });
+    }
+
+    private static class MemoryStore implements GridDisplayStore {
         String value;
         boolean failRead, failWrite;
 
@@ -218,6 +415,7 @@ class GridDisplayTest {
     private static final class DisplayDialogs implements ReviewDialogs {
         GridDisplay next;
         int notices;
+        final CountDownLatch notice = new CountDownLatch(1);
 
         public Path chooseOpen() { return null; }
 
@@ -231,7 +429,11 @@ class GridDisplayTest {
 
         public void error(String title, String message) {}
 
-        public void notice(String title, String message, boolean warning) { notices++; }
+        public void notice(String title, String message, boolean warning) {
+            assertTrue(SwingUtilities.isEventDispatchThread());
+            notices++;
+            notice.countDown();
+        }
 
         @Override
         public GridDisplay chooseGridDisplay(GridDisplay current, GridFonts fonts) { return next; }

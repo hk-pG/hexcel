@@ -4,45 +4,39 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 
-/**
- * Draws text code point by code point so glyphs missing from the chosen font are rendered
- * with a fallback font. The decoded text and byte values are never changed; only the paint
- * path substitutes the missing glyph.
- */
-final class GlyphText {
-    private GlyphText() {
+/** Shared glyph selection and advances for measurement, painting and the IME caret. */
+record GlyphText(Font primaryFont, Font fallbackFont, FontMetrics primary, FontMetrics fallback) {
+    int ascent() { return Math.max(primary.getMaxAscent(), fallback.getMaxAscent()); }
+
+    int descent() { return Math.max(primary.getMaxDescent(), fallback.getMaxDescent()); }
+
+    int height() { return ascent() + descent() + Math.max(primary.getLeading(), fallback.getLeading()); }
+
+    private FontMetrics forGlyph(int codePoint) {
+        return primaryFont.canDisplay(codePoint) ? primary : fallback;
     }
 
-    /** Advance width of {@code text}: {@code primary} where it has the glyph, else {@code fallback}. */
-    static int width(Graphics g, String text, Font primary, Font fallback) {
-        FontMetrics pm = g.getFontMetrics(primary);
-        FontMetrics fm = g.getFontMetrics(fallback);
-        int width = 0;
+    int width(String text) {
+        long width = 0;
         for (int i = 0; i < text.length();) {
             int cp = text.codePointAt(i);
-            width += (primary.canDisplay(cp) ? pm : fm).charWidth(cp);
+            width += forGlyph(cp).charWidth(cp);
             i += Character.charCount(cp);
         }
-        return width;
+        return (int) Math.min(width, Integer.MAX_VALUE);
     }
 
-    /**
-     * Draws {@code text} starting at {@code x}/{@code baseline} and returns its advance width.
-     * The caller sets the color; fonts are switched per code point as needed.
-     */
-    static int draw(Graphics g, String text, int x, int baseline, Font primary, Font fallback) {
-        FontMetrics pm = g.getFontMetrics(primary);
-        FontMetrics fm = g.getFontMetrics(fallback);
-        int start = x;
-        for (int i = 0; i < text.length();) {
+    void draw(Graphics graphics, String text, int x, int baseline) {
+        var clip = graphics.getClipBounds();
+        long right = clip == null ? Long.MAX_VALUE : (long) clip.x + clip.width;
+        for (int i = 0; i < text.length() && x < right;) {
             int cp = text.codePointAt(i);
-            String s = new String(Character.toChars(cp));
-            boolean usePrimary = primary.canDisplay(cp);
-            g.setFont(usePrimary ? primary : fallback);
-            g.drawString(s, x, baseline);
-            x += (usePrimary ? pm : fm).charWidth(cp);
-            i += Character.charCount(cp);
+            int next = i + Character.charCount(cp);
+            FontMetrics metrics = forGlyph(cp);
+            graphics.setFont(metrics == primary ? primaryFont : fallbackFont);
+            graphics.drawString(text.substring(i, next), x, baseline);
+            x += metrics.charWidth(cp);
+            i = next;
         }
-        return x - start;
     }
 }

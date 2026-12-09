@@ -120,7 +120,7 @@ class HexGridInputFrameTest {
             // After first hex digit the framed cell is still the input target (uncommitted nibble).
             assertTrue(framePixels(render(grid), cellRect, Half.BOTTOM) > 0);
             assertEquals(INPUT,
-                    render(grid).getRGB(cellRect.x + cellRect.width / 2, cellRect.y + cellRect.height * 3 / 4)
+                    render(grid).getRGB(cellRect.x + 2, cellRect.y + cellRect.height * 3 / 4)
                             & 0xffffff);
             type(grid, 'B');
             assertEquals(0xAB, session.get(0) & 0xff);
@@ -384,12 +384,12 @@ class HexGridInputFrameTest {
         // pure boundary: cell split at vertical middle, renderer-relative and table-relative agree
         assertTrue(HexGrid.topHalf(new Rectangle(10, 20, 28, 38), 20 + 18));
         assertFalse(HexGrid.topHalf(new Rectangle(10, 20, 28, 38), 20 + 19));
-        assertEquals(19, HexGrid.halfBoundary(38));
-        assertEquals(18, HexGrid.halfBoundary(37));
+        assertEquals(19, GridMetrics.bandBoundary(38));
+        assertEquals(18, GridMetrics.bandBoundary(37));
         // clicking exactly at boundary goes to bottom half (matches renderer bottom-half start)
         Rectangle cell = new Rectangle(0, 0, 28, 38);
-        assertTrue(HexGrid.topHalf(cell, HexGrid.halfBoundary(cell.height) - 1));
-        assertFalse(HexGrid.topHalf(cell, HexGrid.halfBoundary(cell.height)));
+        assertTrue(HexGrid.topHalf(cell, GridMetrics.bandBoundary(cell.height) - 1));
+        assertFalse(HexGrid.topHalf(cell, GridMetrics.bandBoundary(cell.height)));
     }
 
     @Test

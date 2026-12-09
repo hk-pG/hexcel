@@ -2,6 +2,7 @@ package jp.recordhex.ui;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -12,6 +13,9 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JSpinner;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
@@ -227,6 +231,147 @@ class GridFontTest {
     }
 
     @Test
+    void sampleGrowsWithCurrentMetricsAndRestoresEditableFontChoice() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var fonts = new FakeFonts();
+            GridSettingsPanel defaults = new GridSettingsPanel(GridDisplay.SYSTEM, fonts);
+            JComboBox<?> choices = child(defaults, JComboBox.class);
+            assertFalse(choices.isEnabled());
+            for (int i = 0; i < choices.getItemCount(); i++)
+                assertFalse(choices.getItemAt(i).toString().startsWith("."));
+
+            var stored = new GridDisplay(GridDisplay.HeightMode.MANUAL, 48, ".System", 10.5f);
+            GridSettingsPanel panel = new GridSettingsPanel(stored, fonts);
+            assertEquals(stored, panel.value());
+            JComboBox<?> family = child(panel, JComboBox.class);
+            assertTrue(family.isEnabled());
+            @SuppressWarnings("unchecked")
+            var renderer = ((JComboBox<String>) family).getRenderer();
+            var label = (JLabel) renderer.getListCellRendererComponent(new javax.swing.JList<String>(),
+                    ".System", -1, false, false);
+            assertFalse(label.getText().contains(".System"));
+            var spinners = java.util.Arrays.stream(panel.getComponents())
+                    .filter(JPanel.class::isInstance).map(JPanel.class::cast)
+                    .flatMap(row -> java.util.Arrays.stream(row.getComponents()))
+                    .filter(JSpinner.class::isInstance).map(JSpinner.class::cast).toList();
+            JSpinner height = spinners.getFirst();
+            JSpinner points = spinners.getLast();
+            assertTrue(points.isEnabled());
+            assertEquals(10.5, ((Number) points.getValue()).doubleValue());
+            JPanel sample = (JPanel) panel.getComponents()[panel.getComponentCount() - 2];
+            assertEquals(97, sample.getPreferredSize().height);
+            points.setValue(96d);
+            assertTrue(sample.getPreferredSize().height > 97);
+            height.setValue(512);
+            assertEquals(1025, sample.getPreferredSize().height);
+            JScrollPane scroll = panel.scrollPane(new Dimension(640, 500));
+            scroll.setSize(scroll.getPreferredSize());
+            scroll.doLayout();
+            scroll.getViewport().doLayout();
+            panel.doLayout();
+            assertTrue(scroll.getVerticalScrollBar().isVisible());
+            assertTrue(scroll.getHorizontalScrollBar().isVisible());
+            assertEquals(500, scroll.getHeight());
+            scroll.getVerticalScrollBar().setValue(scroll.getVerticalScrollBar().getMaximum());
+            assertTrue(scroll.getViewport().getViewRect().contains(1, sample.getY() + sample.getHeight() - 1));
+
+            sample.setSize(sample.getPreferredSize());
+            var image = new BufferedImage(sample.getWidth(), sample.getHeight(), BufferedImage.TYPE_INT_RGB);
+            var graphics = image.createGraphics();
+            sample.paint(graphics);
+            graphics.dispose();
+            for (int band : new int[] { 0, 512 }) {
+                boolean ink = false;
+                int background = sample.getBackground().getRGB();
+                for (int y = band + 5; y < band + 507 && !ink; y++) {
+                    for (int x = 5; x < 507 && !ink; x++)
+                        ink = image.getRGB(x, y) != background;
+                }
+                assertTrue(ink, "both sample bands paint their text");
+            }
+        });
+    }
+
+    private static <T extends java.awt.Component> T child(java.awt.Container parent, Class<T> type) {
+        for (var component : parent.getComponents()) {
+            if (type.isInstance(component)) return type.cast(component);
+            if (component instanceof java.awt.Container container) {
+                T match = child(container, type);
+                if (match != null) return match;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void tallerWiderFallbackSetsTheBandAndSharesTheImePaintOrigin() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Font primary = new Font(Font.MONOSPACED, Font.PLAIN, 10) {
+                @Override
+                public boolean canDisplay(int codePoint) { return codePoint < 128; }
+            };
+            Font fallback = new Font(Font.DIALOG, Font.PLAIN, 42);
+            GridFonts fonts = new GridFonts() {
+                public List<String> families() { return List.of("Test"); }
+
+                public boolean available(String family) { return true; }
+
+                public Font font(String family, float points) { return primary; }
+
+                public Font fallback(Font font) { return fallback; }
+            };
+            try (EditSession session = new EditSession(ByteSource.of(new byte[] { 65, 0 }), new Clipboard("ime"))) {
+                HexGrid grid = new HexGrid(session, 2, () -> {
+                });
+                grid.setFonts(fonts);
+                grid.applyDisplay(font("Test", 10));
+                grid.setSize(grid.getPreferredSize());
+                grid.doLayout();
+                grid.reveal(0);
+                var metrics = grid.metrics();
+                var fallbackMetrics = grid.getFontMetrics(fallback);
+                assertTrue(metrics.bandHeight() >= fallbackMetrics.getMaxAscent() + fallbackMetrics.getMaxDescent()
+                        + 2 * GridMetrics.PREVIEW_PADDING);
+                assertTrue(metrics.columnWidth() >= fallbackMetrics.charWidth('あ') + 2 * GridMetrics.PREVIEW_PADDING);
+
+                String text = "あ";
+                var event = new java.awt.event.InputMethodEvent(grid,
+                        java.awt.event.InputMethodEvent.INPUT_METHOD_TEXT_CHANGED,
+                        new java.text.AttributedString(text).getIterator(), 0, null, null);
+                grid.processInputMethodEvent(event);
+                var cell = grid.getCellRect(0, 0, false);
+                int advance = fallbackMetrics.charWidth('あ');
+                int origin = cell.x + Math.max(GridMetrics.PREVIEW_PADDING, (cell.width - advance) / 2);
+                var before = grid.getInputMethodRequests().getTextLocation(java.awt.font.TextHitInfo.leading(0));
+                var after = grid.characterCaret();
+                assertEquals(origin, before.x);
+                assertEquals(origin + advance, after.x);
+                assertEquals(cell.y, after.y);
+                assertEquals(cell.height / 2, after.height);
+
+                var image = new BufferedImage(grid.getWidth(), grid.getHeight(), BufferedImage.TYPE_INT_RGB);
+                var graphics = image.createGraphics();
+                grid.paint(graphics);
+                graphics.dispose();
+                assertTrue(hasInk(image, cell, 0, after.height));
+                assertTrue(hasInk(image, cell, after.height, cell.height));
+            } catch (Exception ex) {
+                throw new AssertionError(ex);
+            }
+        });
+    }
+
+    private static boolean hasInk(BufferedImage image, java.awt.Rectangle cell, int top, int bottom) {
+        int background = image.getRGB(cell.x, cell.y + top);
+        for (int y = top; y < bottom; y++) {
+            for (int x = 0; x < cell.width; x++) {
+                if (image.getRGB(cell.x + x, cell.y + y) != background) return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
     void missingGlyphsFallBackPerCodePoint() {
         Font picky = new Font(Font.SANS_SERIF, Font.PLAIN, 12) {
             @Override
@@ -242,9 +387,8 @@ class GridFontTest {
             FontMetrics fm = g.getFontMetrics(fallback);
             String text = "Aあ4";
             int expected = pm.charWidth('A') + fm.charWidth('あ') + pm.charWidth('4');
-            assertEquals(expected, GlyphText.width(g, text, picky, fallback),
+            assertEquals(expected, new GlyphText(picky, fallback, pm, fm).width(text),
                     "missing code points are measured with the fallback font");
-            assertEquals(expected, GlyphText.draw(g, text, 0, 30, picky, fallback));
         } finally {
             g.dispose();
         }
@@ -256,9 +400,10 @@ class GridFontTest {
         FakeFonts() {
             fonts.put("Fake Serif", new Font(Font.SERIF, Font.PLAIN, 12));
             fonts.put("Fake Mono", new Font(Font.MONOSPACED, Font.PLAIN, 12));
+            fonts.put(".System", new Font(Font.DIALOG, Font.PLAIN, 12));
         }
 
-        public List<String> families() { return List.of("Fake Mono", "Fake Serif"); }
+        public List<String> families() { return List.of(".System", "Fake Mono", "Fake Serif"); }
 
         public boolean available(String family) { return fonts.containsKey(family); }
 

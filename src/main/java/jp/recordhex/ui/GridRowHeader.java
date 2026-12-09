@@ -8,7 +8,6 @@ import javax.swing.JComponent;
 
 /** Paints only the row numbers in the scroll pane's visible range. */
 final class GridRowHeader extends JComponent {
-    private static final int PADDING = 6;
     private final HexGrid grid;
 
     GridRowHeader(HexGrid grid) { this.grid = grid; }
@@ -20,10 +19,7 @@ final class GridRowHeader extends JComponent {
 
     @Override
     public Dimension getPreferredSize() {
-        var font = grid.getTableHeader().getFont();
-        int digits = Long.toString(Math.max(1, grid.recordCount())).length();
-        int digitWidth = "0123456789".chars().map(getFontMetrics(font)::charWidth).max().orElseThrow();
-        return new Dimension(digits * digitWidth + 2 * PADDING, grid.getPreferredSize().height);
+        return new Dimension(grid.metrics().rowHeaderWidth(), grid.getPreferredSize().height);
     }
 
     @Override
@@ -33,8 +29,8 @@ final class GridRowHeader extends JComponent {
         g.fillRect(clip.x, clip.y, clip.width, clip.height);
         int first = grid.rowAtPoint(new Point(0, clip.y));
         if (first < 0) return;
-        g.setFont(grid.getTableHeader().getFont());
-        var metrics = g.getFontMetrics();
+        GridMetrics metrics = grid.metrics();
+        g.setFont(metrics.headingFont());
         for (int row = first; row < grid.getRowCount(); row++) {
             Rectangle cell = grid.getCellRect(row, 0, true);
             if ((long) cell.y >= (long) clip.y + clip.height) break;
@@ -42,8 +38,8 @@ final class GridRowHeader extends JComponent {
             g.setColor(grid.getGridColor());
             g.drawLine(0, cell.y + cell.height - 1, getWidth() - 1, cell.y + cell.height - 1);
             g.setColor(grid.getTableHeader().getForeground());
-            g.drawString(number, getWidth() - PADDING - metrics.stringWidth(number),
-                    cell.y + (cell.height - metrics.getHeight()) / 2 + metrics.getAscent());
+            g.drawString(number, getWidth() - GridMetrics.ROW_HEADER_PADDING - metrics.headings().stringWidth(number),
+                    cell.y + metrics.rowNumberBaseline(cell.height));
         }
     }
 }

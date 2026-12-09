@@ -182,7 +182,14 @@ final class SwingReviewDialogs implements ReviewDialogs {
     @Override
     public GridDisplay chooseGridDisplay(GridDisplay current, GridFonts fonts) {
         GridSettingsPanel panel = new GridSettingsPanel(current, fonts);
-        int result = JOptionPane.showConfirmDialog(frame, panel, "グリッド表示設定",
+        java.awt.GraphicsConfiguration screen = frame.getGraphicsConfiguration();
+        java.awt.Rectangle bounds = screen.getBounds();
+        java.awt.Insets insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(screen);
+        // Leave room for the confirmation buttons, title bar and platform decorations.
+        var scroll = panel.scrollPane(new java.awt.Dimension(
+                Math.max(1, bounds.width - insets.left - insets.right - 80),
+                Math.max(1, bounds.height - insets.top - insets.bottom - 120)));
+        int result = JOptionPane.showConfirmDialog(frame, scroll, "グリッド表示設定",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         return result == JOptionPane.OK_OPTION ? panel.value() : null;
     }

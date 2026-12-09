@@ -27,6 +27,11 @@ public final class RowWindow {
         return first + viewRow;
     }
 
+    /** Returns the JTable row, or -1 if the logical row is outside the current window. */
+    public int view(long logicalRow) {
+        return logicalRow >= first && logicalRow - first < capacity ? (int) (logicalRow - first) : -1;
+    }
+
     /**
      * Slides the origin by the smallest distance that includes {@code logical}.
      * A row already in view keeps the current origin, so a one-row step never jumps.

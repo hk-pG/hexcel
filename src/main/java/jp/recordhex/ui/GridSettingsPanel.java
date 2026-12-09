@@ -2,11 +2,11 @@ package jp.recordhex.ui;
 
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.event.ItemEvent;
 import java.util.Objects;
 import javax.swing.BorderFactory;
@@ -15,9 +15,10 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
+import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
-import javax.swing.UIManager;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.event.ChangeEvent;
 
 /**
@@ -26,20 +27,17 @@ import javax.swing.event.ChangeEvent;
  * discards it. The font choice is limited to the data cells' hex and character preview.
  */
 final class GridSettingsPanel extends JPanel {
-    private static final int MIN_MANUAL = 8;
-    private static final int MAX_MANUAL = 512;
-    private static final int MIN_FONT = 6;
-    private static final int MAX_FONT = 96;
-
     private final GridFonts fonts;
     private final JRadioButton autoHeight = new JRadioButton("自動", true);
     private final JRadioButton manualHeight = new JRadioButton("手動");
-    private final JSpinner heightSpinner = new JSpinner(new SpinnerNumberModel(24, MIN_MANUAL, MAX_MANUAL, 1));
+    private final JSpinner heightSpinner = new JSpinner(
+            new SpinnerNumberModel(24, GridDisplay.MIN_HEIGHT, GridDisplay.MAX_HEIGHT, 1));
     private final JLabel effective = new JLabel();
     final JRadioButton fontDefault = new JRadioButton("システム既定", true);
     final JRadioButton fontCustom = new JRadioButton("指定");
     private final JComboBox<String> familyBox = new JComboBox<>();
-    private final JSpinner sizeSpinner = new JSpinner(new SpinnerNumberModel(12, MIN_FONT, MAX_FONT, 1));
+    private final JSpinner sizeSpinner = new JSpinner(
+            new SpinnerNumberModel(12d, GridDisplay.MIN_FONT_SIZE, GridDisplay.MAX_FONT_SIZE, 1d));
     private final JLabel fontInfo = new JLabel();
     private final SampleBand sample = new SampleBand();
 
@@ -75,18 +73,27 @@ final class GridSettingsPanel extends JPanel {
         ButtonGroup fontChoice = new ButtonGroup();
         fontChoice.add(fontDefault);
         fontChoice.add(fontCustom);
-        for (String family : fonts.families())
-            familyBox.addItem(family);
-        // A stored family that left the system stays selectable so OK does not silently drop it.
-        if (current.customFont() && current.fontFamily != null && !fonts.available(current.fontFamily))
-            familyBox.addItem(current.fontFamily);
+        familyBox.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> list, Object value,
+                    int index, boolean selected, boolean focus) {
+                return super.getListCellRendererComponent(list,
+                        value instanceof String family ? fonts.label(family) : value,
+                        index, selected, focus);
+            }
+        });
+        var choices = fonts.families().stream().filter(family -> !GridFonts.internal(family)).toList();
+        choices.forEach(familyBox::addItem);
+        // Keep the original ID when restoring a choice outside the catalog.
+        if (current.customFont() && !choices.contains(current.fontFamily)) familyBox.addItem(current.fontFamily);
         if (current.customFont()) {
             fontDefault.setSelected(false);
             fontCustom.setSelected(true);
             if (current.fontFamily != null) familyBox.setSelectedItem(current.fontFamily);
-            sizeSpinner.setValue(Math.round(current.fontSize));
+            sizeSpinner.setValue((double) current.fontSize);
         }
-        sizeSpinner.setEnabled(false);
+        familyBox.setEnabled(current.customFont());
+        sizeSpinner.setEnabled(current.customFont());
         fontCustom.addItemListener(e -> {
             boolean on = e.getStateChange() == ItemEvent.SELECTED;
             familyBox.setEnabled(on);
@@ -124,7 +131,6 @@ final class GridSettingsPanel extends JPanel {
         c.gridy = 6;
         c.fill = GridBagConstraints.HORIZONTAL;
         c.weightx = 1;
-        sample.setPreferredSize(new Dimension(220, 2 * bandFloor() + 12));
         add(sample, c);
         c.gridy = 7;
         c.fill = GridBagConstraints.NONE;
@@ -137,58 +143,42 @@ final class GridSettingsPanel extends JPanel {
         return c;
     }
 
-    /** Smallest band height for the font that will actually be applied; the dialog shows the same floor the grid uses. */
-    private int bandFloor() {
-        return getFontMetrics(sampleFont()).getHeight() + 2 * HexGrid.PREVIEW_PADDING;
-    }
-
-    private int effectiveBand() {
-        if (!manualHeight.isSelected()) return bandFloor();
-        return Math.max((Integer) heightSpinner.getValue(), bandFloor());
-    }
-
-    /** Font shown in the sample: the specified family when usable, else the theme's table font. */
-    private Font sampleFont() {
-        if (fontCustom.isSelected()) {
-            String family = (String) familyBox.getSelectedItem();
-            if (family != null && fonts.available(family))
-                return fonts.font(family, (Integer) sizeSpinner.getValue());
-        }
-        Font font = UIManager.getFont("Table.font");
-        return font != null ? font : getFont();
+    JScrollPane scrollPane(Dimension available) {
+        JScrollPane scroll = new JScrollPane(this);
+        Dimension preferred = scroll.getPreferredSize();
+        scroll.setPreferredSize(new Dimension(Math.min(preferred.width + 20, available.width),
+                Math.min(preferred.height, available.height)));
+        return scroll;
     }
 
     private void refreshPreview() {
-        int band = effectiveBand();
-        int specified = (Integer) heightSpinner.getValue();
-        effective.setText(manualHeight.isSelected() && specified < bandFloor()
-                ? "適用される段の高さ: " + band + " px（最小値 " + bandFloor() + " px）"
+        GridDisplay display = value();
+        GridMetrics metrics = GridMetrics.resolve(sample, display, fonts, null, null, SampleBand.HEX.length, 1,
+                true, false);
+        sample.updateMetrics(metrics);
+        int band = metrics.bandHeight();
+        int floor = metrics.minBandHeight();
+        effective.setText(manualHeight.isSelected() && (Integer) heightSpinner.getValue() < floor
+                ? "適用される段の高さ: " + band + " px（最小値 " + floor + " px）"
                 : "適用される段の高さ: " + band + " px");
-        sample.setBandHeight(band);
-        sample.revalidate();
-        sample.repaint();
-        refreshFontInfo();
+        refreshFontInfo(display, metrics.dataFont());
     }
 
-    private void refreshFontInfo() {
-        if (!fontCustom.isSelected()) {
-            Font font = sampleFont();
-            fontInfo.setText("システム既定（現在: " + font.getFontName() + " " + font.getSize() + " pt）");
-            return;
-        }
-        String family = (String) familyBox.getSelectedItem();
-        int size = (Integer) sizeSpinner.getValue();
-        if (family == null || !fonts.available(family)) {
-            fontInfo.setText("指定フォント「" + family + "」" + size + " pt はこの環境にありません。"
-                    + "システム既定で表示されます（指定値は保持されます）。");
+    private void refreshFontInfo(GridDisplay display, Font font) {
+        String actual = GridFonts.displayName(font.getFontName()) + " " + font.getSize2D() + " pt";
+        if (!display.customFont()) {
+            fontInfo.setText("システム既定（現在 " + actual + "）");
+        } else if (!fonts.available(display.fontFamily)) {
+            fontInfo.setText("指定「" + GridFonts.displayName(display.fontFamily) + "」" + display.fontSize
+                    + " pt は未導入（現在 " + actual + "）");
         } else {
-            fontInfo.setText("使用フォント: " + family + " " + size + " pt");
+            fontInfo.setText("使用フォント " + actual);
         }
     }
 
     GridDisplay value() {
         String family = fontCustom.isSelected() ? (String) familyBox.getSelectedItem() : null;
-        float size = fontCustom.isSelected() ? (Integer) sizeSpinner.getValue() : 0f;
+        float size = fontCustom.isSelected() ? ((Number) sizeSpinner.getValue()).floatValue() : 0f;
         if (manualHeight.isSelected()) {
             return new GridDisplay(GridDisplay.HeightMode.MANUAL, (Integer) heightSpinner.getValue(),
                     family, size);
@@ -196,31 +186,39 @@ final class GridSettingsPanel extends JPanel {
         return new GridDisplay(GridDisplay.HeightMode.AUTO, 0, family, size);
     }
 
-    /** Two-band miniature of a data cell: character line over hex line. */
-    private final class SampleBand extends JPanel {
-        // -1 until refreshPreview runs; the fonts catalog is only assigned in the constructor.
-        private int band = -1;
+    /** One row of the preview, using the same cell dimensions and painting as the data grid. */
+    private static final class SampleBand extends JPanel {
+        private static final String[] CHARACTERS = { "A", "あ", "４" };
+        private static final String[] HEX = { "41", "82", "34" };
+        private GridMetrics metrics;
 
-        void setBandHeight(int height) { band = height; }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            super.paintComponent(g);
-            Font primary = sampleFont();
-            Font fallback = GridFonts.glyphFallback(primary);
-            FontMetrics fm = g.getFontMetrics(primary);
-            int bandHeight = band >= 0 ? band : bandFloor();
-            drawBand(g, primary, fallback, fm, "Aあ4F", 0, bandHeight);
-            drawBand(g, primary, fallback, fm, "4F A0", bandHeight, getHeight() - bandHeight);
+        void updateMetrics(GridMetrics next) {
+            metrics = next;
+            revalidate();
+            repaint();
         }
 
-        private void drawBand(Graphics g, Font primary, Font fallback, FontMetrics fm, String text,
-                int y, int height) {
-            int baseline = y + (height - fm.getHeight()) / 2 + fm.getAscent();
-            g.setColor(getForeground());
-            int width = GlyphText.width(g, text, primary, fallback);
-            int x = Math.max(4, (getWidth() - width) / 2);
-            GlyphText.draw(g, text, x, baseline, primary, fallback);
+        @Override
+        public Dimension getPreferredSize() {
+            return metrics == null ? super.getPreferredSize()
+                    : new Dimension(HEX.length * metrics.columnWidth(), metrics.rowHeight());
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            if (metrics == null) return;
+            int side = metrics.columnWidth();
+            int stride = metrics.rowHeight();
+            for (int column = 0; column < HEX.length; column++) {
+                Rectangle cell = new Rectangle(column * side, 0, side - GridMetrics.GRID_LINE,
+                        stride - GridMetrics.GRID_LINE);
+                metrics.paintData(graphics, CHARACTERS[column], metrics.previewBand(cell, true), getForeground(), true);
+                metrics.paintData(graphics, HEX[column], metrics.previewBand(cell, false), getForeground(), true);
+                graphics.setColor(getForeground());
+                graphics.drawLine(cell.x + cell.width, 0, cell.x + cell.width, cell.height);
+                graphics.drawLine(cell.x, cell.height, cell.x + cell.width, cell.height);
+            }
         }
     }
 }

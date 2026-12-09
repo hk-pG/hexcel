@@ -1,6 +1,7 @@
 package jp.recordhex.ui;
 
 import java.awt.Color;
+import java.awt.Point;
 import java.awt.Component;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
@@ -1148,6 +1149,42 @@ class HexGridTest {
         assertEquals(past, grid.selectedIndex());
         grid.rewrap(width == 1 ? 8 : 4);
         assertEquals(past, grid.selectedIndex());
+    }
+
+    @Test
+    void dimensionChangesKeepBothSelectionDirectionsForTheNextShiftAndEdit() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            try (EditSession session = new EditSession(ByteSource.of(new byte[1024]), new Clipboard("shift"))) {
+                HexGrid grid = new HexGrid(session, 16, () -> {
+                });
+                var pane = show(grid, 400, 240);
+                pane.getViewport().setViewPosition(new Point(170, 190));
+                for (int[] columns : new int[][] { { 8, 3 }, { 3, 8 } }) {
+                    grid.changeSelection(7, columns[0], false, false);
+                    grid.changeSelection(4, columns[1], false, true);
+                    grid.applyDisplay(new GridDisplay(GridDisplay.HeightMode.MANUAL, 80, "Dialog", 32));
+                    grid.setPreviewVisible(false);
+                    grid.applyDisplay(GridDisplay.SYSTEM);
+                    grid.setPreviewVisible(true);
+                    assertEquals(7, grid.getSelectionModel().getAnchorSelectionIndex());
+                    assertEquals(4, grid.getSelectionModel().getLeadSelectionIndex());
+                    var columnSelection = grid.getColumnModel().getSelectionModel();
+                    assertEquals(columns[0], columnSelection.getAnchorSelectionIndex());
+                    assertEquals(columns[1], columnSelection.getLeadSelectionIndex());
+                    press(grid, KeyStroke.getKeyStroke("shift LEFT"));
+                    int newLead = columns[1] - 1;
+                    assertEquals(columns[0], columnSelection.getAnchorSelectionIndex());
+                    assertEquals(newLead, columnSelection.getLeadSelectionIndex());
+                    long target = grid.indexAt(4, Math.min(columns[0], newLead));
+                    press(grid, KeyStroke.getKeyStroke('A'));
+                    press(grid, KeyStroke.getKeyStroke('B'));
+                    assertEquals((byte) 0xAB, session.get(target));
+                    assertEquals(target, session.undo());
+                }
+            } catch (Exception ex) {
+                throw new AssertionError(ex);
+            }
+        });
     }
 
     @Test
