@@ -3,7 +3,9 @@ package jp.recordhex.ui;
 import jp.recordhex.core.EditSession;
 import jp.recordhex.core.RecordSearch;
 import jp.recordhex.core.RecordText;
+import jp.recordhex.core.WrapLayout;
 
+import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.util.Arrays;
 import java.util.function.LongConsumer;
@@ -11,8 +13,13 @@ import java.util.function.LongSupplier;
 import java.util.function.IntSupplier;
 import javax.swing.SwingUtilities;
 
-/** One tab's query, current hit, and EDT search progression. */
+/** One tab's query, EDT search progression, and paint matching. */
 final class GridSearch {
+    enum PaintHit {
+        NONE, CURRENT, OTHER
+    }
+
+    private final PaintMatches paintMatches = new PaintMatches();
     private final EditSession session;
     private final IntSupplier recordWidth;
     private final LongConsumer reveal;
@@ -41,24 +48,17 @@ final class GridSearch {
 
     boolean isHex() { return !textMode; }
 
-    /**
-     * Installs the compiled query and reports whether the bytes or mode changed.
-     * Equal bytes in the same mode keep the current hit. A change clears it and
-     * lets the caller invalidate paint coverage before aborting the walk.
-     */
-    boolean updateQuery(String text, boolean hex, Charset charset) {
+    /** Equal bytes in the same mode keep the confirmed hit and any pending search. */
+    void updateQuery(String text, boolean hex, Charset charset) {
         String nextQuery = text == null ? "" : text;
         boolean nextText = !hex;
         byte[] next = compile(nextQuery, hex, charset);
-        if (nextText == textMode && Arrays.equals(next, needle)) {
-            query = nextQuery;
-            return false;
-        }
         query = nextQuery;
+        if (nextText == textMode && Arrays.equals(next, needle)) return;
         textMode = nextText;
         needle = next;
-        clearCurrentHit();
-        return true;
+        resetMatches();
+        repaint.run();
     }
 
     void setBudget(int budget) { this.budget = Math.max(1, budget); }
@@ -79,9 +79,6 @@ final class GridSearch {
 
     long getCurrentHit() { return currentHit; }
 
-    /** Read-only bytes for paint matching and its identity-based cache key. */
-    byte[] needle() { return needle; }
-
     private byte[] compile(String text, boolean hex, Charset charset) {
         if (hex) return RecordSearch.parseHex(text);
         if (text.isEmpty()) return null;
@@ -89,7 +86,20 @@ final class GridSearch {
         return encoded == null || encoded.length == 0 ? null : encoded;
     }
 
-    void clearCurrentHit() { currentHit = -1; }
+    void widthChanged() {
+        abortSearch();
+        currentHit = -1;
+    }
+
+    void resetMatches() {
+        currentHit = -1;
+        paintMatches.hitRow = Long.MIN_VALUE;
+        abortSearch();
+    }
+
+    PaintHit paintHit(long index, WrapLayout layout) { return paintMatches.paintHit(index, layout); }
+
+    int paintSpan() { return paintMatches.hitCovered.length; }
 
     void abortSearch() {
         runId++;
@@ -119,6 +129,65 @@ final class GridSearch {
         if (anchor < 0) return session.size() - 1;
         if (anchor == currentHit) return anchor - 1;
         return anchor;
+    }
+
+    /** Coverage is computed on demand for a single logical row. */
+    private final class PaintMatches {
+        private long hitRow = Long.MIN_VALUE;
+        private long hitRevision = -1;
+        private byte[] hitNeedle;
+        private int hitWidth;
+        private boolean[] hitCovered = new boolean[0];
+
+        PaintHit paintHit(long index, WrapLayout layout) {
+            if (index < 0 || needle == null || needle.length == 0) return PaintHit.NONE;
+            long row = layout.row(index);
+            if (coversCurrent(index, row, layout)) return PaintHit.CURRENT;
+            if (!cached(row, layout.width())) {
+                fillHits(row, layout);
+            }
+            int column = layout.column(index);
+            return column < hitCovered.length && hitCovered[column] ? PaintHit.OTHER : PaintHit.NONE;
+        }
+
+        private boolean cached(long row, int width) {
+            return hitRow == row && hitRevision == session.revision() && hitNeedle == needle && hitWidth == width;
+        }
+
+        private boolean coversCurrent(long index, long row, WrapLayout layout) {
+            return currentHit >= 0 && index >= currentHit && index - currentHit < needle.length
+                    && row == layout.row(currentHit) && matchesForPaint(layout.width(), needle, currentHit);
+        }
+
+        private void fillHits(long row, WrapLayout layout) {
+            hitRow = row;
+            hitRevision = session.revision();
+            hitNeedle = needle;
+            hitWidth = layout.width();
+            long start = layout.index(row, 0, session.size());
+            if (start < 0) {
+                hitCovered = new boolean[0];
+                return;
+            }
+            int width = layout.width();
+            byte[] queryBytes = needle;
+            int length = (int) Math.min(width, session.size() - start);
+            boolean[] covered = new boolean[length];
+            for (int column = 0; column <= length - queryBytes.length; column++) {
+                if (matchesForPaint(width, queryBytes, start + column)) {
+                    Arrays.fill(covered, column, column + queryBytes.length, true);
+                }
+            }
+            hitCovered = covered;
+        }
+
+        private boolean matchesForPaint(int width, byte[] queryBytes, long start) {
+            try {
+                return RecordSearch.startsAt(session, width, queryBytes, start);
+            } catch (UncheckedIOException e) {
+                return false;
+            }
+        }
     }
 
     private final class Run {
