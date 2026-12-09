@@ -185,28 +185,28 @@ public final class ReviewApp {
         file.addSeparator();
         action(file, "閉じる", KeyEvent.VK_W, shortcut, this::closeActive, true);
         action(edit, "元に戻す", KeyEvent.VK_Z, shortcut, () -> {
-            if (current != null) current.grid.history(false);
+            if (current != null) current.grid.edits().history(false);
         }, true);
         action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, () -> {
-            if (current != null) current.grid.history(true);
+            if (current != null) current.grid.edits().history(true);
         }, true);
         action(edit, "コピー", KeyEvent.VK_C, shortcut, () -> {
-            if (current != null) current.grid.copy();
+            if (current != null) current.grid.edits().copy();
         }, true);
         action(edit, "貼り付け", KeyEvent.VK_V, shortcut, () -> {
-            if (current != null) current.grid.paste();
+            if (current != null) current.grid.edits().paste();
         }, true);
         action(edit, "検索欄へ移動", KeyEvent.VK_F, shortcut, this::focusSearch, true);
         JMenuItem insertRow = edit.add(new RowShortcutMenuItem("行を挿入"));
         insertRow.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, shortcut | InputEvent.SHIFT_DOWN_MASK));
         insertRow.addActionListener(e -> {
-            if (current != null) current.grid.insertRecord();
+            if (current != null) current.grid.edits().insertRecord();
         });
         documentActions.add(insertRow);
         JMenuItem deleteRecord = edit.add(new RowShortcutMenuItem("レコードを削除"));
         deleteRecord.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, shortcut));
         deleteRecord.addActionListener(e -> {
-            if (current != null) current.grid.deleteRecord();
+            if (current != null) current.grid.edits().deleteRecord();
         });
         documentActions.add(deleteRecord);
         this.deleteRecordItem = deleteRecord;
@@ -638,7 +638,7 @@ public final class ReviewApp {
         reserveCtrlTab(grid);
         FileDrop.install(grid, this::openDropped);
         FileDrop.install(grid.rowHeader(), this::openDropped);
-        grid.setNotice(this::showPasteNotice);
+        grid.edits().setNotice(this::showPasteNotice);
         grid.setColumnNamePrompter((column, currentName) -> dialogs.editColumnName(column + 1, currentName));
         grid.setFonts(fonts);
         grid.applyDisplay(display);

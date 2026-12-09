@@ -7,7 +7,7 @@
 1. [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) がファイル、OSクリップボード、ウィンドウの接点を持つ。ファイルを開くと読み取り元とクリップボードを渡してセッションを生成する。テストではこの2つを差し替えられる。
 2. [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) が選択を持ち、[GridInput](../src/main/java/jp/recordhex/ui/GridInput.java) に入力を委譲する。入力中の1桁は `GridInput` が持つ。`4_` の段階では描画だけを更新する。次に `1` を押すと論理バイト位置と `0x41` をセッションに渡す。この境界が、入力取消でUndo履歴が増えるのを防ぐ。
 3. [EditSession](../src/main/java/jp/recordhex/core/EditSession.java) が現在値を調べ、値が変わるときだけ [EditCommand](../src/main/java/jp/recordhex/core/EditCommand.java) を適用して履歴に積む。表示用の読み出しでは、変更済みの値を優先し、その他は [ByteSource](../src/main/java/jp/recordhex/core/ByteSource.java) から取得する。ファイルはブロック単位で読む。
-4. Undo時はセッションがコマンドを逆適用し、対象のバイト位置を返す。グリッドはそこを再表示する。この流れは、GUIのキー操作からもヘッドレステストからも通る。
+4. Undo 時は `GridEdits` がセッションにコマンドの逆適用を依頼する。セッションは対象のバイト位置を返し、グリッドはそこを再表示する。この流れは、GUIのキー操作からもヘッドレステストからも通る。
 
 ## 画面の行とファイル位置
 
@@ -28,7 +28,7 @@
 
 [GridMetrics](../src/main/java/jp/recordhex/ui/GridMetrics.java) が、Hex 2桁、代表的なプレビュー字形、見出し番号、余白と罫線をもとに全データ列共通の幅を決める。[GlyphText](../src/main/java/jp/recordhex/ui/GlyphText.java) が主フォントと代替フォントを同じ規則で選ぶため、幅の計測、描画、IME キャレットの前進幅が揃う。描画は各段の余白内でクリップする。2段表示では上段に文字、下段に Hex を描き、クリック判定と入力枠に共通の段境界を使う。入力枠は文字の描画後に対象段の内側へ引く。Hex のみの表示では Swing のフォーカス枠とその余白を使う。
 
-[GridPreview](../src/main/java/jp/recordhex/ui/GridPreview.java) は論理行番号をキーに [RecordText](../src/main/java/jp/recordhex/core/RecordText.java) の結果を1行分だけ保持する。読めないバイトを境に読める連続区間を復号し、読めない位置と文字の継続位置は空欄にする。別の論理行を表示するとキャッシュを入れ替える。文字コードや W の変更、バイト編集、貼り付け、履歴操作、行の挿入・削除で `HexGrid` が従来のタイミングで無効化する。
+[GridPreview](../src/main/java/jp/recordhex/ui/GridPreview.java) は論理行番号をキーに [RecordText](../src/main/java/jp/recordhex/core/RecordText.java) の結果を1行分だけ保持する。読めないバイトを境に読める連続区間を復号し、読めない位置と文字の継続位置は空欄にする。別の論理行を表示するとキャッシュを入れ替える。文字コードや W の変更、バイト編集、貼り付け、履歴操作、行の挿入・削除で無効化する。貼り付け・履歴操作・行編集では `GridEdits` がグリッドに無効化を依頼する。
 
 ### 寸法変更時の表示位置と選択
 
@@ -41,6 +41,12 @@
 寸法適用時の `restoreAfterResize` は、`applyPendingView` の後に `selection.restore(saved)` を呼ぶ。表示位置が保留のままでも、同じ回で選択を復元する。`queueRestore` が予約した遅延処理では、保留していた表示位置を適用できた場合にだけ、その処理で退避した選択を復元する。
 
 W を変更する際は、`HexGrid.rewrap` が旧 `WrapLayout` で選択中のバイト位置を求める。新しい幅と仮想窓を適用した後、新しい `WrapLayout` で同じバイトを再表示する。
+
+## グリッドの編集操作
+
+[GridEdits](../src/main/java/jp/recordhex/ui/GridEdits.java) はタブのコピー、貼り付け、Undo／Redo、行挿入・削除を受け持つ。JTable のキー割り当ては `HexGrid` にあり、メニューと同じ `GridEdits` を呼ぶ。各操作は同じタブの `EditSession` に一度だけ渡す。比較基準と履歴はセッションが管理し、保存後も同じ編集経路を使う。
+
+`HexGrid` は `Host` を通じて現在のレコード長と論理選択を操作時に渡す。未確定入力の取消、プレビュー・検索の無効化、仮想行窓と寸法の反映、位置の表示、選択解除、再描画もグリッド経由で行う。貼り付けは選択の左上を取得してから未確定入力を取り消し、セッションへの適用後にプレビューと状態表示を更新して結果を通知する。Undo／Redo は入力取消とプレビューの無効化を先に行い、履歴適用後にサイズと対象位置を反映する。行挿入・削除は入力取消の後に対象行を取得し、操作後は検索、サイズ、キャレットの順に反映する。全バイトを削除したときは窓外のキャレットと表の選択も解除する。
 
 ## 矩形貼り付けの実装例
 

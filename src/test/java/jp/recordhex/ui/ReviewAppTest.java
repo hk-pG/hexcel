@@ -370,12 +370,12 @@ class ReviewAppTest {
 
             first.reveal(0);
             first.changeSelection(0, 0, false, false);
-            first.copy();
+            first.edits().copy();
             app.select(1);
             HexGrid second = app.grid();
             second.reveal(0);
             second.changeSelection(0, 0, false, false);
-            second.paste();
+            second.edits().paste();
             assertEquals(0x41, app.session().get(0));
             assertEquals(0x41, app.sessionAt(0).get(0));
             assertTrue(app.session().changed(0));
