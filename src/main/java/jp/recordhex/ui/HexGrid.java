@@ -2,17 +2,16 @@ package jp.recordhex.ui;
 
 import jp.recordhex.core.EditSession;
 import jp.recordhex.core.PasteResult;
-import jp.recordhex.core.RecordText;
 import jp.recordhex.core.RowWindow;
 import jp.recordhex.core.SavedLayout;
 import jp.recordhex.core.TextCommit;
 import jp.recordhex.core.WrapLayout;
+import jp.recordhex.ui.GridCellRenderer.CellState;
+import jp.recordhex.ui.GridCellRenderer.Frame;
 import jp.recordhex.ui.GridSearch.PaintHit;
 import jp.recordhex.ui.GridViewState.Axis;
 import jp.recordhex.ui.GridViewState.Selection;
 
-import java.awt.Color;
-import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -32,7 +31,6 @@ import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.text.AttributedCharacterIterator;
 import java.text.CharacterIterator;
-import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
@@ -57,8 +55,7 @@ final class HexGrid extends JTable {
     private String composition = "";
     private long compositionIndex = -1;
     private boolean suppressCommit;
-    private long cachedRow = Long.MIN_VALUE;
-    private String[] cachedPreview = new String[0];
+    private final GridPreview preview;
     private Consumer<PasteResult> notice = result -> {
     };
     private final InputMethodRequests inputMethodRequests = new CharacterInput();
@@ -277,6 +274,7 @@ final class HexGrid extends JTable {
         // JTable installed the header returned by createDefaultTableHeader during construction.
         defaultColumnHeader = (GridColumnHeader) getTableHeader();
         this.session = session;
+        preview = new GridPreview(session);
         search = new GridSearch(session, () -> layout == null ? 0 : layout.width(), this::reveal, this::repaint);
         this.charset = Objects.requireNonNull(charset);
         this.onChange = onChange;
@@ -289,7 +287,7 @@ final class HexGrid extends JTable {
         applyPalette(palette);
         getTableHeader().setResizingAllowed(false);
         getTableHeader().setReorderingAllowed(false);
-        setDefaultRenderer(Object.class, new CellRenderer());
+        setDefaultRenderer(Object.class, new GridCellRenderer(this::cellState));
         defaultColumnHeader.installMenu();
         rewrap(width);
         addPropertyChangeListener("font", event -> refreshMetrics(getFont(), metrics.headingFont()));
@@ -422,7 +420,7 @@ final class HexGrid extends JTable {
     void setCharset(Charset charset) {
         this.charset = Objects.requireNonNull(charset);
         clearComposition();
-        invalidatePreview();
+        preview.invalidate();
         if (!hexSearch()) setSearch(searchQuery(), false);
         repaint();
     }
@@ -431,12 +429,7 @@ final class HexGrid extends JTable {
     String previewAt(int row, int col) {
         long index = indexAt(row, col);
         if (index < 0) return "";
-        long logical = window.logical(row);
-        if (cachedRow != logical) {
-            cachedPreview = decodeRow(logical);
-            cachedRow = logical;
-        }
-        return col < cachedPreview.length ? cachedPreview[col] : "";
+        return preview.at(window.logical(row), col, layout, charset);
     }
 
     String composition() { return composition; }
@@ -485,7 +478,7 @@ final class HexGrid extends JTable {
         Font dataFont = metrics == null ? null : metrics.dataFont();
         Font headingFont = metrics == null ? null : metrics.headingFont();
         updateGeometry(resolveMetrics(dataFont, headingFont), true, anchor);
-        invalidatePreview();
+        preview.invalidate();
         laidOutBytes = session.size();
     }
 
@@ -505,7 +498,7 @@ final class HexGrid extends JTable {
                 try {
                     return HexFormat.of().withUpperCase().toHexDigits(session.get(index));
                 } catch (UncheckedIOException e) {
-                    return "!";
+                    return GridCellRenderer.UNREADABLE;
                 }
             }
         });
@@ -758,7 +751,7 @@ final class HexGrid extends JTable {
         } else {
             cancelInput();
             session.overwrite(index, (byte) ((high << 4) | digit));
-            invalidatePreview();
+            preview.invalidate();
             if (index < session.size() - 1) reveal(index + 1);
             onChange.run();
         }
@@ -767,7 +760,7 @@ final class HexGrid extends JTable {
 
     void history(boolean forward) {
         cancelInput();
-        invalidatePreview();
+        preview.invalidate();
         long index = forward ? session.redo() : session.undo();
         adoptSize();
         if (session.size() == 0) {
@@ -797,7 +790,7 @@ final class HexGrid extends JTable {
         if (originRow < 0 || originColumn < 0) return;
         cancelInput();
         PasteResult result = session.paste(originRow, originColumn, layout.width());
-        invalidatePreview();
+        preview.invalidate();
         repaint();
         onChange.run();
         if (result.message() != null) notice.accept(result);
@@ -849,7 +842,7 @@ final class HexGrid extends JTable {
         } else {
             reveal(target);
         }
-        invalidatePreview();
+        preview.invalidate();
         repaint();
         onChange.run();
     }
@@ -861,7 +854,7 @@ final class HexGrid extends JTable {
         // Clear JTable's per-row size cache after changes to the model's row count.
         super.setRowHeight(metrics.rowHeight());
         laidOutBytes = session.size();
-        invalidatePreview();
+        preview.invalidate();
         viewState.getSelectionState().discardRetainedSelection();
         ((AbstractTableModel) getModel()).fireTableDataChanged();
         updateGeometry(metrics.withRecordCount(recordCount()), false, -1);
@@ -907,141 +900,33 @@ final class HexGrid extends JTable {
         search.abortSearch();
     }
 
-    private Color cellBackground(JTable table, boolean selected, long index, String shown) {
+    private CellState cellState(int row, int column, boolean tableFocused) {
+        long index = indexAt(row, column);
         PaintHit hit = search.paintHit(index, layout);
-        return palette.background(table.getBackground(), inputAt(index), selected, index < 0,
-                hit == PaintHit.CURRENT, hit == PaintHit.OTHER, changedAt(index), "FF".equals(shown));
+        boolean input = inputAt(index);
+        boolean changed = index >= 0 && session.changed(index);
+        String text = characterLine(index, row, column);
+        return new CellState(metrics, palette, previewVisible, text, input, index < 0, hit, changed,
+                inputFrame(index, tableFocused));
     }
 
-    /** Input, including an uncommitted nibble or an IME composition, outranks every other color. */
     private boolean inputAt(long index) {
-        return index >= 0 && (index == pendingIndex || composingAt(index));
+        return index >= 0 && (index == pendingIndex
+                || (index == compositionIndex && !composition.isEmpty()));
     }
 
-    private boolean composingAt(long index) {
-        return index == compositionIndex && !composition.isEmpty();
-    }
-
-    private boolean changedAt(long index) {
-        return index >= 0 && session.changed(index);
-    }
-
-    /**
-     * Thin frame around the half of {@code index} that receives input. Same input detection as typing
-     * ({@link #characterEntry}) and same edit target as {@link #selectedIndex()}; only when the grid
-     * has input focus, preview is on, and the target cell is actually shown.
-     */
-    boolean frameOn(JTable table, long index) {
-        return previewVisible && (table.hasFocus() || focused)
-                && index >= 0 && index == selectedIndex();
+    /** The frame follows the same edit target and input mode as typing. */
+    private Frame inputFrame(long index, boolean tableFocused) {
+        if (!previewVisible || !(tableFocused || focused) || index < 0 || index != selectedIndex())
+            return Frame.NONE;
+        return characterEntry ? Frame.CHARACTER : Frame.HEX;
     }
 
     private String characterLine(long index, int row, int col) {
-        if (showsComposition(index)) return composition;
+        if (index >= 0 && index == selectedIndex() && !composition.isEmpty()) return composition;
         if (previewVisible && index >= 0) return previewAt(row, col);
         return "";
     }
-
-    private boolean showsComposition(long index) {
-        return index >= 0 && index == selectedIndex() && !composition.isEmpty();
-    }
-
-    private static String shownText(Object value) {
-        return value == null ? "" : value.toString();
-    }
-
-    private static String unreadableTip(Object value) {
-        return "!".equals(value) ? "ファイルを読み取れません" : null;
-    }
-
-    private final class CellRenderer extends DefaultTableCellRenderer {
-        private String characterText = "";
-        private String hexText = "";
-        private boolean frameShown;
-        private boolean frameTop;
-
-        public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
-                boolean focus, int row, int col) {
-            super.getTableCellRendererComponent(table, value, selected, focus, row, col);
-            if (table.getFont() != null) setFont(table.getFont());
-            // The native renderer border paints after paintComponent. In preview mode the input
-            // frame is the only focus border, so a Look and Feel cannot paint over either line.
-            if (previewVisible) setBorder(null);
-            setHorizontalAlignment(CENTER);
-            long index = indexAt(row, col);
-            String shown = shownText(value);
-            Color background = cellBackground(table, selected, index, shown);
-            setBackground(background);
-            setForeground(palette == GridPalette.LIGHT && background.equals(table.getBackground())
-                    ? table.getForeground()
-                    : palette.INK());
-            setToolTipText(unreadableTip(value));
-            hexText = shown;
-            characterText = characterLine(index, row, col);
-            frameShown = frameOn(table, index);
-            frameTop = characterEntry;
-            setText("");
-            return this;
-        }
-
-        @Override
-        protected void paintComponent(java.awt.Graphics g) {
-            super.paintComponent(g);
-            Rectangle cell = new Rectangle(0, 0, getWidth(), getHeight());
-            if (!previewVisible) {
-                metrics.paintData(g, hexText, cell, palette.hexInk(hexText, getForeground()), false);
-                return;
-            }
-            Rectangle top = metrics.previewBand(cell, true);
-            Rectangle bottom = metrics.previewBand(cell, false);
-            metrics.paintData(g, characterText, top, getForeground(), true);
-            metrics.paintData(g, hexText, bottom, palette.hexInk(hexText, getForeground()), true);
-            if (frameShown) drawFrame(g, frameTop ? top : bottom);
-        }
-
-        /** One-pixel ring inside the input-receiving band, clear of text and grid lines. */
-        private void drawFrame(java.awt.Graphics g, Rectangle band) {
-            int inset = GridMetrics.FRAME_INSET;
-            g.setColor(palette.INPUT_FRAME());
-            int bottomInset = frameTop ? 0 : inset;
-            g.drawRect(band.x + inset, band.y + inset, band.width - 2 * inset - 1,
-                    band.height - inset - bottomInset - 1);
-        }
-    }
-
-    private String[] decodeRow(long logical) {
-        long start = layout.index(logical, 0, session.size());
-        if (start < 0) return new String[0];
-        int length = (int) Math.min(layout.width(), session.size() - start);
-        byte[] bytes = new byte[length];
-        boolean[] readable = new boolean[length];
-        for (int i = 0; i < length; i++) {
-            try {
-                bytes[i] = session.get(start + i);
-                readable[i] = true;
-            } catch (UncheckedIOException e) {
-                readable[i] = false;
-            }
-        }
-        String[] cells = new String[length];
-        Arrays.fill(cells, "");
-        int i = 0;
-        while (i < length) {
-            if (!readable[i]) {
-                i++;
-                continue;
-            }
-            int end = i + 1;
-            while (end < length && readable[end])
-                end++;
-            String[] part = RecordText.preview(Arrays.copyOfRange(bytes, i, end), charset);
-            System.arraycopy(part, 0, cells, i, part.length);
-            i = end;
-        }
-        return cells;
-    }
-
-    private void invalidatePreview() { cachedRow = Long.MIN_VALUE; }
 
     private void clearComposition() {
         boolean active = !composition.isEmpty() || compositionIndex >= 0;
@@ -1090,7 +975,7 @@ final class HexGrid extends JTable {
         long index = selectedIndex();
         if (index < 0) return;
         TextCommit result = session.commitText(index, layout.width(), charset, text);
-        invalidatePreview();
+        preview.invalidate();
         if (result.status() == TextCommit.Status.REJECTED) return;
         if (result.byteLength() > 0) {
             long next = index + result.byteLength();
