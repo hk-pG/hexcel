@@ -1,13 +1,11 @@
 package jp.recordhex.ui;
 
 import jp.recordhex.core.EditSession;
-import jp.recordhex.core.PasteResult;
 import jp.recordhex.core.RowWindow;
 import jp.recordhex.core.SavedLayout;
 import jp.recordhex.core.WrapLayout;
 import jp.recordhex.ui.GridCellRenderer.CellState;
 import jp.recordhex.ui.GridSearch.PaintHit;
-import jp.recordhex.ui.GridViewState.Axis;
 import jp.recordhex.ui.GridViewState.Selection;
 
 import java.awt.Container;
@@ -30,13 +28,11 @@ import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
 import java.util.SortedMap;
-import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.table.*;
 
 final class HexGrid extends JTable {
     private final EditSession session;
-    private final Runnable onChange;
     private final GridRowHeader rowHeader = new GridRowHeader(this);
     private WrapLayout layout;
     private RowWindow window;
@@ -45,8 +41,7 @@ final class HexGrid extends JTable {
     private Charset charset = charset("MS932");
     private final GridPreview preview;
     private final GridInput input;
-    private Consumer<PasteResult> notice = result -> {
-    };
+    private final GridEdits edits;
     private GridMetrics metrics;
     private final GridScrolling scrolling = new GridScrolling(new GridScrolling.Host() {
         @Override
@@ -265,7 +260,6 @@ final class HexGrid extends JTable {
         preview = new GridPreview(session);
         search = new GridSearch(session, () -> layout == null ? 0 : layout.width(), this::reveal, this::repaint);
         this.charset = Objects.requireNonNull(charset);
-        this.onChange = onChange;
         input = new GridInput(session, new GridInput.Host() {
             @Override
             public long selectedIndex() { return HexGrid.this.selectedIndex(); }
@@ -305,6 +299,37 @@ final class HexGrid extends JTable {
             @Override
             public void dataChanged() { onChange.run(); }
         });
+        edits = new GridEdits(session, new GridEdits.Host() {
+            @Override
+            public Selection selection() { return HexGrid.this.selection(); }
+
+            @Override
+            public int recordWidth() { return layout.width(); }
+
+            @Override
+            public void cancelInput() { HexGrid.this.cancelInput(); }
+
+            @Override
+            public void invalidatePreview() { preview.invalidate(); }
+
+            @Override
+            public void resetSearchMatches() { search.resetMatches(); }
+
+            @Override
+            public void adoptSize() { HexGrid.this.adoptSize(); }
+
+            @Override
+            public void clearLogicalSelection() {
+                viewState.getSelectionState().clearOffscreenCaret();
+                HexGrid.this.clearSelection();
+            }
+
+            @Override
+            public void reveal(long index) { HexGrid.this.reveal(index); }
+
+            @Override
+            public void repaint() { HexGrid.this.repaint(); }
+        }, onChange);
         enableInputMethods(true);
         enableEvents(java.awt.AWTEvent.INPUT_METHOD_EVENT_MASK);
         setAutoResizeMode(AUTO_RESIZE_OFF);
@@ -338,10 +363,10 @@ final class HexGrid extends JTable {
         bind(KeyStroke.getKeyStroke("UP"), "previous-record", () -> moveRow(-1));
         bind(KeyStroke.getKeyStroke("PAGE_DOWN"), "page-next", () -> moveRow(scrolling.pageRows()));
         bind(KeyStroke.getKeyStroke("PAGE_UP"), "page-previous", () -> moveRow(-scrolling.pageRows()));
-        bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK), "copy-region", this::copy);
-        bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.CTRL_DOWN_MASK), "paste-region", this::paste);
-        bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.META_DOWN_MASK), "copy-region-meta", this::copy);
-        bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.META_DOWN_MASK), "paste-region-meta", this::paste);
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK), "copy-region", edits::copy);
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.CTRL_DOWN_MASK), "paste-region", edits::paste);
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.META_DOWN_MASK), "copy-region-meta", edits::copy);
+        bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.META_DOWN_MASK), "paste-region-meta", edits::paste);
         // These listeners live with the table. GridViewState detaches its listener on viewport changes.
         addMouseWheelListener(scrolling::scrollWheel);
         addHierarchyListener(event -> {
@@ -432,9 +457,7 @@ final class HexGrid extends JTable {
         super.unconfigureEnclosingScrollPane();
     }
 
-    void setNotice(Consumer<PasteResult> notice) {
-        this.notice = notice;
-    }
+    GridEdits edits() { return edits; }
 
     Charset charset() { return charset; }
 
@@ -741,93 +764,9 @@ final class HexGrid extends JTable {
 
     void input(int digit) { input.input(digit); }
 
-    void history(boolean forward) {
-        cancelInput();
-        preview.invalidate();
-        long index = forward ? session.redo() : session.undo();
-        adoptSize();
-        if (session.size() == 0) {
-            viewState.getSelectionState().clearOffscreenCaret();
-            clearSelection();
-        } else {
-            reveal(index);
-        }
-        repaint();
-        onChange.run();
-    }
-
-    void copy() {
-        Selection selected = selection();
-        Axis rows = selected.rows();
-        Axis columns = selected.columns();
-        if (rows.first() < 0 || columns.first() < 0) return;
-        session.copyRegion(rows.first(), (int) columns.first(), (int) (rows.last() - rows.first() + 1),
-                (int) (columns.last() - columns.first() + 1), layout.width());
-    }
-
-    /** Pastes once at the top-left of the selection. Discards an uncommitted nibble first. */
-    void paste() {
-        Selection selected = selection();
-        long originRow = selected.rows().first();
-        int originColumn = (int) selected.columns().first();
-        if (originRow < 0 || originColumn < 0) return;
-        cancelInput();
-        PasteResult result = session.paste(originRow, originColumn, layout.width());
-        preview.invalidate();
-        repaint();
-        onChange.run();
-        if (result.message() != null) notice.accept(result);
-    }
-
-    /**
-     * Inserts one record of the current width below the cursor row.
-     * The cursor row is the row of the cell hex input would edit, which is the top of a
-     * rectangular selection. An empty file gains its first row. An uncommitted nibble or IME
-     * composition is discarded first. A non-empty file with no selected cell is left unchanged.
-     */
-    void insertRecord() {
-        cancelInput();
-        long afterRow = -1;
-        if (session.size() > 0) {
-            afterRow = selection().rows().first();
-            if (afterRow < 0) return;
-        }
-        long caret = session.insertRecord(afterRow, layout.width());
-        search.resetMatches();
-        adoptSize();
-        reveal(caret);
-        onChange.run();
-    }
-
     /** True when a cell or logical row is selected on a non-empty file. */
     boolean hasLogicalSelection() {
         return session.size() > 0 && selectedIndex() >= 0;
-    }
-
-    /**
-     * Deletes whole rows covered by the current selection at the current width, as one undo step.
-     * 1 cell -> its row; rectangular -> all rows from top to bottom edge, regardless of columns.
-     * An uncommitted nibble or IME composition is cancelled first. Rectangle selection is cleared.
-     * Afterwards the caret moves to column 0 of the original first removed row if a following
-     * record remains, else column 0 of the last remaining row; an empty file clears selection.
-     */
-    void deleteRecord() {
-        cancelInput();
-        if (session.size() == 0) return;
-        Axis rows = selection().rows();
-        if (rows.first() < 0) return;
-        long target = session.deleteRecords(rows.first(), rows.last(), layout.width());
-        search.resetMatches();
-        adoptSize();
-        if (target < 0) {
-            viewState.getSelectionState().clearOffscreenCaret();
-            clearSelection();
-        } else {
-            reveal(target);
-        }
-        preview.invalidate();
-        repaint();
-        onChange.run();
     }
 
     /** Rebuilds the row window after a splice. Byte positions stay with WrapLayout. */

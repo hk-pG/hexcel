@@ -274,9 +274,9 @@ class ThemeTest {
                     assertEquals(GridPalette.DARK.BACKGROUND(), app.scrollAt(i).getViewport().getBackground());
                 }
                 app.select(0);
-                first.history(false);
+                first.edits().history(false);
                 assertEquals(0, session.get(0));
-                first.history(true);
+                first.edits().history(true);
                 assertEquals(42, session.get(0));
                 app.openSource(ByteSource.of(new byte[8]), null, "three");
                 assertSame(GridPalette.DARK, app.grid().palette());

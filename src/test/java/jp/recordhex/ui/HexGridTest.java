@@ -53,7 +53,7 @@ class HexGridTest {
             grid.setPreviewVisible(true);
             assertEquals(6, grid.selectedIndex());
             assertEquals("B", grid.previewAt(1, 2));
-            grid.history(false);
+            grid.edits().history(false);
             assertFalse(session.dirty());
         });
     }
@@ -123,10 +123,10 @@ class HexGridTest {
             press(grid, KeyStroke.getKeyStroke('a'));
             assertEquals(4, grid.selectedIndex());
             assertEquals(0x4a, session.get(3));
-            grid.history(false);
+            grid.edits().history(false);
             assertEquals(3, grid.selectedIndex());
             assertFalse(session.dirty());
-            grid.history(true);
+            grid.edits().history(true);
             assertEquals(0x4a, session.get(3));
             press(grid, KeyStroke.getKeyStroke('9'));
             grid.changeSelection(1, 2, false, false);
@@ -154,7 +154,7 @@ class HexGridTest {
             press(grid, KeyStroke.getKeyStroke('F'));
             press(grid, KeyStroke.getKeyStroke('F'));
             grid.reveal(0);
-            grid.history(false);
+            grid.edits().history(false);
             assertEquals(last, grid.selectedIndex());
             assertEquals((byte) last, session.get(last));
             grid.rewrap(3000);
@@ -173,7 +173,7 @@ class HexGridTest {
             var notices = new ArrayList<PasteResult>();
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
-            grid.setNotice(notices::add);
+            grid.edits().setNotice(notices::add);
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             assertTrue(grid.getCellSelectionEnabled());
@@ -187,13 +187,13 @@ class HexGridTest {
             grid.changeSelection(1, 2, false, true);
             assertTrue(grid.isCellSelected(0, 1) && grid.isCellSelected(1, 2));
             assertFalse(grid.isCellSelected(0, 0) || grid.isCellSelected(1, 3));
-            grid.copy();
+            grid.edits().copy();
             assertEquals("11\t22\n55\t66", text(clipboard));
 
             clipboard.setContents(new StringSelection("AA\tBB\tGG"), null);
             press(grid, KeyStroke.getKeyStroke('4'));
             assertEquals("4_", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
-            grid.paste();
+            grid.edits().paste();
             assertEquals("1行3列の値が不正です: GG", notices.get(0).message());
             assertArrayEquals(data, bytes(session));
             assertFalse(session.dirty());
@@ -208,26 +208,26 @@ class HexGridTest {
             assertEquals((byte) 0xcc, session.get(5));
             assertEquals((byte) 0x66, session.get(6));
             assertFalse(session.changed(6));
-            grid.history(false);
+            grid.edits().history(false);
             assertArrayEquals(data, bytes(session));
             assertEquals(-1L, session.undo());
 
             grid.changeSelection(0, 0, false, false);
             press(grid, KeyStroke.getKeyStroke("shift DOWN"));
             press(grid, KeyStroke.getKeyStroke("shift RIGHT"));
-            grid.copy();
+            grid.edits().copy();
             assertEquals("00\t11\n44\t55", text(clipboard));
 
             grid.changeSelection(1, 2, false, false);
             grid.changeSelection(0, 1, false, true);
             clipboard.setContents(new StringSelection("0A\t0B\r\n0C\t0D\r\n"), null);
-            grid.paste();
+            grid.edits().paste();
             assertEquals((byte) 0x0a, session.get(1));
             assertEquals((byte) 0x0b, session.get(2));
             assertEquals((byte) 0x0c, session.get(5));
             assertEquals((byte) 0x0d, session.get(6));
             assertEquals(0, session.get(0));
-            grid.history(false);
+            grid.edits().history(false);
             assertArrayEquals(data, bytes(session));
         });
     }
@@ -245,21 +245,21 @@ class HexGridTest {
             var notices = new ArrayList<PasteResult>();
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
-            grid.setNotice(notices::add);
+            grid.edits().setNotice(notices::add);
             long last = huge.size() - 1;
             grid.reveal(last);
-            grid.copy();
+            grid.edits().copy();
             assertEquals(HexFormat.of().withUpperCase().toHexDigits((byte) last), text(clipboard));
 
             grid.rewrap(4);
             grid.reveal(2);
             clipboard.setContents(new StringSelection("AB\tCD\tEF"), null);
-            grid.paste();
+            grid.edits().paste();
             assertEquals("レコードの右端を超えた部分を切り捨てました。", notices.get(0).message());
             assertEquals((byte) 0xab, session.get(2));
             assertEquals((byte) 0xcd, session.get(3));
             assertEquals((byte) 4, session.get(4));
-            grid.history(false);
+            grid.edits().history(false);
             assertEquals((byte) 2, session.get(2));
             assertEquals((byte) 3, session.get(3));
             assertEquals(-1L, session.undo());
@@ -320,7 +320,7 @@ class HexGridTest {
             assertEquals((byte) 0xF0, session.get(0));
             assertEquals("\uFFFD", grid.previewAt(0, 0));
             assertEquals("FF", grid.getValueAt(0, 1));
-            grid.history(false);
+            grid.edits().history(false);
             assertEquals(ext, grid.previewAt(0, 0));
             assertEquals("", grid.previewAt(0, 1));
         });
@@ -343,7 +343,7 @@ class HexGridTest {
             assertEquals(2, session.get(2));
             assertEquals(2, grid.selectedIndex());
             assertEquals(1, changes[0]);
-            grid.history(false);
+            grid.edits().history(false);
             assertArrayEquals(data, bytes(session));
             assertEquals(0, grid.selectedIndex());
             assertEquals(-1L, session.undo());
@@ -367,7 +367,7 @@ class HexGridTest {
             assertEquals((byte) 0xF0, session.get(0));
             assertEquals((byte) 0xB7, session.get(3));
             assertEquals(4, session.get(4));
-            grid.history(false);
+            grid.edits().history(false);
             assertArrayEquals(data, bytes(session));
             assertEquals(-1L, session.undo());
 
@@ -480,7 +480,7 @@ class HexGridTest {
             press(grid, KeyStroke.getKeyStroke('4'));
             assertEquals("4_", grid.getValueAt(1, 0));
             assertFalse(session.dirty());
-            grid.insertRecord();
+            grid.edits().insertRecord();
             assertEquals(1, updates[0]);
             assertEquals(12, session.size());
             assertEquals(3, grid.getRowCount());
@@ -500,13 +500,13 @@ class HexGridTest {
                 assertFalse(session.changed(i));
             for (int i = 6; i < 12; i++)
                 assertTrue(session.changed(i));
-            grid.history(false);
+            grid.edits().history(false);
             assertEquals(2, grid.getRowCount());
             assertEquals(5, grid.selectedIndex());
             assertArrayEquals(initial, bytes(session));
             assertFalse(session.dirty());
             assertEquals(-1L, session.undo());
-            grid.history(true);
+            grid.edits().history(true);
             assertEquals(8, grid.selectedIndex());
             assertEquals(0x20, session.get(6));
         });
@@ -525,7 +525,7 @@ class HexGridTest {
             var metrics = grid.getFontMetrics(grid.getFont());
             assertTrue(height >= metrics.getHeight() * 2, height + " vs " + metrics.getHeight());
             grid.reveal(0);
-            grid.insertRecord();
+            grid.edits().insertRecord();
             assertEquals(3, grid.getRowCount());
             assertEquals(0x20, session.get(4));
             for (int row = 0; row < grid.getRowCount(); row++) {
@@ -551,7 +551,7 @@ class HexGridTest {
             EditSession empty = new EditSession(ByteSource.of(new byte[0]), new Clipboard("test"));
             HexGrid blank = new HexGrid(empty, 4, () -> {
             });
-            blank.insertRecord();
+            blank.edits().insertRecord();
             int blankHeight = blank.getRowHeight();
             assertTrue(blankHeight >= blank.getFontMetrics(blank.getFont()).getHeight() * 2);
             assertEquals(blankHeight, blank.getRowHeight(0));
@@ -573,7 +573,7 @@ class HexGridTest {
             assertArrayEquals(initial, bytes(session));
             grid.rewrap(4);
             grid.reveal(0);
-            grid.insertRecord();
+            grid.edits().insertRecord();
             assertEquals(12, session.size());
             assertArrayEquals(new byte[] {
                     0x11, 0x22, 0x33, 0x44, 0x20, 0x20, 0x20, 0x20, 0x55, 0x66, 0x77, (byte) 0x88
@@ -594,11 +594,11 @@ class HexGridTest {
                 assertEquals(changed[i], session.changed(i));
             grid.reveal(0);
             grid.clearSelection();
-            grid.insertRecord();
+            grid.edits().insertRecord();
             assertArrayEquals(inserted, bytes(session));
             grid.rewrap(3);
             grid.reveal(0);
-            grid.insertRecord();
+            grid.edits().insertRecord();
             assertEquals(15, session.size());
             assertEquals(0x20, session.get(3));
             assertEquals(0x11, session.get(0));
@@ -614,7 +614,7 @@ class HexGridTest {
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             assertEquals(0, grid.getRowCount());
-            grid.insertRecord();
+            grid.edits().insertRecord();
             assertEquals(1, grid.getRowCount());
             assertEquals(0, grid.selectedIndex());
             assertEquals(4, session.size());
@@ -622,18 +622,18 @@ class HexGridTest {
                 assertEquals(0x20, session.get(i));
                 assertTrue(session.changed(i));
             }
-            grid.insertRecord();
+            grid.edits().insertRecord();
             assertEquals(8, session.size());
             assertEquals(4, grid.selectedIndex());
-            grid.history(false);
-            grid.history(false);
+            grid.edits().history(false);
+            grid.edits().history(false);
             assertEquals(0, session.size());
             assertEquals(0, grid.getRowCount());
             assertFalse(session.dirty());
-            grid.history(true);
+            grid.edits().history(true);
             assertEquals(4, session.size());
             assertEquals(0, grid.selectedIndex());
-            grid.history(true);
+            grid.edits().history(true);
             assertEquals(8, session.size());
             assertEquals(4, grid.selectedIndex());
         });
@@ -668,7 +668,7 @@ class HexGridTest {
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.reveal(5); // middle row, any column
-            grid.deleteRecord();
+            grid.edits().deleteRecord();
             assertArrayEquals(new byte[] { 0x11, 0x22, 0x33, 0x44, 0x09, 0x0A }, bytes(session));
             // shifted-only bytes not changed
             for (int i = 0; i < session.size(); i++)
@@ -696,7 +696,7 @@ class HexGridTest {
             // rectangle rows 1..2, partial columns
             grid.changeSelection(1, 1, false, false);
             grid.changeSelection(2, 3, false, true);
-            grid.deleteRecord();
+            grid.edits().deleteRecord();
             // rows 1 and 2 removed; rows 0 and 3 remain
             assertArrayEquals(new byte[] { 1, 2, 3, 4, 13, 14, 15, 16 }, bytes(session));
             assertEquals(2, grid.getRowCount());
@@ -717,7 +717,7 @@ class HexGridTest {
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.reveal(8); // short final row (only 2 bytes)
-            grid.deleteRecord();
+            grid.edits().deleteRecord();
             assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 }, bytes(session));
             assertEquals(8, session.size());
             // tail deletion: last remaining row col 0
@@ -737,7 +737,7 @@ class HexGridTest {
             grid.doLayout();
             grid.changeSelection(0, 0, false, false);
             grid.changeSelection(1, 3, false, true); // rectangle all rows
-            grid.deleteRecord();
+            grid.edits().deleteRecord();
             assertEquals(0, session.size());
             assertEquals(0, grid.getRowCount());
             assertFalse(grid.hasLogicalSelection());
@@ -745,10 +745,10 @@ class HexGridTest {
             assertEquals(-1, grid.getSelectedColumn());
             assertEquals(-1, grid.selectedIndex());
             // undo restores, redo empties again
-            grid.history(false);
+            grid.edits().history(false);
             assertArrayEquals(initial, bytes(session));
             assertEquals(2, grid.getRowCount());
-            grid.history(true);
+            grid.edits().history(true);
             assertEquals(0, session.size());
             assertEquals(0, grid.getRowCount());
         });
@@ -767,11 +767,11 @@ class HexGridTest {
             // uncommitted hex digit on selected cell
             press(grid, KeyStroke.getKeyStroke('4'));
             assertEquals("4_", grid.getValueAt(1, 0));
-            grid.deleteRecord();
+            grid.edits().deleteRecord();
             // pending digit cancelled; no overwrite recorded; row 1 removed
             assertArrayEquals(new byte[] { 0x41, 0x42, 0x43, 0x44 }, bytes(session));
             // only the delete is on history; undo restores row, no overwrite undone first
-            grid.history(false);
+            grid.edits().history(false);
             assertArrayEquals(initial, bytes(session));
             // no extra history from cancelled digit
             assertFalse(session.dirty());
@@ -792,7 +792,7 @@ class HexGridTest {
             grid.reveal(0);
             composeIme(grid, "あ");
             assertEquals("あ", grid.composition());
-            grid.deleteRecord();
+            grid.edits().deleteRecord();
             assertEquals("", grid.composition()); // composition cancelled
             // composition not committed; only the selected row is removed
             assertArrayEquals(new byte[] { 0x45, 0x46, 0x47, 0x48 }, bytes(session));
@@ -811,7 +811,7 @@ class HexGridTest {
             grid.reveal(0);
             grid.setSearch("A", false);
             int rowsBefore = grid.getRowCount();
-            grid.deleteRecord();
+            grid.edits().deleteRecord();
             assertEquals(rowsBefore - 1, grid.getRowCount());
             assertEquals(4, session.size());
             // preview reflects new content
@@ -838,14 +838,14 @@ class HexGridTest {
             grid.setSearch("C", false);
             // delete row containing CCCC
             grid.reveal(8);
-            grid.deleteRecord();
+            grid.edits().deleteRecord();
             assertEquals(12, session.size());
             assertEquals(-1, grid.currentHit()); // stale hit cleared
             // content after delete no longer contains CCCC; DDDD shifted left to row 2
             String after = new String(bytes(session), java.nio.charset.StandardCharsets.US_ASCII);
             assertEquals("AAAABBBBDDDD", after);
             // undo restores; search still consistent with revision
-            grid.history(false);
+            grid.edits().history(false);
             assertEquals(16, session.size());
             assertEquals("CCCC",
                     new String(new byte[] { session.get(8), session.get(9), session.get(10), session.get(11) },
@@ -859,7 +859,7 @@ class HexGridTest {
             EditSession session = new EditSession(ByteSource.of(new byte[0]), new Clipboard("test"));
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
-            grid.deleteRecord();
+            grid.edits().deleteRecord();
             assertEquals(0, session.size());
             assertFalse(session.dirty());
             assertFalse(grid.hasLogicalSelection());
@@ -879,17 +879,17 @@ class HexGridTest {
             grid.reveal(1); // row0
             session.overwrite(5, (byte) 0x99); // overwritten retained byte
             grid.reveal(4); // row1
-            grid.deleteRecord();
+            grid.edits().deleteRecord();
             byte[] afterDelete = bytes(session);
             // undo restores bytes + marks, cursor to restored first row
-            grid.history(false);
+            grid.edits().history(false);
             assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, (byte) 0x99, 0x07, 0x08, 0x09, 0x0A },
                     bytes(session));
             assertEquals(4, grid.selectedIndex());
             assertTrue(session.changed(5));
             // retained overwritten byte outside range kept its mark through shift
             // redo removes same byte range
-            grid.history(true);
+            grid.edits().history(true);
             assertArrayEquals(afterDelete, bytes(session));
             assertEquals(4, grid.selectedIndex());
         });
@@ -905,16 +905,16 @@ class HexGridTest {
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.reveal(4); // row1 at width 4
-            grid.deleteRecord(); // delete bytes [4,8)
+            grid.edits().deleteRecord(); // delete bytes [4,8)
             assertArrayEquals(new byte[] { 1, 2, 3, 4, 9, 10, 11, 12 }, bytes(session));
             // undo restores
-            grid.history(false);
+            grid.edits().history(false);
             assertArrayEquals(initial, bytes(session));
             // change width between undo and redo; redo still deletes exactly [4,8)
             grid.rewrap(3);
             grid.rewrap(5);
             grid.rewrap(4);
-            grid.history(true);
+            grid.edits().history(true);
             assertArrayEquals(new byte[] { 1, 2, 3, 4, 9, 10, 11, 12 }, bytes(session));
         });
     }
@@ -937,7 +937,7 @@ class HexGridTest {
             long at = targetRow * width;
             grid.reveal(at); // scrolls window; selected cell at `at`
             assertTrue(grid.selectedIndex() == at);
-            grid.deleteRecord();
+            grid.edits().deleteRecord();
             // exactly that logical row removed; content before/after intact
             for (long i = 0; i < at; i++)
                 assertEquals((byte) (i & 0xFF), session.get(i));
@@ -962,7 +962,7 @@ class HexGridTest {
             grid.doLayout();
             session.overwrite(8, (byte) 77); // retained byte after range, overwritten
             grid.reveal(0);
-            grid.deleteRecord(); // delete row0
+            grid.edits().deleteRecord(); // delete row0
             // 77 (was byte8) now at byte4, still changed; shifted-only not changed
             assertEquals(77, session.get(4));
             assertTrue(session.changed(4));
@@ -1132,15 +1132,15 @@ class HexGridTest {
         assertEquals(past + 1, grid.selectedIndex());
         assertEquals((byte) 0xFF, session.get(past));
         assertEquals(0, session.get(past + 1));
-        grid.history(false);
+        grid.edits().history(false);
         assertEquals(past, grid.selectedIndex());
         assertEquals((byte) 0x41, session.get(past));
         clipboard.setContents(new StringSelection("AB"), null);
-        grid.paste();
+        grid.edits().paste();
         assertEquals((byte) 0xAB, session.get(past));
         assertEquals(past, grid.selectedIndex());
         assertEquals(0, session.get(Math.min(length - 1, past + 1)));
-        grid.history(false);
+        grid.edits().history(false);
         assertEquals((byte) 0x41, session.get(past));
 
         grid.setCharset(StandardCharsets.UTF_8);
