@@ -2,12 +2,12 @@ package jp.recordhex.ui;
 
 import jp.recordhex.core.EditSession;
 import jp.recordhex.core.PasteResult;
-import jp.recordhex.core.RecordSearch;
 import jp.recordhex.core.RecordText;
 import jp.recordhex.core.RowWindow;
 import jp.recordhex.core.SavedLayout;
 import jp.recordhex.core.TextCommit;
 import jp.recordhex.core.WrapLayout;
+import jp.recordhex.ui.GridSearch.PaintHit;
 import jp.recordhex.ui.GridViewState.Axis;
 import jp.recordhex.ui.GridViewState.Selection;
 
@@ -128,11 +128,6 @@ final class HexGrid extends JTable {
         }
     }, scrolling);
     private final GridSearch search;
-    private long hitRow = Long.MIN_VALUE;
-    private long hitRevision = -1;
-    private byte[] hitNeedle;
-    private int hitWidth;
-    private boolean[] hitCovered = new boolean[0];
     private final GridColumnNames columnNames = new GridColumnNames();
     private final GridColumnHeader defaultColumnHeader;
 
@@ -481,8 +476,7 @@ final class HexGrid extends JTable {
     void rewrap(int width) {
         requireEdt();
         WrapLayout next = new WrapLayout(width);
-        search.abortSearch();
-        search.clearCurrentHit();
+        search.widthChanged();
         long anchor = layout == null ? 0 : Math.max(0, selectedIndex());
         cancelInput();
         viewState.getSelectionState().clearOffscreenCaret();
@@ -823,9 +817,7 @@ final class HexGrid extends JTable {
             if (afterRow < 0) return;
         }
         long caret = session.insertRecord(afterRow, layout.width());
-        search.clearCurrentHit();
-        hitRow = Long.MIN_VALUE;
-        search.abortSearch();
+        search.resetMatches();
         adoptSize();
         reveal(caret);
         onChange.run();
@@ -849,9 +841,7 @@ final class HexGrid extends JTable {
         Axis rows = selection().rows();
         if (rows.first() < 0) return;
         long target = session.deleteRecords(rows.first(), rows.last(), layout.width());
-        search.clearCurrentHit();
-        hitRow = Long.MIN_VALUE;
-        search.abortSearch();
+        search.resetMatches();
         adoptSize();
         if (target < 0) {
             viewState.getSelectionState().clearOffscreenCaret();
@@ -882,10 +872,7 @@ final class HexGrid extends JTable {
     boolean hexSearch() { return search.isHex(); }
 
     void setSearch(String text, boolean hex) {
-        if (!search.updateQuery(text, hex, charset)) return;
-        hitRow = Long.MIN_VALUE;
-        search.abortSearch();
-        repaint();
+        search.updateQuery(text, hex, charset);
     }
 
     void findNext() { search.find(true, this::cancelInput, this::selectedIndex); }
@@ -909,7 +896,7 @@ final class HexGrid extends JTable {
         return currentHit() < 0 ? 0 : 1;
     }
 
-    int searchPaintSpan() { return hitCovered.length; }
+    int searchPaintSpan() { return search.paintSpan(); }
 
     /**
      * Drops an uncommitted nibble and any search still walking this grid.
@@ -920,63 +907,10 @@ final class HexGrid extends JTable {
         search.abortSearch();
     }
 
-    private boolean coversCurrent(long index) {
-        long currentHit = search.getCurrentHit();
-        byte[] needle = search.needle();
-        if (index < 0 || currentHit < 0 || needle == null || needle.length == 0) return false;
-        if (index < currentHit || index >= currentHit + needle.length) return false;
-        if (layout.row(index) != layout.row(currentHit)) return false;
-        try {
-            return RecordSearch.startsAt(session, layout.width(), needle, currentHit);
-        } catch (UncheckedIOException e) {
-            return false;
-        }
-    }
-
-    private boolean coversAny(long index) {
-        byte[] needle = search.needle();
-        if (index < 0 || needle == null || needle.length == 0) return false;
-        long row = layout.row(index);
-        if (hitRow != row || hitRevision != session.revision() || hitNeedle != needle || hitWidth != layout.width()) {
-            fillHits(row, needle);
-        }
-        int column = layout.column(index);
-        return column < hitCovered.length && hitCovered[column];
-    }
-
-    private void fillHits(long row, byte[] needle) {
-        hitRow = row;
-        hitRevision = session.revision();
-        hitNeedle = needle;
-        hitWidth = layout.width();
-        long start = layout.index(row, 0, session.size());
-        if (start < 0 || needle == null || needle.length == 0) {
-            hitCovered = new boolean[0];
-            return;
-        }
-        int length = (int) Math.min(layout.width(), session.size() - start);
-        boolean[] covered = new boolean[length];
-        int n = needle.length;
-        if (n <= length) {
-            for (int column = 0; column <= length - n; column++) {
-                boolean same;
-                try {
-                    same = RecordSearch.startsAt(session, layout.width(), needle, start + column);
-                } catch (UncheckedIOException e) {
-                    same = false;
-                }
-                if (!same) continue;
-                for (int i = 0; i < n; i++)
-                    covered[column + i] = true;
-            }
-        }
-        hitCovered = covered;
-    }
-
     private Color cellBackground(JTable table, boolean selected, long index, String shown) {
-        boolean current = coversCurrent(index);
-        return palette.background(table.getBackground(), inputAt(index), selected, index < 0, current,
-                otherHit(index, current), changedAt(index), "FF".equals(shown));
+        PaintHit hit = search.paintHit(index, layout);
+        return palette.background(table.getBackground(), inputAt(index), selected, index < 0,
+                hit == PaintHit.CURRENT, hit == PaintHit.OTHER, changedAt(index), "FF".equals(shown));
     }
 
     /** Input, including an uncommitted nibble or an IME composition, outranks every other color. */
@@ -986,10 +920,6 @@ final class HexGrid extends JTable {
 
     private boolean composingAt(long index) {
         return index == compositionIndex && !composition.isEmpty();
-    }
-
-    private boolean otherHit(long index, boolean current) {
-        return !current && coversAny(index);
     }
 
     private boolean changedAt(long index) {
