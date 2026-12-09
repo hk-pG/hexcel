@@ -34,7 +34,7 @@
 
 [GridViewState](../src/main/java/jp/recordhex/ui/GridViewState.java) は、先頭可視セルの論理行・列とセル内のピクセルオフセット、両軸の選択範囲・anchor・lead、窓外の論理キャレットを持つ。表示設定やテーマによる寸法変更では、状態を退避し、`HexGrid` が `GridMetrics` と新しい仮想窓を適用してから復元する。表示位置の復元に窓の移動が必要なら、`HexGrid` が窓を動かして表モデルへ通知し、その後にビューポートと選択を復元する。オフセットと表示位置は新しいセル・表示範囲の端に収め、anchor と lead は次の Shift 選択に引き継ぐ。
 
-テーマ切替では、`ReviewApp.refreshTheme` が各グリッドの `beginThemeUpdate` を先に呼び、表示位置と選択を退避してから Swing の UI デリゲートを更新する。
+テーマ切替では、`ReviewTheme` が各グリッドの `beginThemeUpdate` を呼び、表示位置と選択を退避してから Swing の UI デリゲートを更新する。配色後の `finishThemeUpdate` でグリッドの寸法を再計算し、退避した状態を復元する。
 
 非表示タブなど、ビューポートの寸法がまだ確定しない場合は表示位置を保留し、再表示や寸法の通知で復元を試みる。`GridViewState` が現在のビューポートの変更リスナーを登録し、接続先が変わると古いリスナーを外す。予約した処理は EDT で保留状態とその時点のビューポートを確認する。寸法適用・復元中は `GridViewState` が選択通知からの再入を抑え、その処理中とスクロール反映中は `GridScrolling` が境界処理の再入を抑える。
 
@@ -44,9 +44,11 @@ W を変更する際は、`HexGrid.rewrap` が旧 `WrapLayout` で選択中の�
 
 ## ウィンドウの表示設定
 
-[ReviewSettings](../src/main/java/jp/recordhex/ui/ReviewSettings.java) は現在の `GridDisplay` と `GridFonts` を持つ。起動時は `ThemeStore` と `GridDisplayStore` から EDT 外で順に読み、読込結果を `SwingUtilities.invokeLater` で `ReviewApp` に渡す。`ReviewApp` は EDT でテーマをインストールし、表示設定を初期化してから最初のタブを開く。稼働中のテーマ値とテーマ適用は `ReviewApp` が持つ。
+[ReviewSettings](../src/main/java/jp/recordhex/ui/ReviewSettings.java) は現在の `GridDisplay` と `GridFonts` を持つ。起動時は `ThemeStore` と `GridDisplayStore` から EDT 外で順に読み、読込結果を `SwingUtilities.invokeLater` で `ReviewApp` に渡す。[ReviewTheme](../src/main/java/jp/recordhex/ui/ReviewTheme.java) は EDT で最初のウィンドウを生成する前に Look and Feel を導入し、失敗時はライトの導入を試みる。`ReviewApp` は表示設定を初期化してから最初のタブを開く。
 
-表示設定を確定すると、`ReviewSettings` が現在値を更新し、`ReviewApp` から渡された操作で全タブに適用してから保存を要求する。新規タブはその時点の表示設定とフォントを参照する。テーマは `ReviewApp` が適用とメニュー選択を済ませてから保存を要求する。
+表示設定を確定すると、`ReviewSettings` が現在値を更新し、`ReviewApp` から渡された操作で全タブに適用してから保存を要求する。新規タブはその時点の表示設定とフォントを参照する。新規タブのグリッドとスクロールペインには `ReviewTheme` が現在の配色を適用する。
+
+`ReviewTheme` は稼働中のテーマを保持する。切替時は `ReviewApp` から対象コンテナ、メニューバー、全タブのグリッドとスクロールペインを受け取り、Look and Feel 導入 → 位置の退避 → UI デリゲート更新 → 配色と寸法・位置の復元の順で処理する。失敗時は以前のテーマを再導入して再描画を試み、復旧も失敗した場合は元の例外に追加する。`ReviewApp` は更新結果を受けて現在値にメニュー選択を同期し、切替成功時のみ `ReviewSettings` に保存を要求する。切替失敗時のエラー表示も `ReviewApp` が担当する。
 
 書込は [SettingsPersistence](../src/main/java/jp/recordhex/ui/SettingsPersistence.java) の共通ワーカーが EDT 外で直列に実行し、ウィンドウを閉じた後も待機中の書込を完了する。Preferences のノードは `/jp/recordhex/ui` で、既存ストアが `theme` と `gridDisplay` を従来の形式で読み書きする。保存時の flush が失敗したら、以前の値を復元して再度 flush する。以前のキーがなければキーを削除し、復元も確認できなかった場合はその旨を例外に含める。失敗はワーカーから EDT に戻し、`ReviewSettings` が設定ごとの書込要求世代を照合して最新の要求だけを通知する。画面には適用済みの設定を保つ。
 
