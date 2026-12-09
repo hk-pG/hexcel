@@ -9,8 +9,7 @@ import java.util.function.BooleanSupplier;
  * Callers keep a single resume index and one current hit. This type never builds the list of
  * every match, so a long run of identical bytes stays a scan instead of an array of positions.
  * A hit has to start and end in the same record; bytes that would continue on the next row are
- * not a match. Hex text is an even number of digits with ASCII spaces, tabs, and line breaks
- * ignored. Any other character, or an odd number of digits, is not a needle.
+ * not a match.
  */
 public final class RecordSearch {
     private RecordSearch() {}
@@ -23,37 +22,14 @@ public final class RecordSearch {
     public record Step(Status status, long match, long resume) {
     }
 
-    /** Hex digits only, after ASCII whitespace is removed. Returns null when the text is not whole bytes. */
+    /** Parses whole Hex bytes, ignoring spaces, tabs, LF and CR. Returns null for empty or invalid input. */
     public static byte[] parseHex(String text) {
-        if (text == null) return null;
-        int digits = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (whitespace(c)) continue;
-            if (hex(c) < 0) return null;
-            digits++;
-        }
-        if (digits == 0 || (digits & 1) == 1) return null;
-        byte[] out = new byte[digits / 2];
-        int high = -1;
-        int at = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (whitespace(c)) continue;
-            int digit = hex(c);
-            if (high < 0)
-                high = digit;
-            else {
-                out[at++] = (byte) ((high << 4) | digit);
-                high = -1;
-            }
-        }
-        return out;
+        return HexSearchQuery.parse(text);
     }
 
     public static boolean startsAt(EditSession session, int width, byte[] needle, long start) {
         if (session == null || needle == null || width < 1 || needle.length == 0 || needle.length > width) return false;
-        if (!canStart(session.size(), width, needle.length, start)) return false;
+        if (!RecordSearchCandidates.canStart(session.size(), width, needle.length, start)) return false;
         return matches(session, needle, start);
     }
 
@@ -104,7 +80,7 @@ public final class RecordSearch {
         int seen = 0;
         while (direction.inside(index, low, high)) {
             if (stop.getAsBoolean()) return new Step(Status.CANCELLED, -1, index);
-            boolean starts = canStart(size, width, needle.length, index);
+            boolean starts = RecordSearchCandidates.canStart(size, width, needle.length, index);
             if (starts && matches(session, needle, index)) return hit(index, beforeFound, stop);
             index = starts
                     ? direction.step(index)
@@ -134,7 +110,9 @@ public final class RecordSearch {
             long step(long index) { return index + 1; }
 
             @Override
-            long skip(long index, long size, int width, int needle, long high) { return nextRow(index, width, high); }
+            long skip(long index, long size, int width, int needle, long high) {
+                return RecordSearchCandidates.nextRow(index, width, high);
+            }
 
             @Override
             long done(long index, long high) { return high; }
@@ -148,7 +126,7 @@ public final class RecordSearch {
 
             @Override
             long skip(long index, long size, int width, int needle, long high) {
-                return previousCandidate(size, width, needle, index);
+                return RecordSearchCandidates.previousCandidate(size, width, needle, index);
             }
 
             @Override
@@ -164,47 +142,10 @@ public final class RecordSearch {
         abstract long done(long index, long high);
     }
 
-    private static boolean canStart(long size, int width, int needle, long index) {
-        if (index < 0 || index >= size) return false;
-        long rowStart = index - index % width;
-        long room = Math.min(width, size - rowStart);
-        return needle <= room - (index - rowStart);
-    }
-
     private static boolean matches(EditSession session, byte[] needle, long start) {
         for (int i = 0; i < needle.length; i++) {
             if (session.get(start + i) != needle[i]) return false;
         }
         return true;
-    }
-
-    /** Start of the next record. A row start past {@code high} ends the scan at that bound. */
-    private static long nextRow(long index, int width, long high) {
-        long rowStart = index - index % width;
-        try {
-            return Math.addExact(rowStart, width);
-        } catch (ArithmeticException e) {
-            return high;
-        }
-    }
-
-    /** The next earlier index that might start a match, always strictly below {@code index}. */
-    private static long previousCandidate(long size, int width, int needle, long index) {
-        long rowStart = index - index % width;
-        long room = rowStart >= size ? 0 : Math.min(width, size - rowStart);
-        long last = rowStart + room - needle;
-        long next = last < index && last >= rowStart ? last : (rowStart == 0 ? -1 : rowStart - needle);
-        return next < index ? next : index - 1;
-    }
-
-    private static boolean whitespace(char c) {
-        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-    }
-
-    private static int hex(char c) {
-        if (c >= '0' && c <= '9') return c - '0';
-        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-        return -1;
     }
 }

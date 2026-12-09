@@ -78,9 +78,11 @@ Hex の 0-9 と A-F は従来どおり半端な 1 桁で、文字としては書
 
 ## レコード内の検索
 
-[#8](https://github.com/hk-pG/record-hex-editor/issues/8) の検索は編集ではない。Undo には載せず、[EditSession](../src/main/java/jp/recordhex/core/EditSession.java) の現在値だけを読む。ヒット位置は全件を溜めない。クエリは Hex（空白・タブ・改行を除いた偶数桁）か、現在の文字コードで [RecordText](../src/main/java/jp/recordhex/core/RecordText.java) が符号化したバイト列で、どちらもそのレコードの中だけで次の開始位置を探す。幅をまたぐ並びは不一致にする。
+[#8](https://github.com/hk-pG/record-hex-editor/issues/8) の検索は編集ではない。Undo には載せず、[EditSession](../src/main/java/jp/recordhex/core/EditSession.java) の現在値だけを読む。ヒット位置は全件を溜めない。[RecordSearch](../src/main/java/jp/recordhex/core/RecordSearch.java) は、クエリのバイト列がレコード内に収まる開始位置を探す。[RecordSearchCandidates](../src/main/java/jp/recordhex/core/RecordSearchCandidates.java) がレコード内に収まるかを判定し、収まらない位置を飛ばす候補を計算する。幅をまたぐ並びは不一致にする。
 
-次・前は Enter / F3 と Shift+F3 で、ファイルの端では反対側へ一周する。遠い探索は予算ごとにイベントキューへ戻り、Esc、クエリ、文字コード、レコード長、または内容の世代が変わった回は移動しない。見えている行は描画のたびに照合し、今の一致とそれ以外を塗り分ける。背景の順は入力中、選択、空き、現在のヒット、その他のヒット、変更済み、FF。`00` の Hex は灰色の文字のまま。
+Hex クエリは [HexSearchQuery](../src/main/java/jp/recordhex/core/HexSearchQuery.java) が解釈する。空白・タブ・LF・CR を読み飛ばし、大小文字の Hex 数字だけが正の偶数桁あることを確認してからバイト列に詰める。呼び出し口は `RecordSearch.parseHex` で、不正なクエリには `null` を返す。文字列クエリは現在の文字コードで [RecordText](../src/main/java/jp/recordhex/core/RecordText.java) が符号化する。
+
+次・前は Enter / F3 と Shift+F3 で、ファイルの端では反対側へ一周する。遠い探索は予算ごとにイベントキューへ戻り、`RecordSearch` が返す次の候補位置から再開する。Esc、クエリ、文字コード、レコード長、または内容の世代が変わった回は移動しない。見えている行は描画のたびに照合し、今の一致とそれ以外を塗り分ける。背景の順は入力中、選択、空き、現在のヒット、その他のヒット、変更済み、FF。`00` の Hex は灰色の文字のまま。
 
 ## ファイルごとのタブ
 

@@ -15,6 +15,7 @@ class RecordSearchTest {
         assertArrayEquals(new byte[] { 0x41, 0x42 }, RecordSearch.parseHex("41 42"));
         assertArrayEquals(new byte[] { 0x41, 0x42 }, RecordSearch.parseHex("4142"));
         assertArrayEquals(new byte[] { 0x41, 0x42, 0x43 }, RecordSearch.parseHex("41\t42\n43"));
+        assertArrayEquals(new byte[] { (byte) 0xAF, (byte) 0xBE }, RecordSearch.parseHex("A\rf B\te"));
         assertArrayEquals(new byte[] { (byte) 0x0a }, RecordSearch.parseHex("0a"));
         assertArrayEquals(new byte[] { 0x00 }, RecordSearch.parseHex("00"));
         assertNull(RecordSearch.parseHex(""));
@@ -23,7 +24,42 @@ class RecordSearchTest {
         assertNull(RecordSearch.parseHex("41 4"));
         assertNull(RecordSearch.parseHex("GG"));
         assertNull(RecordSearch.parseHex("0x41"));
+        assertNull(RecordSearch.parseHex("41\f42"));
         assertNull(RecordSearch.parseHex(null));
+    }
+
+    @Test
+    void forwardSkipConsumesOneBudgetStepAndRespectsTheExclusiveEnd() throws Exception {
+        byte[] needle = { 0x41, 0x42 };
+        try (EditSession session = session(new byte[] { 0, 0, 0, 0, 0x41, 0x42 })) {
+            var done = RecordSearch.forward(session, 4, needle, 3, 4, 1, null, () -> false);
+            assertEquals(new RecordSearch.Step(RecordSearch.Status.DONE, -1, 4), done);
+
+            var more = RecordSearch.forward(session, 4, needle, 3, 5, 1, null, () -> false);
+            assertEquals(new RecordSearch.Step(RecordSearch.Status.MORE, -1, 4), more);
+            var cancelled = RecordSearch.forward(session, 4, needle, more.resume(), 5, 1, null, () -> true);
+            assertEquals(new RecordSearch.Step(RecordSearch.Status.CANCELLED, -1, 4), cancelled);
+            var found = RecordSearch.forward(session, 4, needle, cancelled.resume(), 5, 1, null, () -> false);
+            assertEquals(new RecordSearch.Step(RecordSearch.Status.FOUND, 4, 4), found);
+        }
+    }
+
+    @Test
+    void backwardSkipConsumesOneBudgetStepAndRespectsTheInclusiveLow() throws Exception {
+        byte[] needle = { 0x41, 0x42 };
+        try (EditSession session = session(new byte[] { 0, 0, 0, 0, 0x41, 0x42 })) {
+            var done = RecordSearch.backward(session, 4, needle, 5, 5, 1, null, () -> false);
+            assertEquals(new RecordSearch.Step(RecordSearch.Status.DONE, -1, 4), done);
+
+            var more = RecordSearch.backward(session, 4, needle, 5, 4, 1, null, () -> false);
+            assertEquals(new RecordSearch.Step(RecordSearch.Status.MORE, -1, 4), more);
+            var stop = new AtomicBoolean();
+            var cancelled = RecordSearch.backward(session, 4, needle, more.resume(), 4, 1,
+                    () -> stop.set(true), stop::get);
+            assertEquals(new RecordSearch.Step(RecordSearch.Status.CANCELLED, -1, 4), cancelled);
+            var found = RecordSearch.backward(session, 4, needle, cancelled.resume(), 4, 1, null, () -> false);
+            assertEquals(new RecordSearch.Step(RecordSearch.Status.FOUND, 4, 4), found);
+        }
     }
 
     @Test
