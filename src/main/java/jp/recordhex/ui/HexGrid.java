@@ -23,7 +23,6 @@ import java.awt.event.InputEvent;
 import java.awt.event.InputMethodEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
-import java.awt.event.MouseWheelEvent;
 import java.awt.font.TextHitInfo;
 import java.awt.im.InputContext;
 import java.awt.im.InputMethodRequests;
@@ -70,7 +69,31 @@ final class HexGrid extends JTable {
     private JViewport trackedViewport;
     private boolean viewRestoreQueued;
     private final javax.swing.event.ChangeListener viewportChange = e -> queueViewRestore();
-    private boolean scrolling;
+    private final GridScrolling scrolling = new GridScrolling(new GridScrolling.Host() {
+        @Override
+        public RowWindow window() { return window; }
+
+        @Override
+        public JViewport viewport() { return enclosingViewport(); }
+
+        @Override
+        public JScrollPane scrollPane() { return enclosingScrollPane(); }
+
+        @Override
+        public int rowHeight() { return getRowHeight(); }
+
+        @Override
+        public int height() { return getHeight(); }
+
+        @Override
+        public int preferredHeight() { return getPreferredSize().height; }
+
+        @Override
+        public boolean updatingTheme() { return updatingTheme; }
+
+        @Override
+        public void slide(long rows) { HexGrid.this.slide(rows); }
+    });
     private long offscreenRow = -1;
     private int offscreenColumn;
     private String query = "";
@@ -232,28 +255,28 @@ final class HexGrid extends JTable {
     }
 
     private void updateGeometry(GridMetrics next, boolean rewrap, long anchor) {
-        Selection saved = null;
+        Selection saved;
         if (rewrap) {
             pendingView = null;
+            saved = null;
         } else {
             pendingView = viewPosition();
             saved = themeSelection == null ? selection() : themeSelection;
         }
-        boolean wasScrolling = scrolling;
         rebuilding = true;
-        scrolling = true;
         try {
-            installDimensions(next, rewrap);
-            if (rewrap) {
-                reveal(anchor);
-            } else {
-                applyPendingView();
-                restoreSelection(saved);
-            }
-            repaint();
+            scrolling.withoutBoundaryScroll(() -> {
+                installDimensions(next, rewrap);
+                if (rewrap) {
+                    reveal(anchor);
+                } else {
+                    applyPendingView();
+                    restoreSelection(saved);
+                }
+                repaint();
+            });
         } finally {
             rebuilding = false;
-            scrolling = wasScrolling;
         }
         queueViewRestore();
     }
@@ -323,6 +346,11 @@ final class HexGrid extends JTable {
                 clampView(y, maxY)));
     }
 
+    private static int clampView(int viewY, int maxY) {
+        return Math.max(0, Math.min(maxY, viewY));
+    }
+
+    // HexGrid owns the viewport listener and the deferred restore of its saved position.
     void queueViewRestore() {
         if (pendingView == null || viewRestoreQueued || rebuilding || updatingTheme) return;
         viewRestoreQueued = true;
@@ -331,13 +359,12 @@ final class HexGrid extends JTable {
             if (pendingView == null) return;
             Selection saved = selection();
             rebuilding = true;
-            boolean wasScrolling = scrolling;
-            scrolling = true;
             try {
-                applyPendingView();
-                if (pendingView == null) restoreSelection(saved);
+                scrolling.withoutBoundaryScroll(() -> {
+                    applyPendingView();
+                    if (pendingView == null) restoreSelection(saved);
+                });
             } finally {
-                scrolling = wasScrolling;
                 rebuilding = false;
             }
         });
@@ -433,17 +460,18 @@ final class HexGrid extends JTable {
         bind(KeyStroke.getKeyStroke("shift F3"), "find-previous", this::findPrevious);
         bind(KeyStroke.getKeyStroke("DOWN"), "next-record", () -> moveRow(1));
         bind(KeyStroke.getKeyStroke("UP"), "previous-record", () -> moveRow(-1));
-        bind(KeyStroke.getKeyStroke("PAGE_DOWN"), "page-next", () -> moveRow(pageRows()));
-        bind(KeyStroke.getKeyStroke("PAGE_UP"), "page-previous", () -> moveRow(-pageRows()));
+        bind(KeyStroke.getKeyStroke("PAGE_DOWN"), "page-next", () -> moveRow(scrolling.pageRows()));
+        bind(KeyStroke.getKeyStroke("PAGE_UP"), "page-previous", () -> moveRow(-scrolling.pageRows()));
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK), "copy-region", this::copy);
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.CTRL_DOWN_MASK), "paste-region", this::paste);
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.META_DOWN_MASK), "copy-region-meta", this::copy);
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.META_DOWN_MASK), "paste-region-meta", this::paste);
-        addMouseWheelListener(this::scrollWheel);
+        // These listeners live with the table. trackViewport detaches the listener on the old viewport.
+        addMouseWheelListener(scrolling::scrollWheel);
         addHierarchyListener(event -> {
             if ((event.getChangeFlags() & HierarchyEvent.PARENT_CHANGED) != 0) {
                 trackViewport();
-                installBoundaryScroll();
+                scrolling.installBoundaryScroll();
             }
             if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) queueViewRestore();
         });
@@ -525,16 +553,12 @@ final class HexGrid extends JTable {
     @Override
     protected void configureEnclosingScrollPane() {
         super.configureEnclosingScrollPane();
-        installBoundaryScroll();
+        scrolling.installBoundaryScroll();
     }
 
     @Override
     protected void unconfigureEnclosingScrollPane() {
-        JScrollPane pane = enclosingScrollPane();
-        if (pane != null && pane.getVerticalScrollBar().getModel() instanceof BoundaryModel model) {
-            pane.getVerticalScrollBar().setModel(new DefaultBoundedRangeModel(
-                    model.getValue(), model.getExtent(), model.getMinimum(), model.getMaximum()));
-        }
+        scrolling.uninstallBoundaryScroll();
         super.unconfigureEnclosingScrollPane();
     }
 
@@ -798,56 +822,6 @@ final class HexGrid extends JTable {
         if (firstByte >= 0) reveal(firstByte + Math.min(column, session.size() - firstByte - 1));
     }
 
-    /** Wheel and scrollbar requests past the int-sized view slide the logical origin by whole rows. */
-    private void scrollWheel(MouseWheelEvent event) {
-        if (event.isShiftDown()) {
-            forwardWheel(event);
-            return;
-        }
-        int rows = event.getScrollType() == MouseWheelEvent.WHEEL_BLOCK_SCROLL
-                ? event.getWheelRotation() * pageRows()
-                : event.getUnitsToScroll();
-        scrollRows(rows);
-        event.consume();
-    }
-
-    private void forwardWheel(MouseWheelEvent event) {
-        JScrollPane pane = enclosingScrollPane();
-        if (pane == null) return;
-        pane.dispatchEvent(new MouseWheelEvent(pane, event.getID(), event.getWhen(), event.getModifiersEx(),
-                event.getX(), event.getY(), event.getXOnScreen(), event.getYOnScreen(), event.getClickCount(),
-                event.isPopupTrigger(), event.getScrollType(), event.getScrollAmount(),
-                event.getWheelRotation(), event.getPreciseWheelRotation()));
-    }
-
-    private void scrollRows(int rows) {
-        if (scrolling || rows == 0 || window == null || window.size() == 0) return;
-        scrolling = true;
-        try {
-            installBoundaryScroll();
-            int stride = Math.max(1, getRowHeight());
-            JViewport viewport = enclosingViewport();
-            int leftover = rows;
-            if (viewport != null) {
-                int y = viewport.getViewPosition().y;
-                int maxY = Math.max(0, getPreferredSize().height - viewport.getExtentSize().height);
-                int room = rows > 0 ? Math.max(0, maxY - y) : Math.max(0, y);
-                int absorbed = rows > 0
-                        ? Math.min(rows, room / stride)
-                        : -Math.min(-rows, room / stride);
-                if (absorbed != 0) {
-                    Point pos = viewport.getViewPosition();
-                    pos.y = y + absorbed * stride;
-                    viewport.setViewPosition(pos);
-                }
-                leftover = rows - absorbed;
-            }
-            if (leftover != 0) slide(leftover);
-        } finally {
-            scrolling = false;
-        }
-    }
-
     /** Keeps the caret on the same logical byte while the display range moves by {@code rows}. */
     private void slide(long rows) {
         Selection selected = selection();
@@ -855,6 +829,7 @@ final class HexGrid extends JTable {
         int column = (int) Math.max(0, selected.columns().first());
         if (window.scrollBy(rows) == 0) return;
         retainedSelection = null;
+        // Caret placement may scroll Swing's view. Restore this table setting even if it fails.
         boolean auto = getAutoscrolls();
         setAutoscrolls(false);
         try {
@@ -879,20 +854,6 @@ final class HexGrid extends JTable {
         changeSelection(row, column, false, false);
     }
 
-    private int pageRows() {
-        JViewport viewport = enclosingViewport();
-        int height = viewport == null ? getHeight() : viewport.getExtentSize().height;
-        int stride = Math.max(1, getRowHeight());
-        return height <= 0 ? 1 : Math.max(1, height / stride);
-    }
-
-    private void installBoundaryScroll() {
-        JScrollPane pane = enclosingScrollPane();
-        if (pane == null) return;
-        JScrollBar bar = pane.getVerticalScrollBar();
-        if (!(bar.getModel() instanceof BoundaryModel)) bar.setModel(new BoundaryModel(bar.getModel()));
-    }
-
     private JScrollPane enclosingScrollPane() {
         Container parent = SwingUtilities.getAncestorOfClass(JScrollPane.class, this);
         return parent instanceof JScrollPane pane ? pane : null;
@@ -915,113 +876,6 @@ final class HexGrid extends JTable {
             return Math.max(1, getRowHeight());
         }
         return increment;
-    }
-
-    /**
-     * The scroll pane's model is pixel based and capped by the int view height.
-     * A request past either end continues by that many pixels, sliding whole rows only as the
-     * viewport wraps. A shortfall smaller than a row is not rounded up to a row.
-     */
-    private final class BoundaryModel extends DefaultBoundedRangeModel {
-        BoundaryModel(BoundedRangeModel source) {
-            super(source.getValue(), source.getExtent(), source.getMinimum(), source.getMaximum());
-        }
-
-        @Override
-        public void setValue(int value) {
-            if (scrolling || updatingTheme) {
-                super.setValue(value);
-                return;
-            }
-            int limit = Math.max(getMinimum(), getMaximum() - getExtent());
-            int current = getValue();
-            if (value > limit && current >= limit) {
-                moveByPixels(value - current);
-                return;
-            }
-            if (value < getMinimum() && current <= getMinimum()) {
-                moveByPixels(value - current);
-                return;
-            }
-            super.setValue(value);
-        }
-    }
-
-    /**
-     * Rows to slide and the viewport y when that slide is applied in full.
-     * A remainder shorter than one row stays inside the viewport; it is not rounded up to a row.
-     */
-    record PixelScroll(long rows, int viewY) {
-    }
-
-    /**
-     * Decides how a pixel delta past the current view wraps into whole rows.
-     * Does not move the logical window or the viewport.
-     */
-    static PixelScroll pixelScroll(int delta, int viewY, int maxY, int rowHeight) {
-        int stride = Math.max(1, rowHeight);
-        if (delta > 0) return scrollDown(delta, viewY, maxY, stride);
-        if (delta < 0) return scrollUp(delta, viewY, maxY, stride);
-        return new PixelScroll(0, clampView(viewY, maxY));
-    }
-
-    private static PixelScroll scrollDown(int delta, int viewY, int maxY, int stride) {
-        long target = (long) viewY + delta;
-        if (target <= maxY) return new PixelScroll(0, clampView((int) target, maxY));
-        long excess = target - maxY;
-        long rows = excess / stride;
-        long rem = excess % stride;
-        if (rem == 0) return new PixelScroll(rows, clampView(maxY, maxY));
-        return new PixelScroll(rows + 1, clampView(maxY - (int) (stride - rem), maxY));
-    }
-
-    private static PixelScroll scrollUp(int delta, int viewY, int maxY, int stride) {
-        long target = (long) viewY + delta;
-        if (target >= 0) return new PixelScroll(0, clampView((int) target, maxY));
-        long excess = -target;
-        long rows = -(excess / stride);
-        long rem = excess % stride;
-        if (rem == 0) return new PixelScroll(rows, clampView(0, maxY));
-        return new PixelScroll(rows - 1, clampView((int) (stride - rem), maxY));
-    }
-
-    private static int clampView(int viewY, int maxY) {
-        return Math.max(0, Math.min(maxY, viewY));
-    }
-
-    /**
-     * Viewport y after the window reports how far it actually slid.
-     * {@code -1} means the viewport stays where it is, which is what happens at the start or end of the file.
-     */
-    static int reflectedViewY(long requestedRows, long appliedRows, int plannedY, int maxY) {
-        if (appliedRows == 0) return -1;
-        if (appliedRows == requestedRows) return plannedY;
-        return appliedRows > 0 ? maxY : 0;
-    }
-
-    /** Applies a pixel delta that does not fit in the current view, wrapping rows into the viewport. */
-    private void moveByPixels(int delta) {
-        if (delta == 0 || window == null || window.size() == 0) return;
-        JViewport viewport = enclosingViewport();
-        int viewY = viewport == null ? 0 : viewport.getViewPosition().y;
-        int maxY = viewport == null ? 0 : Math.max(0, getPreferredSize().height - viewport.getExtentSize().height);
-        reflectScroll(viewport, pixelScroll(delta, viewY, maxY, getRowHeight()), maxY);
-    }
-
-    /** Slides the logical window, then shows the y chosen for the distance that actually moved. */
-    private void reflectScroll(JViewport viewport, PixelScroll planned, int maxY) {
-        scrolling = true;
-        try {
-            long before = window.first();
-            if (planned.rows() != 0) slide(planned.rows());
-            int nextY = reflectedViewY(planned.rows(), window.first() - before, planned.viewY(), maxY);
-            if (nextY < 0 || viewport == null || nextY == viewport.getViewPosition().y) return;
-            Point pos = viewport.getViewPosition();
-            pos.y = nextY;
-            viewport.setViewPosition(pos);
-        } finally {
-            scrolling = false;
-        }
     }
 
     private void cancelIfMoved() {
