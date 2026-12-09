@@ -15,18 +15,7 @@ interface ThemeStore {
             public String read() { return node().get("theme", "light"); }
 
             public void write(String value) throws Exception {
-                Preferences prefs = node();
-                String previous = prefs.get("theme", null);
-                prefs.put("theme", value);
-                try {
-                    prefs.flush();
-                } catch (Exception ex) {
-                    if (previous == null)
-                        prefs.remove("theme");
-                    else
-                        prefs.put("theme", previous);
-                    throw ex;
-                }
+                SettingsPersistence.write(node(), "theme", value);
             }
         };
     }

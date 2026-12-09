@@ -71,6 +71,8 @@ public final class ReviewApp {
         void install(AppTheme theme) throws Exception;
     }
 
+    private long displaySave;
+    private long themeSave;
     private ThemeInstaller themeInstaller = AppTheme::install;
     private Doc current;
     private boolean adjusting;
@@ -78,33 +80,45 @@ public final class ReviewApp {
     private String titleText = APP;
 
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> {
-            try {
-                ThemeStore store = ThemeStore.preferences();
-                AppTheme initial = ThemeStore.load(store);
-                try {
-                    initial.install();
-                } catch (Exception ex) {
-                    initial = AppTheme.LIGHT;
-                    initial.install();
-                }
-                JFrame frame = new JFrame();
-                Clipboard board = Toolkit.getDefaultToolkit().getSystemClipboard();
-                ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), board,
-                        LayoutStore.defaultLocation());
-                app.themeStore = store;
-                app.theme = initial;
-                app.selectThemeMenu();
-                GridDisplayStore displayStore = GridDisplayStore.preferences();
-                app.displayStore = displayStore;
-                app.display = GridDisplayStore.load(displayStore);
-                app.start(args);
-                frame.setVisible(true);
-                app.focusGrid();
-            } catch (Exception e) {
-                JOptionPane.showMessageDialog(null, e.toString(), "起動エラー", JOptionPane.ERROR_MESSAGE);
-            }
+        ThemeStore themeStore = ThemeStore.preferences();
+        GridDisplayStore displayStore = GridDisplayStore.preferences();
+        loadSettings(themeStore, displayStore,
+                (theme, display) -> startWindow(args, themeStore, displayStore, theme, display));
+    }
+
+    static void loadSettings(ThemeStore themes, GridDisplayStore displays,
+            java.util.function.BiConsumer<AppTheme, GridDisplay> onLoaded) {
+        Thread.ofPlatform().name("hexcel-startup-settings").start(() -> {
+            AppTheme theme = ThemeStore.load(themes);
+            GridDisplay display = GridDisplayStore.load(displays);
+            SwingUtilities.invokeLater(() -> onLoaded.accept(theme, display));
         });
+    }
+
+    private static void startWindow(String[] args, ThemeStore themeStore, GridDisplayStore displayStore,
+            AppTheme initial, GridDisplay display) {
+        try {
+            try {
+                initial.install();
+            } catch (Exception ex) {
+                initial = AppTheme.LIGHT;
+                initial.install();
+            }
+            JFrame frame = new JFrame();
+            Clipboard board = Toolkit.getDefaultToolkit().getSystemClipboard();
+            ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), board,
+                    LayoutStore.defaultLocation());
+            app.themeStore = themeStore;
+            app.theme = initial;
+            app.selectThemeMenu();
+            app.displayStore = displayStore;
+            app.display = display;
+            app.start(args);
+            frame.setVisible(true);
+            app.focusGrid();
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(null, e.toString(), "起動エラー", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard) {
@@ -256,16 +270,16 @@ public final class ReviewApp {
     }
 
     void applyDisplay(GridDisplay next) {
-        display = next;
+        if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Display requires EDT");
+        display = Objects.requireNonNull(next);
         for (Doc doc : docs)
             doc.grid.applyDisplay(next);
         if (displayStore != null) {
-            try {
-                displayStore.write(next.serialize());
-            } catch (Exception ex) {
-                dialogs.notice("表示設定を保存できません",
-                        "今回の設定は使用できますが、次回起動に反映できません。\n" + ex, true);
-            }
+            long request = ++displaySave;
+            SettingsPersistence.save(displayStore::write, next.serialize(), ex -> {
+                if (request == displaySave) dialogs.notice("表示設定を保存できません",
+                        "今回の設定は使用できます。次回起動時の設定を保存できませんでした。\n" + ex, true);
+            });
         }
     }
 
@@ -301,27 +315,25 @@ public final class ReviewApp {
         }
         selectThemeMenu();
         if (themeStore != null) {
-            try {
-                themeStore.write(next.value);
-            } catch (Exception ex) {
-                dialogs.notice("テーマ設定を保存できません",
-                        "今回のテーマは使用できますが、次回起動に反映できません。\n" + ex, true);
-            }
+            long request = ++themeSave;
+            SettingsPersistence.save(themeStore::write, next.value, ex -> {
+                if (request == themeSave) dialogs.notice("テーマ設定を保存できません",
+                        "今回のテーマは使用できます。次回起動時の設定を保存できませんでした。\n" + ex, true);
+            });
         }
     }
 
     private void refreshTheme() {
-        List<Point> positions = docs.stream().map(doc -> doc.scroll.getViewport().getViewPosition()).toList();
+        for (Doc doc : docs)
+            doc.grid.beginThemeUpdate();
         for (Window window : Window.getWindows())
             SwingUtilities.updateComponentTreeUI(window);
         SwingUtilities.updateComponentTreeUI(host);
         SwingUtilities.updateComponentTreeUI(bar);
-        for (int i = 0; i < docs.size(); i++) {
-            Doc doc = docs.get(i);
+        host.validate();
+        for (Doc doc : docs) {
             colorDocument(doc.grid, doc.scroll);
-            doc.grid.refreshDisplay();
-            doc.scroll.doLayout();
-            doc.scroll.getViewport().setViewPosition(positions.get(i));
+            doc.grid.finishThemeUpdate();
         }
         host.revalidate();
         host.repaint();
@@ -753,7 +765,10 @@ public final class ReviewApp {
         reflect();
         title();
         updateActions();
-        if (current != null) current.grid.requestFocusInWindow();
+        if (current != null) {
+            current.grid.queueViewRestore();
+            current.grid.requestFocusInWindow();
+        }
     }
 
     private void reflect() {
@@ -964,7 +979,10 @@ public final class ReviewApp {
     }
 
     private void focusGrid() {
-        if (current != null) current.grid.requestFocusInWindow();
+        if (current != null) {
+            current.grid.queueViewRestore();
+            current.grid.requestFocusInWindow();
+        }
     }
 
     int tabCount() { return docs.size(); }

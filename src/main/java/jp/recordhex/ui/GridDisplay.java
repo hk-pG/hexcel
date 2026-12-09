@@ -6,13 +6,17 @@ import java.util.Objects;
 /**
  * Per-user grid display settings, independent of per-file saved layouts.
  * Height is one band's height in logical pixels; the preview stacks two bands and the
- * hex-only mode keeps a square cell. A non-positive {@code heightPx} or a null
- * {@code fontFamily} selects the automatic/system value.
+ * hex-only mode keeps a square cell. Invalid values fall back independently to automatic height or the system font.
  */
 final class GridDisplay {
     enum HeightMode {
         AUTO, MANUAL
     }
+
+    static final int MIN_HEIGHT = 8;
+    static final int MAX_HEIGHT = 512;
+    static final int MIN_FONT_SIZE = 6;
+    static final int MAX_FONT_SIZE = 96;
 
     static final GridDisplay SYSTEM = new GridDisplay(HeightMode.AUTO, 0, null, 0f);
 
@@ -22,15 +26,23 @@ final class GridDisplay {
     final float fontSize;
 
     GridDisplay(HeightMode heightMode, int heightPx, String fontFamily, float fontSize) {
-        this.heightMode = Objects.requireNonNull(heightMode);
-        this.heightPx = heightPx;
-        this.fontFamily = fontFamily == null || fontFamily.isBlank() ? null : fontFamily;
-        this.fontSize = fontSize;
+        Objects.requireNonNull(heightMode);
+        this.heightMode = heightMode == HeightMode.MANUAL && heightPx >= MIN_HEIGHT && heightPx <= MAX_HEIGHT
+                ? HeightMode.MANUAL
+                : HeightMode.AUTO;
+        this.heightPx = customHeight() ? heightPx : 0;
+        this.fontFamily = validFont(fontFamily, fontSize) ? fontFamily : null;
+        this.fontSize = customFont() ? fontSize : 0f;
     }
 
-    boolean customHeight() { return heightMode == HeightMode.MANUAL && heightPx > 0; }
+    private static boolean validFont(String family, float size) {
+        return family != null && !family.isBlank() && Float.isFinite(size)
+                && size >= MIN_FONT_SIZE && size <= MAX_FONT_SIZE;
+    }
 
-    boolean customFont() { return fontFamily != null && fontSize > 0f; }
+    boolean customHeight() { return heightMode == HeightMode.MANUAL; }
+
+    boolean customFont() { return fontFamily != null; }
 
     @Override
     public boolean equals(Object other) {
@@ -49,7 +61,7 @@ final class GridDisplay {
     /** Serialized form stored in user preferences, e.g. {@code height=manual:32;font=MS Gothic@12}. */
     String serialize() {
         StringBuilder out = new StringBuilder();
-        out.append("height=").append(heightMode == HeightMode.MANUAL && heightPx > 0
+        out.append("height=").append(customHeight()
                 ? "manual:" + heightPx
                 : "auto");
         if (customFont()) {
@@ -85,30 +97,38 @@ final class GridDisplay {
         float size;
 
         void height(String val) {
+            mode = HeightMode.AUTO;
+            px = 0;
             if (!val.startsWith("manual:")) return;
             try {
-                int parsed = Integer.parseInt(val.substring("manual:".length()).strip());
-                if (parsed > 0) {
-                    mode = HeightMode.MANUAL;
-                    px = parsed;
-                }
+                px = Integer.parseInt(val.substring("manual:".length()).strip());
+                mode = HeightMode.MANUAL;
             } catch (NumberFormatException ignored) {
             }
         }
 
         void font(String val) {
+            family = null;
+            size = 0f;
             if ("default".equals(val)) return;
             int at = lastUnescaped(val, '@');
             if (at <= 0) return;
             try {
-                float parsed = Float.parseFloat(unescape(val.substring(at + 1)));
-                String name = unescape(val.substring(0, at));
-                if (!name.isBlank() && parsed > 0f) {
-                    family = name;
-                    size = parsed;
-                }
+                size = Float.parseFloat(unescape(val.substring(at + 1)));
+                family = unescape(val.substring(0, at));
             } catch (NumberFormatException ignored) {
             }
+        }
+
+        private static int lastUnescaped(String text, char c) {
+            int last = -1;
+            for (int i = 0; i < text.length(); i++) {
+                if (text.charAt(i) == '\\' && i + 1 < text.length())
+                    i++;
+                else if (text.charAt(i) == c)
+                    last = i;
+            }
+            return last;
         }
     }
 
@@ -129,13 +149,6 @@ final class GridDisplay {
         }
         parts.add(current.toString());
         return parts;
-    }
-
-    private static int lastUnescaped(String text, char c) {
-        for (int i = text.length() - 1; i >= 0; i--) {
-            if (text.charAt(i) == c && (i == 0 || text.charAt(i - 1) != '\\')) return i;
-        }
-        return -1;
     }
 
     private static String unescape(String text) {

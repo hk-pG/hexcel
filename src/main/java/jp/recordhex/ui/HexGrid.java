@@ -13,7 +13,6 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.FocusAdapter;
@@ -39,7 +38,6 @@ import javax.swing.*;
 import javax.swing.table.*;
 
 final class HexGrid extends JTable {
-    static final int PREVIEW_PADDING = 3;
     private final EditSession session;
     private final Runnable onChange;
     private final GridRowHeader rowHeader = new GridRowHeader(this);
@@ -61,6 +59,14 @@ final class HexGrid extends JTable {
     };
     private final InputMethodRequests inputMethodRequests = new CharacterInput();
     private boolean rebuilding;
+    private boolean updatingTheme;
+    private GridMetrics metrics;
+    private ViewPosition pendingView;
+    private Selection retainedSelection;
+    private Selection themeSelection;
+    private JViewport trackedViewport;
+    private boolean viewRestoreQueued;
+    private final javax.swing.event.ChangeListener viewportChange = e -> queueViewRestore();
     private boolean scrolling;
     private long offscreenRow = -1;
     private int offscreenColumn;
@@ -96,149 +102,261 @@ final class HexGrid extends JTable {
 
     GridDisplay display() { return display; }
 
+    GridMetrics metrics() { return metrics; }
+
     /** Font catalog used to resolve the configured family; injected in tests. */
     void setFonts(GridFonts fonts) {
+        requireEdt();
         this.fonts = Objects.requireNonNull(fonts);
-        applyGridFont();
+        refreshMetrics(null, null);
     }
 
-    /**
-     * Resolves the configured font for the data cells. A specified family that is missing on
-     * this system falls back to the theme's table font while the requested value stays in
-     * {@link #display} so the settings dialog can show both.
-     */
-    private void applyGridFont() {
-        Font chosen = null;
-        if (display.customFont() && fonts.available(display.fontFamily))
-            chosen = fonts.font(display.fontFamily, display.fontSize);
-        Font target = chosen != null ? chosen : defaultGridFont();
-        if (getFont() == null || !target.equals(getFont())) setFont(target);
-    }
+    int minBandHeight() { return metrics.minBandHeight(); }
 
-    private Font defaultGridFont() {
-        Font font = UIManager.getFont("Table.font");
-        return font != null ? font : new Font(Font.DIALOG, Font.PLAIN, 12);
-    }
+    int bandHeight() { return metrics.bandHeight(); }
 
-    /** Smallest height at which one band still fits its text and the input frame. */
-    int minBandHeight() {
-        return getFontMetrics(getFont()).getHeight() + 2 * PREVIEW_PADDING;
-    }
-
-    /** Effective height of one band: the manual value clamped to the minimum, or the automatic one. */
-    int bandHeight() {
-        return display.customHeight() ? Math.max(display.heightPx, minBandHeight()) : minBandHeight();
-    }
-
-    /**
-     * Applies new display settings to this tab. The caret byte, the rectangle selection, the
-     * first visible row and column, the record width, the file bytes, and the history are kept
-     * where the new dimensions allow; edges are clamped to the visible range.
-     */
     void applyDisplay(GridDisplay next) {
-        Objects.requireNonNull(next);
-        if (next.equals(display)) {
-            applyGridFont();
-            return;
-        }
-        if (window == null || layout == null) {
-            display = next;
-            applyGridFont();
-            return;
-        }
+        requireEdt();
+        if (display.equals(Objects.requireNonNull(next))) return;
         cancelInput();
-        SelectionBounds bounds = selectionBounds();
-        int firstColumn = firstVisibleColumn();
-        int columnOffset = firstColumn < 0 ? 0 : columnViewOffset(firstColumn);
         display = next;
-        applyGridFont();
-        int side = cellSide();
-        setRowHeight(cellHeight(side));
-        resizeColumns(side);
-        restoreColumnView(firstColumn, columnOffset);
-        if (bounds != null) restoreSelection(bounds);
-        rowHeader.refresh();
-        repaint();
+        refreshMetrics(null, null);
     }
 
-    /** Logical row range and column range of the current selection, or null when nothing is selected. */
-    private record SelectionBounds(long firstRow, long lastRow, int firstCol, int lastCol) {
+    private static void requireEdt() {
+        if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Grid requires EDT");
     }
 
-    private SelectionBounds selectionBounds() {
-        var rowSelection = getSelectionModel();
-        var columnSelection = getColumnModel().getSelectionModel();
-        int r1 = rowSelection.getMinSelectionIndex();
-        int r2 = rowSelection.getMaxSelectionIndex();
-        int c1 = columnSelection.getMinSelectionIndex();
-        int c2 = columnSelection.getMaxSelectionIndex();
-        if (r1 < 0 || r2 < r1 || c1 < 0 || c2 < c1) return null;
-        return new SelectionBounds(window.logical(r1), window.logical(r2), c1, c2);
+    private record ViewPosition(long row, int column, int dx, int dy) {
     }
 
-    private int firstVisibleColumn() {
-        JViewport viewport = enclosingViewport();
-        if (viewport == null) return -1;
-        Point position = viewport.getViewPosition();
-        int y = Math.max(0, Math.min(getHeight() - 1, position.y + getRowHeight() / 2));
-        return columnAtPoint(new Point(position.x, y));
-    }
-
-    private int columnViewOffset(int column) {
-        JViewport viewport = enclosingViewport();
-        if (viewport == null) return 0;
-        return viewport.getViewPosition().x - getCellRect(0, column, false).x;
-    }
-
-    private void restoreColumnView(int column, int offset) {
-        if (column < 0) return;
-        JViewport viewport = enclosingViewport();
-        if (viewport == null || column >= getColumnCount()) return;
-        int x = getCellRect(0, column, false).x + Math.max(0, offset);
-        Point position = viewport.getViewPosition();
-        position.x = Math.max(0, x);
-        viewport.setViewPosition(position);
-    }
-
-    /** Re-applies the current settings after the theme replaced the table font. */
-    void refreshDisplay() {
-        applyGridFont();
-        if (window == null || layout == null) return;
-        int side = cellSide();
-        int height = cellHeight(side);
-        if (getRowHeight() != height) setRowHeight(height);
-        resizeColumns(side);
-        rowHeader.refresh();
-        repaint();
-    }
-
-    private void restoreSelection(SelectionBounds bounds) {
-        int top = viewRowFor(bounds.firstRow());
-        int bottom = viewRowFor(bounds.lastRow());
-        if (top < 0 || bottom < 0) return;
-        if (top > bottom) {
-            int swap = top;
-            top = bottom;
-            bottom = swap;
+    private record Axis(long first, long last, long anchor, long lead) {
+        static Axis capture(ListSelectionModel model, long origin) {
+            return new Axis(at(model.getMinSelectionIndex(), origin), at(model.getMaxSelectionIndex(), origin),
+                    at(model.getAnchorSelectionIndex(), origin), at(model.getLeadSelectionIndex(), origin));
         }
-        int left = Math.min(bounds.firstCol(), bounds.lastCol());
-        int right = Math.max(bounds.firstCol(), bounds.lastCol());
-        // Restoring the rectangle must not scroll: the viewport position was already preserved.
-        boolean auto = getAutoscrolls();
-        setAutoscrolls(false);
+
+        private static long at(int index, long origin) { return index < 0 ? -1 : origin + index; }
+
+        void restore(DefaultListSelectionModel model, long origin, int size) {
+            model.setValueIsAdjusting(true);
+            try {
+                long from = Math.max(0, first - origin);
+                long to = Math.min(size - 1L, last - origin);
+                if (first >= 0 && from <= to)
+                    model.setSelectionInterval((int) from, (int) to);
+                else
+                    model.clearSelection();
+                model.setAnchorSelectionIndex(view(anchor, origin, size));
+                model.moveLeadSelectionIndex(view(lead, origin, size));
+            } finally {
+                model.setValueIsAdjusting(false);
+            }
+        }
+
+        private static int view(long position, long origin, int size) {
+            return position < 0 || size == 0 ? -1
+                    : (int) Math.max(0, Math.min(size - 1L, position - origin));
+        }
+    }
+
+    private record Selection(Axis rows, Axis columns) {
+    }
+
+    private Selection selection() {
+        if (retainedSelection != null) return retainedSelection;
+        if (offscreenRow >= 0) {
+            return new Selection(new Axis(offscreenRow, offscreenRow, offscreenRow, offscreenRow),
+                    new Axis(offscreenColumn, offscreenColumn, offscreenColumn, offscreenColumn));
+        }
+        return new Selection(Axis.capture(getSelectionModel(), window.first()),
+                Axis.capture(getColumnModel().getSelectionModel(), 0));
+    }
+
+    private void restoreSelection(Selection selection) {
+        Axis rows = selection.rows();
+        Axis columns = selection.columns();
+        rows.restore((DefaultListSelectionModel) getSelectionModel(), window.first(), window.size());
+        columns.restore((DefaultListSelectionModel) getColumnModel().getSelectionModel(), 0, getColumnCount());
+        boolean caretOutside = rows.first() >= 0 && window.view(rows.first()) < 0 && columns.first() >= 0;
+        offscreenRow = caretOutside ? rows.first() : -1;
+        offscreenColumn = caretOutside ? (int) columns.first() : 0;
+        retainedSelection = outsideWindow(rows.first()) || outsideWindow(rows.last())
+                || outsideWindow(rows.anchor()) || outsideWindow(rows.lead()) ? selection : null;
+    }
+
+    private boolean outsideWindow(long row) { return row >= 0 && window.view(row) < 0; }
+
+    private ViewPosition viewPosition() {
+        if (pendingView != null) return pendingView;
+        JViewport viewport = enclosingViewport();
+        if (viewport == null) return null;
+        Point point = viewport.getViewPosition();
+        int row = rowAtPoint(point);
+        int column = columnAtPoint(point);
+        if (column < 0) column = 0;
+        Rectangle cell = getCellRect(Math.max(0, row), column, true);
+        return new ViewPosition(row < 0 ? window.first() : window.logical(row), column,
+                point.x - cell.x, row < 0 ? 0 : point.y - cell.y);
+    }
+
+    /** Captures logical geometry before Swing installs the new UI delegates. */
+    void beginThemeUpdate() {
+        if (updatingTheme) return;
+        pendingView = viewPosition();
+        themeSelection = selection();
+        updatingTheme = true;
+    }
+
+    void finishThemeUpdate() {
+        updatingTheme = false;
         try {
-            changeSelection(top, left, false, false);
-            changeSelection(bottom, right, false, true);
+            refreshMetrics(null, null);
         } finally {
-            setAutoscrolls(auto);
+            themeSelection = null;
         }
     }
 
-    /** Clamps a logical row into the visible window; -1 when the window is empty. */
-    private int viewRowFor(long logicalRow) {
-        if (window.size() == 0) return -1;
-        long clamped = Math.max(window.first(), Math.min(logicalRow, window.first() + window.size() - 1));
-        return (int) (clamped - window.first());
+    private void refreshMetrics() {
+        refreshMetrics(metrics.dataFont(), metrics.headingFont());
+    }
+
+    private void refreshMetrics(Font dataOverride, Font headingOverride) {
+        requireEdt();
+        if (rebuilding || updatingTheme) return;
+        updateGeometry(resolveMetrics(dataOverride, headingOverride), false, -1);
+    }
+
+    private GridMetrics resolveMetrics(Font dataOverride, Font headingOverride) {
+        return GridMetrics.resolve(this, display, fonts, dataOverride, headingOverride,
+                layout.width(), recordCount(), previewVisible, hasVisibleColumnNames());
+    }
+
+    private void updateGeometry(GridMetrics next, boolean rewrap, long anchor) {
+        Selection saved = null;
+        if (rewrap) {
+            pendingView = null;
+        } else {
+            pendingView = viewPosition();
+            saved = themeSelection == null ? selection() : themeSelection;
+        }
+        boolean wasScrolling = scrolling;
+        rebuilding = true;
+        scrolling = true;
+        try {
+            installDimensions(next, rewrap);
+            if (rewrap) {
+                reveal(anchor);
+            } else {
+                applyPendingView();
+                restoreSelection(saved);
+            }
+            repaint();
+        } finally {
+            rebuilding = false;
+            scrolling = wasScrolling;
+        }
+        queueViewRestore();
+    }
+
+    private void installDimensions(GridMetrics next, boolean rewrap) {
+        metrics = next;
+        setFont(metrics.dataFont());
+        getTableHeader().setFont(metrics.headingFont());
+        setIntercellSpacing(new Dimension(GridMetrics.GRID_LINE, GridMetrics.GRID_LINE));
+        if (rewrap || getRowHeight() != metrics.rowHeight()) super.setRowHeight(metrics.rowHeight());
+        if (rewrap) {
+            window = new RowWindow(recordCount(), getRowHeight());
+            installGridModel();
+        } else {
+            resizeWindow();
+        }
+        if (rewrap || getColumnModel().getColumn(0).getWidth() != metrics.columnWidth())
+            resizeColumns(metrics.columnWidth());
+        getTableHeader().revalidate();
+        getTableHeader().repaint();
+        rowHeader.refresh();
+        revalidate();
+        JScrollPane pane = enclosingScrollPane();
+        if (pane != null) pane.revalidate();
+    }
+
+    private void resizeWindow() {
+        RowWindow resized = new RowWindow(recordCount(), getRowHeight());
+        resized.scrollBy(window.first());
+        boolean changed = resized.first() != window.first() || resized.size() != window.size();
+        window = resized;
+        if (changed) ((AbstractTableModel) getModel()).fireTableDataChanged();
+    }
+
+    private JViewport layoutViewport() {
+        JScrollPane pane = enclosingScrollPane();
+        JViewport viewport = enclosingViewport();
+        if (pane == null || viewport == null || !pane.isVisible() || pane.getWidth() <= 0 || pane.getHeight() <= 0)
+            return null;
+        pane.doLayout();
+        viewport.doLayout();
+        return viewport;
+    }
+
+    private void applyPendingView() {
+        if (pendingView == null) return;
+        JViewport viewport = layoutViewport();
+        if (viewport == null) return;
+        Dimension extent = viewport.getExtentSize();
+        if (extent.width <= 0 || extent.height <= 0) return;
+        ViewPosition position = pendingView;
+        pendingView = null;
+        int column = Math.min(position.column(), getColumnCount() - 1);
+        Rectangle cell = getCellRect(0, column, true);
+        int x = cell.x + clampView(position.dx(), cell.width - 1);
+        int stride = getRowHeight();
+        Dimension preferred = getPreferredSize();
+        int maxY = Math.max(0, preferred.height - extent.height);
+        int offset = clampView(position.dy(), stride - 1);
+        long lastTopRow = Math.max(0, (maxY - offset) / stride);
+        long targetOrigin = Math.clamp(window.first(), Math.max(0, position.row() - lastTopRow), position.row());
+        if (window.scrollBy(targetOrigin - window.first()) != 0)
+            ((AbstractTableModel) getModel()).fireTableDataChanged();
+        int row = Math.max(0, window.view(position.row()));
+        int y = getCellRect(row, column, true).y + offset;
+        viewport.setViewPosition(new Point(clampView(x, Math.max(0, preferred.width - extent.width)),
+                clampView(y, maxY)));
+    }
+
+    void queueViewRestore() {
+        if (pendingView == null || viewRestoreQueued || rebuilding || updatingTheme) return;
+        viewRestoreQueued = true;
+        SwingUtilities.invokeLater(() -> {
+            viewRestoreQueued = false;
+            if (pendingView == null) return;
+            Selection saved = selection();
+            rebuilding = true;
+            boolean wasScrolling = scrolling;
+            scrolling = true;
+            try {
+                applyPendingView();
+                if (pendingView == null) restoreSelection(saved);
+            } finally {
+                scrolling = wasScrolling;
+                rebuilding = false;
+            }
+        });
+    }
+
+    private void trackViewport() {
+        JViewport viewport = enclosingViewport();
+        if (viewport == trackedViewport) return;
+        if (trackedViewport != null) trackedViewport.removeChangeListener(viewportChange);
+        trackedViewport = viewport;
+        if (viewport != null) viewport.addChangeListener(viewportChange);
+    }
+
+    private void selectionChanged() {
+        if (rebuilding || updatingTheme) return;
+        retainedSelection = null;
+        if (getSelectedRow() >= 0 && getSelectedColumn() >= 0) offscreenRow = -1;
+        cancelIfMoved();
     }
 
     void applyPalette(GridPalette colors) {
@@ -289,23 +407,17 @@ final class HexGrid extends JTable {
         setCellSelectionEnabled(true);
         setSelectionMode(ListSelectionModel.SINGLE_INTERVAL_SELECTION);
         setShowGrid(true);
-        setIntercellSpacing(new Dimension(1, 1));
         applyPalette(palette);
         getTableHeader().setResizingAllowed(false);
         getTableHeader().setReorderingAllowed(false);
         setDefaultRenderer(Object.class, new CellRenderer());
         installHeaderMenu();
         rewrap(width);
-        addPropertyChangeListener("font", event -> resizeCells());
-        getTableHeader().addPropertyChangeListener("font", event -> resizeCells());
-        getSelectionModel().addListSelectionListener(e -> {
-            if (getSelectedRow() >= 0 && getSelectedColumn() >= 0) offscreenRow = -1;
-            cancelIfMoved();
-        });
-        getColumnModel().getSelectionModel().addListSelectionListener(e -> {
-            if (getSelectedRow() >= 0 && getSelectedColumn() >= 0) offscreenRow = -1;
-            cancelIfMoved();
-        });
+        addPropertyChangeListener("font", event -> refreshMetrics(getFont(), metrics.headingFont()));
+        getTableHeader().addPropertyChangeListener("font",
+                event -> refreshMetrics(metrics.dataFont(), getTableHeader().getFont()));
+        getSelectionModel().addListSelectionListener(e -> selectionChanged());
+        getColumnModel().getSelectionModel().addListSelectionListener(e -> selectionChanged());
         addFocusListener(new FocusAdapter() {
             public void focusGained(FocusEvent e) { focused = true; repaint(); }
 
@@ -328,48 +440,24 @@ final class HexGrid extends JTable {
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.META_DOWN_MASK), "paste-region-meta", this::paste);
         addMouseWheelListener(this::scrollWheel);
         addHierarchyListener(event -> {
-            if ((event.getChangeFlags() & HierarchyEvent.PARENT_CHANGED) != 0) installBoundaryScroll();
+            if ((event.getChangeFlags() & HierarchyEvent.PARENT_CHANGED) != 0) {
+                trackViewport();
+                installBoundaryScroll();
+            }
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) queueViewRestore();
         });
     }
 
     boolean previewVisible() { return previewVisible; }
 
     void setPreviewVisible(boolean visible) {
+        requireEdt();
         if (previewVisible == visible) return;
         cancelInput();
         characterEntry = false;
         previewVisible = visible;
         enableInputMethods(visible);
-        setRowHeight(cellHeight(getColumnModel().getColumn(0).getWidth()));
-        repaint();
-    }
-
-    /**
-     * Character line plus hex line, or one square cell when the preview is hidden.
-     * The preview stacks two bands of {@link #bandHeight()} plus the grid line area;
-     * hex-only stays square, so its side is the shared column width.
-     */
-    private int cellHeight(int side) {
-        if (!previewVisible) return side;
-        return 2 * bandHeight() + getRowMargin();
-    }
-
-    /** Column width shared by both preview modes; never narrower than one band height. */
-    private int cellSide() {
-        FontMetrics metrics = getFontMetrics(getFont());
-        int digitWidth = "0123456789ABCDEF_".chars().map(metrics::charWidth).max().orElseThrow();
-        JTableHeader header = getTableHeader();
-        int headingWidth = header.getFontMetrics(header.getFont()).stringWidth(Integer.toString(layout.width()));
-        int content = Math.max(Math.max(2 * digitWidth, metrics.getHeight()), headingWidth) + 10;
-        return Math.max(content, bandHeight());
-    }
-
-    private void resizeCells() {
-        int side = cellSide();
-        int height = cellHeight(side);
-        if (height != getRowHeight()) setRowHeight(height);
-        resizeColumns(side);
-        rowHeader.refresh();
+        refreshMetrics();
     }
 
     private void resizeColumns(int side) {
@@ -407,12 +495,7 @@ final class HexGrid extends JTable {
 
     /** Cell is split at its vertical middle; top half takes character input, bottom half hex. */
     static boolean topHalf(Rectangle cell, int y) {
-        return y - cell.y < halfBoundary(cell.height);
-    }
-
-    /** Pixel row inside a cell where the top half ends and the bottom half begins. */
-    static int halfBoundary(int height) {
-        return height / 2;
+        return y - cell.y < GridMetrics.bandBoundary(cell.height);
     }
 
     @Override
@@ -430,19 +513,12 @@ final class HexGrid extends JTable {
 
     @Override
     public void setRowHeight(int rowHeight) {
-        super.setRowHeight(rowHeight);
-        if (rebuilding || window == null || layout == null) return;
-        long anchor = selectedIndex();
-        long origin = window.first();
-        RowWindow resized = new RowWindow(layout.rows(session.size()), getRowHeight());
-        resized.scrollBy(origin);
-        boolean sameMapping = resized.first() == origin && resized.size() == window.size();
-        window = resized;
-        if (!sameMapping) {
-            ((AbstractTableModel) getModel()).fireTableDataChanged();
-            if (anchor >= 0) reveal(anchor);
+        if (window == null || rebuilding || updatingTheme) {
+            super.setRowHeight(rowHeight);
+            return;
         }
-        rowHeader.refresh();
+        requireEdt();
+        updateGeometry(metrics.withRowHeight(rowHeight), false, -1);
     }
 
     @Override
@@ -491,16 +567,17 @@ final class HexGrid extends JTable {
 
     /** Top band of the selected cell, where the candidate window should anchor. */
     Rectangle characterCaret() {
-        int row = getSelectedRow();
-        int col = getSelectedColumn();
-        if (row < 0 || col < 0) return new Rectangle();
-        Rectangle cell = getCellRect(row, col, false);
-        int x = cell.x;
-        if (!composition.isEmpty()) {
-            x += Math.min(Math.max(cell.width - 1, 0), getFontMetrics(getFont()).stringWidth(composition));
-        }
-        int band = Math.max(1, cell.height / 2);
-        return new Rectangle(x, cell.y, 1, band);
+        return characterCaret(composition.length());
+    }
+
+    private Rectangle characterCaret(int insertion) {
+        long index = selectedIndex();
+        if (index < 0) return new Rectangle();
+        int row = window.view(layout.row(index));
+        if (row < 0) return new Rectangle();
+        Rectangle cell = getCellRect(row, layout.column(index), false);
+        Rectangle band = metrics.previewBand(cell, true);
+        return new Rectangle(metrics.compositionCaret(band, composition, insertion), band.y, 1, band.height);
     }
 
     @Override
@@ -521,46 +598,44 @@ final class HexGrid extends JTable {
     }
 
     void rewrap(int width) {
+        requireEdt();
+        WrapLayout next = new WrapLayout(width);
         abortSearch();
         currentHit = -1;
         long anchor = layout == null ? 0 : Math.max(0, selectedIndex());
         cancelInput();
         offscreenRow = -1;
-        rebuilding = true;
-        try {
-            layout = new WrapLayout(width);
-            int side = cellSide();
-            setRowHeight(cellHeight(side));
-            window = new RowWindow(layout.rows(session.size()), getRowHeight());
-            setModel(new AbstractTableModel() {
-                public int getRowCount() { return window.size(); }
+        retainedSelection = null;
+        layout = next;
+        Font dataFont = metrics == null ? null : metrics.dataFont();
+        Font headingFont = metrics == null ? null : metrics.headingFont();
+        updateGeometry(resolveMetrics(dataFont, headingFont), true, anchor);
+        invalidatePreview();
+        laidOutBytes = session.size();
+    }
 
-                public int getColumnCount() { return layout.width(); }
+    private void installGridModel() {
+        setModel(new AbstractTableModel() {
+            public int getRowCount() { return window.size(); }
 
-                public String getColumnName(int col) { return headerText(col); }
+            public int getColumnCount() { return layout.width(); }
 
-                public Object getValueAt(int row, int col) {
-                    long index = indexAt(row, col);
-                    if (index < 0) return "";
-                    if (index == pendingIndex)
-                        return Integer.toHexString(high).toUpperCase(java.util.Locale.ROOT) + "_";
-                    try {
-                        return HexFormat.of().withUpperCase().toHexDigits(session.get(index));
-                    } catch (UncheckedIOException e) {
-                        return "!";
-                    }
+            public String getColumnName(int col) { return headerText(col); }
+
+            public Object getValueAt(int row, int col) {
+                long index = indexAt(row, col);
+                if (index < 0) return "";
+                if (index == pendingIndex)
+                    return Integer.toHexString(high).toUpperCase(java.util.Locale.ROOT) + "_";
+                try {
+                    return HexFormat.of().withUpperCase().toHexDigits(session.get(index));
+                } catch (UncheckedIOException e) {
+                    return "!";
                 }
-            });
-            resizeColumns(side);
-            setCellSelectionEnabled(true);
-            setSelectionMode(ListSelectionModel.SINGLE_INTERVAL_SELECTION);
-            invalidatePreview();
-            laidOutBytes = session.size();
-            if (session.size() > 0) reveal(anchor);
-        } finally {
-            rebuilding = false;
-        }
-        rowHeader.refresh();
+            }
+        });
+        setCellSelectionEnabled(true);
+        setSelectionMode(ListSelectionModel.SINGLE_INTERVAL_SELECTION);
     }
 
     // ---- per-tab column names (view only; never touches data, unsaved state, or history) ----
@@ -576,7 +651,9 @@ final class HexGrid extends JTable {
      * on a column outside the current width is retained for this tab and reappears when W grows.
      */
     void setColumnName(int column, String name) {
+        requireEdt();
         if (column < 0) return;
+        boolean hadNames = hasVisibleColumnNames();
         if (name == null || name.isBlank())
             columnNames.remove(column);
         else
@@ -584,8 +661,10 @@ final class HexGrid extends JTable {
         if (column < getColumnCount()) {
             getColumnModel().getColumn(column).setHeaderValue(headerText(column));
         }
-        getTableHeader().revalidate();
-        getTableHeader().repaint();
+        if (hasVisibleColumnNames() != hadNames)
+            refreshMetrics();
+        else
+            getTableHeader().repaint();
     }
 
     /** Column names for saving: only names inside the current width, keyed by zero-based column. */
@@ -686,71 +765,50 @@ final class HexGrid extends JTable {
         return new JTableHeader(columnModel) {
             @Override
             public Dimension getPreferredSize() {
-                Dimension preferred = super.getPreferredSize();
-                if (hasVisibleColumnNames()) {
-                    preferred.height = Math.max(preferred.height, 2 * getFontMetrics(getFont()).getHeight() + 6);
-                }
-                return preferred;
+                if (metrics == null) return super.getPreferredSize();
+                return new Dimension(getColumnModel().getTotalColumnWidth(), metrics.headerHeight());
             }
         };
     }
 
     private boolean hasVisibleColumnNames() {
-        return columnNames != null && !columnNames.isEmpty() && columnNames.firstKey() < getColumnCount();
+        return !columnNames.isEmpty() && columnNames.firstKey() < layout.width();
     }
 
-    /** The name gets its own line so the column number never pushes it out. */
+    /** Paints fixed baselines with the same theme font used to size the whole header. */
     private final class HeaderRenderer extends DefaultTableCellRenderer {
+        private String number;
+        private String name;
+
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
                 boolean focus, int row, int column) {
             super.getTableCellRendererComponent(table, value, selected, focus, row, column);
-            if (palette != GridPalette.LIGHT) {
-                setBackground(palette.HEADER_BG());
-                setForeground(palette.HEADER_INK());
-            } else {
-                setBackground(table.getBackground());
-                setForeground(table.getForeground());
-            }
-            setHorizontalAlignment(CENTER);
-            setVerticalAlignment(hasVisibleColumnNames() ? TOP : CENTER);
-            String number = Integer.toString(column + 1);
-            String name = columnName(column);
+            setBackground(palette == GridPalette.LIGHT ? table.getBackground() : getTableHeader().getBackground());
+            setForeground(palette == GridPalette.LIGHT ? table.getForeground() : getTableHeader().getForeground());
             setToolTipText(headerText(column));
-            if (name.isEmpty()) {
-                setText(number);
-            } else {
-                int width = table.getColumnModel().getColumn(column).getWidth();
-                String shown = truncate(name, Math.max(0, width - 4), getFontMetrics(getFont()));
-                setText("<html><div style='text-align:center'>" + number + "<br>" + escapeHeader(shown)
-                        + "</div></html>");
-            }
+            setFont(metrics.headingFont());
+            setBorder(null);
+            setText("");
+            number = Integer.toString(column + 1);
+            name = metrics.visibleColumnName(columnName(column), getColumnModel().getColumn(column).getWidth());
+            getAccessibleContext().setAccessibleName(headerText(column));
             return this;
         }
-    }
 
-    private static String escapeHeader(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    }
-
-    private static String truncate(String text, int available, FontMetrics metrics) {
-        if (text == null || text.isEmpty()) return "";
-        if (metrics.stringWidth(text) <= available) return text;
-        String ellipsis = "…";
-        int budget = available - metrics.stringWidth(ellipsis);
-        if (budget <= 0) return text.substring(0, text.offsetByCodePoints(0, 1));
-        int low = 0;
-        int high = text.length();
-        while (low < high) {
-            int mid = (low + high + 1) >>> 1;
-            if (metrics.stringWidth(text.substring(0, mid)) <= budget)
-                low = mid;
-            else
-                high = mid - 1;
+        @Override
+        protected void paintComponent(java.awt.Graphics graphics) {
+            super.paintComponent(graphics);
+            graphics.setFont(metrics.headingFont());
+            graphics.setColor(getForeground());
+            drawLine(graphics, number, 0);
+            if (!name.isEmpty()) drawLine(graphics, name, 1);
         }
-        if (low > 0 && Character.isHighSurrogate(text.charAt(low - 1))) low--;
-        if (low == 0) return text.substring(0, text.offsetByCodePoints(0, 1));
-        return text.substring(0, low) + ellipsis;
+
+        private void drawLine(java.awt.Graphics graphics, String text, int line) {
+            int x = (getWidth() - metrics.headings().stringWidth(text)) / 2;
+            graphics.drawString(text, x, metrics.headerBaseline(line));
+        }
     }
 
     GridRowHeader rowHeader() { return rowHeader; }
@@ -774,23 +832,20 @@ final class HexGrid extends JTable {
     }
 
     private String selectionSummary(long size, long cursor) {
-        var rows = getSelectionModel();
-        var columns = getColumnModel().getSelectionModel();
-        int firstRow = rows.getMinSelectionIndex();
-        int lastRow = Math.min(rows.getMaxSelectionIndex(), getRowCount() - 1);
-        int firstColumn = columns.getMinSelectionIndex();
-        int lastColumn = Math.min(columns.getMaxSelectionIndex(), getColumnCount() - 1);
-        if (firstRow < 0 || firstColumn < 0 || lastRow < firstRow || lastColumn < firstColumn) {
-            return cursor < 0 ? "選択 —" : "選択 1 バイト";
-        }
-        long count = ((long) lastRow - firstRow + 1) * (lastColumn - firstColumn + 1);
-        if (window.logical(lastRow) == layout.rows(size) - 1) {
+        Selection selected = selection();
+        long firstRow = selected.rows().first();
+        long lastRow = selected.rows().last();
+        long firstColumn = selected.columns().first();
+        long lastColumn = selected.columns().last();
+        if (firstRow < 0 || firstColumn < 0) return cursor < 0 ? "選択 —" : "選択 1 バイト";
+        long count = (lastRow - firstRow + 1) * (lastColumn - firstColumn + 1);
+        if (lastRow == layout.rows(size) - 1) {
             int lastByteColumn = layout.column(size - 1);
             count -= Math.max(0, lastColumn - Math.max(lastByteColumn, firstColumn - 1));
         }
         if (firstRow == lastRow && firstColumn == lastColumn) return String.format("選択 %,d バイト", count);
         return String.format("選択 行 %,d–%,d / 列 %,d–%,d（%,d バイト）",
-                rowNumber(firstRow), rowNumber(lastRow), firstColumn + 1, lastColumn + 1, count);
+                firstRow + 1, lastRow + 1, firstColumn + 1, lastColumn + 1, count);
     }
 
     long indexAt(int row, int col) {
@@ -799,6 +854,9 @@ final class HexGrid extends JTable {
     }
 
     long selectedIndex() {
+        if (retainedSelection != null && retainedSelection.columns().first() >= 0)
+            return layout.index(retainedSelection.rows().first(), (int) retainedSelection.columns().first(),
+                    session.size());
         int row = getSelectedRow();
         int col = getSelectedColumn();
         if (row >= 0 && col >= 0) return indexAt(row, col);
@@ -808,6 +866,8 @@ final class HexGrid extends JTable {
 
     void reveal(long index) {
         if (index < 0 || index >= session.size()) return;
+        pendingView = null;
+        retainedSelection = null;
         long first = window.first();
         int row = window.reveal(layout.row(index));
         if (window.first() != first) {
@@ -822,17 +882,10 @@ final class HexGrid extends JTable {
     }
 
     private void moveRow(int direction) {
-        long logicalRow;
-        int column;
-        if (getSelectedRow() >= 0) {
-            logicalRow = window.logical(getSelectedRow());
-            column = Math.max(0, getSelectedColumn());
-        } else if (offscreenRow >= 0) {
-            logicalRow = offscreenRow;
-            column = offscreenColumn;
-        } else {
-            return;
-        }
+        Selection selected = selection();
+        long logicalRow = selected.rows().first();
+        if (logicalRow < 0) return;
+        int column = (int) Math.max(0, selected.columns().first());
         if (session.size() == 0) return;
         long lastRow = layout.row(session.size() - 1);
         long nextRow = Math.max(0, Math.min(lastRow, logicalRow + direction));
@@ -892,19 +945,11 @@ final class HexGrid extends JTable {
 
     /** Keeps the caret on the same logical byte while the display range moves by {@code rows}. */
     private void slide(long rows) {
-        long logicalRow;
-        int column;
-        if (getSelectedRow() >= 0) {
-            logicalRow = window.logical(getSelectedRow());
-            column = Math.max(0, getSelectedColumn());
-        } else if (offscreenRow >= 0) {
-            logicalRow = offscreenRow;
-            column = offscreenColumn;
-        } else {
-            logicalRow = -1;
-            column = 0;
-        }
+        Selection selected = selection();
+        long logicalRow = selected.rows().first();
+        int column = (int) Math.max(0, selected.columns().first());
         if (window.scrollBy(rows) == 0) return;
+        retainedSelection = null;
         boolean auto = getAutoscrolls();
         setAutoscrolls(false);
         try {
@@ -918,14 +963,15 @@ final class HexGrid extends JTable {
 
     private void placeCaret(long logicalRow, int column) {
         column = Math.min(Math.max(0, column), layout.width() - 1);
-        if (logicalRow < window.first() || logicalRow >= window.first() + window.size()) {
+        int row = window.view(logicalRow);
+        if (row < 0) {
             offscreenRow = logicalRow;
             offscreenColumn = column;
             clearSelection();
             return;
         }
         offscreenRow = -1;
-        changeSelection((int) (logicalRow - window.first()), column, false, false);
+        changeSelection(row, column, false, false);
     }
 
     private int pageRows() {
@@ -978,7 +1024,7 @@ final class HexGrid extends JTable {
 
         @Override
         public void setValue(int value) {
-            if (scrolling) {
+            if (scrolling || updatingTheme) {
                 super.setValue(value);
                 return;
             }
@@ -1134,33 +1180,20 @@ final class HexGrid extends JTable {
     }
 
     void copy() {
-        int[] rows = getSelectedRows();
-        int[] cols = getSelectedColumns();
-        if (rows.length == 0 || cols.length == 0) {
-            if (offscreenRow < 0) return;
-            session.copyRegion(offscreenRow, offscreenColumn, 1, 1, layout.width());
-            return;
-        }
-        session.copyRegion(window.logical(rows[0]), cols[0],
-                rows[rows.length - 1] - rows[0] + 1,
-                cols[cols.length - 1] - cols[0] + 1,
-                layout.width());
+        Selection selected = selection();
+        Axis rows = selected.rows();
+        Axis columns = selected.columns();
+        if (rows.first() < 0 || columns.first() < 0) return;
+        session.copyRegion(rows.first(), (int) columns.first(), (int) (rows.last() - rows.first() + 1),
+                (int) (columns.last() - columns.first() + 1), layout.width());
     }
 
     /** Pastes once at the top-left of the selection. Discards an uncommitted nibble first. */
     void paste() {
-        int[] rows = getSelectedRows();
-        int[] cols = getSelectedColumns();
-        long originRow;
-        int originColumn;
-        if (rows.length == 0 || cols.length == 0) {
-            if (offscreenRow < 0) return;
-            originRow = offscreenRow;
-            originColumn = offscreenColumn;
-        } else {
-            originRow = window.logical(rows[0]);
-            originColumn = cols[0];
-        }
+        Selection selected = selection();
+        long originRow = selected.rows().first();
+        int originColumn = (int) selected.columns().first();
+        if (originRow < 0 || originColumn < 0) return;
         cancelInput();
         PasteResult result = session.paste(originRow, originColumn, layout.width());
         invalidatePreview();
@@ -1179,9 +1212,8 @@ final class HexGrid extends JTable {
         cancelInput();
         long afterRow = -1;
         if (session.size() > 0) {
-            int row = getSelectedRow();
-            if (row < 0) return;
-            afterRow = window.logical(row);
+            afterRow = selection().rows().first();
+            if (afterRow < 0) return;
         }
         long caret = session.insertRecord(afterRow, layout.width());
         currentHit = -1;
@@ -1207,18 +1239,9 @@ final class HexGrid extends JTable {
     void deleteRecord() {
         cancelInput();
         if (session.size() == 0) return;
-        int[] rows = getSelectedRows();
-        long firstRow;
-        long lastRow;
-        if (rows.length > 0) {
-            firstRow = window.logical(rows[0]);
-            lastRow = window.logical(rows[rows.length - 1]);
-        } else if (offscreenRow >= 0) {
-            firstRow = lastRow = offscreenRow;
-        } else {
-            return;
-        }
-        long target = session.deleteRecords(firstRow, lastRow, layout.width());
+        Axis rows = selection().rows();
+        if (rows.first() < 0) return;
+        long target = session.deleteRecords(rows.first(), rows.last(), layout.width());
         currentHit = -1;
         hitRow = Long.MIN_VALUE;
         abortSearch();
@@ -1237,32 +1260,14 @@ final class HexGrid extends JTable {
     /** Rebuilds the row window after a splice. Byte positions stay with WrapLayout. */
     private void adoptSize() {
         if (session.size() == laidOutBytes) return;
-        int height = rowHeightForCharacters();
-        if (getRowHeight() != height) super.setRowHeight(height);
-        window = new RowWindow(layout.rows(session.size()), getRowHeight());
+        window = new RowWindow(recordCount(), metrics.rowHeight());
+        // Clear JTable's per-row size cache after changes to the model's row count.
+        super.setRowHeight(metrics.rowHeight());
         laidOutBytes = session.size();
         invalidatePreview();
+        retainedSelection = null;
         ((AbstractTableModel) getModel()).fireTableDataChanged();
-        if (insertedRowIsShorter()) {
-            super.setRowHeight(getRowHeight());
-            window = new RowWindow(layout.rows(session.size()), getRowHeight());
-            ((AbstractTableModel) getModel()).fireTableDataChanged();
-        }
-        rowHeader.refresh();
-    }
-
-    /** The uniform height, never shorter than the character line and the hex line. */
-    private int rowHeightForCharacters() {
-        if (getColumnCount() == 0) return getRowHeight();
-        return Math.max(getRowHeight(), cellHeight(getColumnModel().getColumn(0).getWidth()));
-    }
-
-    /** A row added by the model can keep a shorter per-row height than the others. */
-    private boolean insertedRowIsShorter() {
-        int rows = getRowCount();
-        if (rows == 0) return false;
-        int uniform = getRowHeight();
-        return super.getRowHeight(0) < uniform || super.getRowHeight(rows - 1) < uniform;
+        updateGeometry(metrics.withRecordCount(recordCount()), false, -1);
     }
 
     /**
@@ -1640,76 +1645,25 @@ final class HexGrid extends JTable {
         @Override
         protected void paintComponent(java.awt.Graphics g) {
             super.paintComponent(g);
-            g.setFont(getFont());
-            FontMetrics fm = g.getFontMetrics();
+            Rectangle cell = new Rectangle(0, 0, getWidth(), getHeight());
             if (!previewVisible) {
-                int baseline = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
-                drawCentered(g, hexText, baseline, palette.hexInk(hexText, getForeground()));
+                metrics.paintData(g, hexText, cell, palette.hexInk(hexText, getForeground()), false);
                 return;
             }
-            int mid = halfBoundary(getHeight());
-            paintPreviewBand(g, characterText, 0, mid, getForeground());
-            paintPreviewBand(g, hexText, mid, getHeight() - mid, palette.hexInk(hexText, getForeground()));
-            drawFrame(g);
+            Rectangle top = metrics.previewBand(cell, true);
+            Rectangle bottom = metrics.previewBand(cell, false);
+            metrics.paintData(g, characterText, top, getForeground(), true);
+            metrics.paintData(g, hexText, bottom, palette.hexInk(hexText, getForeground()), true);
+            if (frameShown) drawFrame(g, frameTop ? top : bottom);
         }
 
-        private void paintPreviewBand(java.awt.Graphics g, String text, int y, int height, Color color) {
-            if (text.isEmpty()) return;
-            // Clip fallback glyphs and long IME compositions to the interior of their own band.
-            java.awt.Graphics band = g.create();
-            try {
-                int pad = PREVIEW_PADDING;
-                band.clipRect(pad, y + pad, getWidth() - 2 * pad, height - 2 * pad);
-                Font primary = getFont();
-                FontMetrics fm = band.getFontMetrics(primary);
-                int baseline = y + (height - fm.getHeight()) / 2 + fm.getAscent();
-                band.setColor(color);
-                int width = GlyphText.width(band, text, primary, fallbackFont());
-                int x = Math.max(0, (getWidth() - width) / 2);
-                GlyphText.draw(band, text, x, baseline, primary, fallbackFont());
-            } finally {
-                band.dispose();
-            }
-        }
-
-        /** One-pixel ring inside the input-receiving half; drawn last, never over text or grid lines. */
-        private void drawFrame(java.awt.Graphics g) {
-            if (!frameShown) return;
-            int w = getWidth();
-            int h = getHeight();
-            int mid = halfBoundary(h);
-            int x1 = 1;
-            int x2 = w - 2;
-            int y1 = frameTop ? 1 : mid + 1;
-            int y2 = frameTop ? mid - 1 : h - 2;
-            if (x2 <= x1 || y2 <= y1) return;
+        /** One-pixel ring inside the input-receiving band, clear of text and grid lines. */
+        private void drawFrame(java.awt.Graphics g, Rectangle band) {
+            int inset = GridMetrics.FRAME_INSET;
             g.setColor(palette.INPUT_FRAME());
-            g.drawLine(x1, y1, x2, y1);
-            g.drawLine(x1, y2, x2, y2);
-            g.drawLine(x1, y1, x1, y2);
-            g.drawLine(x2, y1, x2, y2);
-        }
-
-        private Font fallback;
-        private int fallbackSize = -1;
-
-        /** Logical font at the cell font's size, cached; used only for missing glyphs. */
-        private Font fallbackFont() {
-            int size = getFont().getSize();
-            if (fallback == null || fallbackSize != size) {
-                fallback = GridFonts.glyphFallback(getFont());
-                fallbackSize = size;
-            }
-            return fallback;
-        }
-
-        private void drawCentered(java.awt.Graphics g, String text, int baseline, Color color) {
-            if (text == null || text.isEmpty()) return;
-            Font primary = getFont();
-            g.setColor(color);
-            int width = GlyphText.width(g, text, primary, fallbackFont());
-            int x = Math.max(0, (getWidth() - width) / 2);
-            GlyphText.draw(g, text, x, baseline, primary, fallbackFont());
+            int bottomInset = frameTop ? 0 : inset;
+            g.drawRect(band.x + inset, band.y + inset, band.width - 2 * inset - 1,
+                    band.height - inset - bottomInset - 1);
         }
     }
 
@@ -1810,7 +1764,12 @@ final class HexGrid extends JTable {
 
     private final class CharacterInput implements InputMethodRequests {
         public Rectangle getTextLocation(TextHitInfo offset) {
-            Rectangle caret = characterCaret();
+            int insertion = offset == null ? composition.length()
+                    : Math.clamp(offset.getInsertionIndex(), 0, composition.length());
+            if (insertion > 0 && insertion < composition.length()
+                    && Character.isLowSurrogate(composition.charAt(insertion)))
+                insertion--;
+            Rectangle caret = characterCaret(insertion);
             if (isShowing()) {
                 java.awt.Point origin = getLocationOnScreen();
                 caret.translate(origin.x, origin.y);

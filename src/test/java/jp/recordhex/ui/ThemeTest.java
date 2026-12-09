@@ -12,6 +12,8 @@ import java.awt.datatransfer.Clipboard;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -216,7 +218,6 @@ class ThemeTest {
                 // The menu is usable without an open document.
                 app.menuItem("ダーク").doClick();
                 assertEquals(AppTheme.DARK, app.theme());
-                assertEquals("dark", store.value);
                 app.openSource(ByteSource.of(new byte[8000]), null, "one");
                 app.openSource(ByteSource.of(new byte[8000]), null, "two");
                 HexGrid first = app.gridAt(0);
@@ -232,7 +233,13 @@ class ThemeTest {
                 app.scrollAt(0).setSize(300, 160);
                 app.scrollAt(0).doLayout();
                 app.scrollAt(0).getViewport().setViewPosition(new Point(70, 80));
-                Point position = app.scrollAt(0).getViewport().getViewPosition();
+                var scroll = app.scrollAt(0);
+                scroll.getViewport().doLayout();
+                scroll.getViewport().setViewPosition(new Point(70, 80));
+                Point position = scroll.getViewport().getViewPosition();
+                int firstRow = first.rowAtPoint(position);
+                int firstColumn = first.columnAtPoint(position);
+                var cell = first.getCellRect(firstRow, firstColumn, true);
                 int selectedRow = first.getSelectedRow();
                 int selectedColumn = first.getSelectedColumn();
                 app.menuItem("ライト").doClick();
@@ -244,7 +251,14 @@ class ThemeTest {
                 assertEquals(1, app.selectedIndex());
                 assertEquals(selectedRow, first.getSelectedRow());
                 assertEquals(selectedColumn, first.getSelectedColumn());
-                assertEquals(position, app.scrollAt(0).getViewport().getViewPosition());
+                app.select(0);
+                drainEvents();
+                Point restored = scroll.getViewport().getViewPosition();
+                assertEquals(firstRow, first.rowAtPoint(restored));
+                assertEquals(firstColumn, first.columnAtPoint(restored));
+                var resized = first.getCellRect(firstRow, firstColumn, true);
+                assertEquals(Math.min(position.x - cell.x, resized.width - 1), restored.x - resized.x);
+                assertEquals(Math.min(position.y - cell.y, resized.height - 1), restored.y - resized.y);
                 assertEquals("列名", first.columnName(0));
                 assertEquals("2A", first.searchQuery());
                 assertEquals(hit, first.currentHit());
@@ -291,9 +305,80 @@ class ThemeTest {
     }
 
     @Test
-    void failedApplicationRollsBackAndFailedSaveKeepsRunningTheme() throws Exception {
+    void activeAndHiddenTabsRestoreLogicalPositionsWhenThemeMetricsReallyChange() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            Dialogs dialogs = new Dialogs();
+            var oldFont = UIManager.put("Table.font", new java.awt.Font("Dialog", java.awt.Font.PLAIN, 12));
+            var oldHeader = UIManager.put("TableHeader.font", new java.awt.Font("Dialog", java.awt.Font.PLAIN, 12));
+            var app = new ReviewApp(new JPanel(), new Dialogs(), new Clipboard("theme-position"));
+            app.configureTheme(null, theme -> {
+                int size = theme == AppTheme.DARK ? 44 : 12;
+                UIManager.put("Table.font", new java.awt.Font("Dialog", java.awt.Font.PLAIN, size));
+                UIManager.put("TableHeader.font", new java.awt.Font("Dialog", java.awt.Font.PLAIN, size + 6));
+            });
+            try {
+                app.openSource(ByteSource.of(new byte[24_000]), null, "one");
+                app.openSource(ByteSource.of(new byte[24_000]), null, "two");
+                for (int i = 0; i < 2; i++) {
+                    HexGrid grid = app.gridAt(i);
+                    grid.rewrap(60 + i * 20);
+                    var pane = app.scrollAt(i);
+                    pane.setSize(330, 210);
+                    pane.doLayout();
+                    pane.getViewport().doLayout();
+                    var top = grid.getCellRect(5 + i, 8 + i, true);
+                    pane.getViewport().setViewPosition(new Point(top.x + 3, top.y + 4));
+                }
+                int oldHeight = app.gridAt(0).getRowHeight();
+                app.switchTheme(AppTheme.DARK);
+                assertTrue(app.gridAt(0).getRowHeight() > oldHeight);
+                for (int i : new int[] { 1, 0 }) {
+                    app.select(i);
+                    drainEvents();
+                    var grid = app.gridAt(i);
+                    var position = app.scrollAt(i).getViewport().getViewPosition();
+                    assertEquals(5 + i, grid.rowAtPoint(position));
+                    assertEquals(8 + i, grid.columnAtPoint(position));
+                    var cell = grid.getCellRect(5 + i, 8 + i, true);
+                    assertEquals(new Point(cell.x + 3, cell.y + 4), position);
+                }
+            } finally {
+                app.closeAll();
+                UIManager.put("Table.font", oldFont);
+                UIManager.put("TableHeader.font", oldHeader);
+            }
+        });
+    }
+
+    @Test
+    void startupReadsBothStoresOffEdtAndDeliversTheSettingsOnEdt() throws Exception {
+        var settings = new java.util.concurrent.CompletableFuture<List<Object>>();
+        var themes = new MemoryStore() {
+            @Override
+            public String read() {
+                assertFalse(SwingUtilities.isEventDispatchThread());
+                return "dark";
+            }
+        };
+        var displays = new GridDisplayStore() {
+            public String read() {
+                assertFalse(SwingUtilities.isEventDispatchThread());
+                return "height=manual:48;font=Dialog@Infinity";
+            }
+
+            public void write(String value) { throw new AssertionError(); }
+        };
+        SwingUtilities.invokeAndWait(() -> ReviewApp.loadSettings(themes, displays, (theme, display) -> {
+            assertTrue(SwingUtilities.isEventDispatchThread());
+            settings.complete(List.of(theme, display));
+        }));
+        assertEquals(List.of(AppTheme.DARK, new GridDisplay(GridDisplay.HeightMode.MANUAL, 48, null, 0)),
+                settings.get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void failedApplicationRollsBackAndFailedSaveKeepsRunningTheme() throws Exception {
+        Dialogs dialogs = new Dialogs();
+        SwingUtilities.invokeAndWait(() -> {
             ReviewApp app = new ReviewApp(new JPanel(), dialogs, new Clipboard("failure"));
             MemoryStore store = new MemoryStore();
             List<AppTheme> installed = new ArrayList<>();
@@ -313,8 +398,9 @@ class ThemeTest {
             app.switchTheme(AppTheme.DARK);
             assertEquals(AppTheme.DARK, app.theme());
             assertNull(store.value);
-            assertEquals(1, dialogs.notices);
         });
+        assertTrue(dialogs.notice.await(10, TimeUnit.SECONDS));
+        assertEquals(1, dialogs.notices);
     }
 
     private static double contrast(Color a, Color b) {
@@ -348,6 +434,7 @@ class ThemeTest {
 
     private static class Dialogs implements ReviewDialogs {
         int errors, notices;
+        final CountDownLatch notice = new CountDownLatch(1);
 
         public Path chooseOpen() { return null; }
 
@@ -361,6 +448,10 @@ class ThemeTest {
 
         public void error(String title, String message) { errors++; }
 
-        public void notice(String title, String message, boolean warning) { notices++; }
+        public void notice(String title, String message, boolean warning) {
+            assertTrue(SwingUtilities.isEventDispatchThread());
+            notices++;
+            notice.countDown();
+        }
     }
 }

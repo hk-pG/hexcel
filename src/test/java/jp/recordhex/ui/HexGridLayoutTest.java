@@ -1,11 +1,16 @@
 package jp.recordhex.ui;
 
 import java.awt.Component;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.image.BufferedImage;
 import java.awt.datatransfer.Clipboard;
 import java.util.Map;
 import java.util.TreeMap;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
+import javax.swing.JScrollPane;
+import javax.swing.UIManager;
 import javax.swing.SwingUtilities;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
@@ -55,9 +60,9 @@ class HexGridLayoutTest {
             HexGrid grid = grid(80, new byte[200]);
             grid.setColumnName(4, "種別 区分 🚀");
             assertEquals("5 種別 区分 🚀", headerValue(grid, 4));
-            assertTrue(render(grid, 4).getText().contains("5<br>種"), "number and name use separate lines");
+            assertEquals("5 種別 区分 🚀", render(grid, 4).getToolTipText());
             grid.setColumnName(4, "");
-            assertEquals("5", render(grid, 4).getText());
+            assertEquals("5", render(grid, 4).getToolTipText());
         });
     }
 
@@ -71,11 +76,113 @@ class HexGridLayoutTest {
             grid.setColumnName(4, longName);
             assertEquals(widthBefore, column.getWidth(), "cell width not widened for a name");
             JLabel rendered = render(grid, 4);
-            String shown = rendered.getText();
-            assertTrue(shown.contains("5<br>と"), shown);
-            assertFalse(shown.contains(longName), shown);
+            String shown = grid.metrics().visibleColumnName(longName, widthBefore);
+            assertTrue(shown.endsWith("…"), shown);
+            assertTrue(grid.metrics().headings().stringWidth(shown) <= widthBefore - 2 * GridMetrics.HEADER_PADDING);
             assertEquals("5 " + longName, rendered.getToolTipText());
         });
+    }
+
+    @Test
+    void mixedHeaderPaintsBothBaselinesAtItsActualScrollPaneHeight() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var previous = UIManager.getLookAndFeel();
+            var previousMetal = javax.swing.plaf.metal.MetalLookAndFeel.getCurrentTheme();
+            try {
+                HexGrid grid = grid(10_003, new byte[16]);
+                JScrollPane pane = new JScrollPane(grid);
+                pane.setColumnHeaderView(grid.getTableHeader());
+                pane.setRowHeaderView(grid.rowHeader());
+                pane.setSize(620, 260);
+                String name = "種別🚀 区分".repeat(20);
+                grid.applyLayout(10_003, Map.of(4, name, 888, name, 999, name, 10_002, name));
+                for (AppTheme theme : AppTheme.values()) {
+                    grid.beginThemeUpdate();
+                    theme.install();
+                    SwingUtilities.updateComponentTreeUI(pane);
+                    grid.applyPalette(theme.palette);
+                    grid.finishThemeUpdate();
+                    for (int fontSize : new int[] { 6, 72, 96 }) {
+                        for (GridDisplay.HeightMode height : GridDisplay.HeightMode.values()) {
+                            grid.applyDisplay(new GridDisplay(height, 48, "Dialog", fontSize));
+                            for (boolean preview : new boolean[] { true, false }) {
+                                grid.setPreviewVisible(preview);
+                                pane.doLayout();
+                                pane.getViewport().doLayout();
+                                pane.getColumnHeader().doLayout();
+                                var header = grid.getTableHeader();
+                                var metrics = grid.metrics();
+                                assertEquals(UIManager.getFont("TableHeader.font"), header.getFont());
+                                assertEquals(pane.getColumnHeader().getHeight(), header.getHeight());
+                                int lineHeight = metrics.headings().getHeight();
+                                assertEquals(2 * lineHeight + 2 * GridMetrics.HEADER_PADDING, header.getHeight());
+                                checkHeaderPaint(pane, grid, 0, false);
+                                for (int named : new int[] { 4, 888, 999, 10_002 }) {
+                                    checkHeaderPaint(pane, grid, named, true);
+                                    assertEquals((named + 1) + " " + name, render(grid, named).getToolTipText());
+                                }
+                            }
+                        }
+                    }
+                }
+                grid.rewrap(4);
+                pane.doLayout();
+                assertEquals(grid.metrics().headings().getHeight() + 2 * GridMetrics.HEADER_PADDING,
+                        pane.getColumnHeader().getHeight());
+                grid.rewrap(10_003);
+                pane.doLayout();
+                pane.getColumnHeader().doLayout();
+                checkHeaderPaint(pane, grid, 4, true);
+                grid.setColumnName(0, name);
+                checkHeaderPaint(pane, grid, 0, true);
+            } catch (Exception ex) {
+                throw new AssertionError(ex);
+            } finally {
+                javax.swing.plaf.metal.MetalLookAndFeel.setCurrentTheme(previousMetal);
+                try {
+                    UIManager.setLookAndFeel(previous);
+                } catch (Exception ex) {
+                    throw new AssertionError(ex);
+                }
+            }
+        });
+    }
+
+    private static void checkHeaderPaint(JScrollPane pane, HexGrid grid, int column, boolean named) {
+        var header = grid.getTableHeader();
+        Rectangle cell = header.getHeaderRect(column);
+        int maxX = header.getWidth() - pane.getColumnHeader().getWidth();
+        pane.getViewport().setViewPosition(new Point(Math.min(cell.x, Math.max(0, maxX)), 0));
+        int offset = pane.getColumnHeader().getViewPosition().x;
+        assertEquals(pane.getViewport().getViewPosition().x, offset);
+        BufferedImage image = new BufferedImage(pane.getColumnHeader().getWidth(), header.getHeight(),
+                BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics();
+        pane.getColumnHeader().paint(graphics);
+        graphics.dispose();
+        var metrics = grid.metrics();
+        int start = cell.x - offset;
+        int split = GridMetrics.HEADER_PADDING + metrics.headings().getHeight();
+        int background = render(grid, column).getBackground().getRGB();
+        String number = Integer.toString(column + 1);
+        int advance = metrics.headings().stringWidth(number);
+        assertTrue(advance <= cell.width - 2 * GridMetrics.HEADER_PADDING);
+        int left = start + (cell.width - advance) / 2;
+        for (char digit : number.toCharArray()) {
+            int right = left + metrics.headings().charWidth(digit);
+            assertTrue(inkIn(image, left, right, 0, split, background), "each digit paints in " + number);
+            left = right;
+        }
+        assertEquals(named, inkIn(image, start, start + cell.width, split, image.getHeight(), background));
+    }
+
+    private static boolean inkIn(BufferedImage image, int left, int right, int top, int bottom, int background) {
+        for (int y = top; y < bottom; y++) {
+            for (int x = left; x < right; x++) {
+                if (image.getRGB(x, y) != background) return true;
+            }
+        }
+        return false;
     }
 
     @Test

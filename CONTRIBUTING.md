@@ -80,7 +80,7 @@ Eclipse 2025-12では **Preferences → Java → Code Style → Formatter → Im
 
 | ゲート | 対象 | 実行時期 | 止める条件 | 失敗時の対応 |
 |---|---|---|---|---|
-| 通常PR | 書式検査（`mvn -Pformat formatter:validate`）、`mvn -o test`、`mvn -o package`、`scripts/health-check.sh` の要約 | 全PR。CI（`.github/workflows/test.yml`）はUbuntu・Windowsで書式と試験、Windowsでアプリイメージのビルドを確認する | 書式差分、テスト失敗、ヘルスチェック要約の異常 | 原因を修正して再実行する。OS依存で再現しない場合はスキップ理由と環境をPRに記録し、Issueで追跡する |
+| 通常PR | 書式検査（`mvn -Pformat formatter:validate`）、`mvn -o test`、`mvn -o package`、`scripts/health-check.sh` の要約 | 全PR。CI（`.github/workflows/test.yml`）はUbuntuで書式、Ubuntu・Windowsで試験、Windowsでアプリイメージのビルドを確認する | 書式差分、テスト失敗、ヘルスチェック要約の異常 | 原因を修正して再実行する。OS依存で再現しない場合はスキップ理由と環境をPRに記録し、Issueで追跡する |
 | 任意の非機能試験 | `mvn -o -Pnonfunctional test`（大量TSV貼り付けのメモリ、連続行挿入のUndo、レイアウトエクスポートのメモリ）。計測値は `target/nonfunctional/` に残る | 大容量・検索・保存まわりの大きな変更後、リリース前。普段の `mvn -o test` には含めない | データ破損・メモリ枯渇・応答停止 | 合成データ・コミット・JDK・OS・ヒープ上限と計測値をIssueかPRに記録する。性能のしきい値は複数回の計測で変動を把握してから設定する |
 | リリース前・実機 | `.github/workflows/release.yml` のJARとWindows zip生成、macOSと業務用Windowsでの操作レビュー（IME・Excel・保存ダイアログ・ライトモード） | タグpushまたは手動実行のたび。ストレージ・UIの大きな変更後は横断レビューも行う | 配布物の生成失敗、実機での操作・表示の不具合 | 修正してタグを打ち直す。未確認の実機項目はPRに環境と結果を記録し、確認する節目を書く |
 
