@@ -26,7 +26,11 @@
 
 [GridViewState](../src/main/java/jp/recordhex/ui/GridViewState.java) は、先頭可視セルの論理行・列とセル内のピクセルオフセット、両軸の選択範囲・anchor・lead、窓外の論理キャレットを持つ。表示設定やテーマによる寸法変更では、状態を退避し、`HexGrid` が `GridMetrics` と新しい仮想窓を適用してから復元する。表示位置の復元に窓の移動が必要なら、`HexGrid` が窓を動かして表モデルへ通知し、その後にビューポートと選択を復元する。オフセットと表示位置は新しいセル・表示範囲の端に収め、anchor と lead は次の Shift 選択に引き継ぐ。
 
+テーマ切替では、`ReviewApp.refreshTheme` が各グリッドの `beginThemeUpdate` を先に呼び、表示位置と選択を退避してから Swing の UI デリゲートを更新する。
+
 非表示タブなど、ビューポートの寸法がまだ確定しない場合は表示位置を保留し、再表示や寸法の通知で復元を試みる。`GridViewState` が現在のビューポートの変更リスナーを登録し、接続先が変わると古いリスナーを外す。予約した処理は EDT で保留状態とその時点のビューポートを確認する。寸法適用・復元中は `GridViewState` が選択通知からの再入を抑え、その処理中とスクロール反映中は `GridScrolling` が境界処理の再入を抑える。
+
+寸法適用時の `restoreAfterResize` は、`applyPendingView` の後に `selection.restore(saved)` を呼ぶ。表示位置が保留のままでも、同じ回で選択を復元する。`queueRestore` が予約した遅延処理では、保留していた表示位置を適用できた場合にだけ、その処理で退避した選択を復元する。
 
 W を変更する際は、`HexGrid.rewrap` が旧 `WrapLayout` で選択中のバイト位置を求める。新しい幅と仮想窓を適用した後、新しい `WrapLayout` で同じバイトを再表示する。
 

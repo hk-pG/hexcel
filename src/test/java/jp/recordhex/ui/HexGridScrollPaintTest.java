@@ -196,8 +196,15 @@ class HexGridScrollPaintTest {
                 grid.setRowHeight(grid.getRowHeight() + 12);
                 former.setViewportView(null);
                 assertEquals(listenersWithoutGrid, oldViewport.getChangeListeners().length);
-                replacement.set(show(grid, 330, 210));
-                replacement.get().getViewport().setViewPosition(new Point());
+                JScrollPane next = new JScrollPane();
+                JViewport newViewport = next.getViewport();
+                int newListenersWithoutGrid = newViewport.getChangeListeners().length;
+                next.setViewportView(grid);
+                assertEquals(newListenersWithoutGrid + 1, newViewport.getChangeListeners().length);
+                next.setSize(330, 210);
+                next.doLayout();
+                newViewport.setViewPosition(new Point());
+                replacement.set(next);
             });
             SwingUtilities.invokeAndWait(() -> {
                 JViewport viewport = replacement.get().getViewport();
