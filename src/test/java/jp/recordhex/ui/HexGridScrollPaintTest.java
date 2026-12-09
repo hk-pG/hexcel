@@ -2,8 +2,10 @@ package jp.recordhex.ui;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Point;
 import java.awt.datatransfer.Clipboard;
 import java.awt.event.ActionEvent;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.*;
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.EditSession;
@@ -169,6 +171,42 @@ class HexGridScrollPaintTest {
             bar.setValue(limit + stride);
             assertEquals(1, grid.indexAt(0, 0));
         });
+    }
+
+    @Test
+    void queuedViewRestoreUsesTheReplacementViewportAndDetachesTheOldListener() throws Exception {
+        try (EditSession session = new EditSession(ByteSource.of(new byte[24_000]), new Clipboard("view-restore"))) {
+            var replacement = new AtomicReference<JScrollPane>();
+            SwingUtilities.invokeAndWait(() -> {
+                HexGrid grid = new HexGrid(session, 80, () -> {
+                });
+                JScrollPane former = new JScrollPane();
+                JViewport oldViewport = former.getViewport();
+                int listenersWithoutGrid = oldViewport.getChangeListeners().length;
+                former.setViewportView(grid);
+                assertEquals(listenersWithoutGrid + 1, oldViewport.getChangeListeners().length);
+                former.setSize(330, 210);
+                former.doLayout();
+                oldViewport.doLayout();
+                grid.changeSelection(9, 12, false, false);
+                var cell = grid.getCellRect(5, 8, true);
+                oldViewport.setViewPosition(new Point(cell.x + 3, cell.y + 4));
+
+                former.setVisible(false);
+                grid.setRowHeight(grid.getRowHeight() + 12);
+                former.setViewportView(null);
+                assertEquals(listenersWithoutGrid, oldViewport.getChangeListeners().length);
+                replacement.set(show(grid, 330, 210));
+                replacement.get().getViewport().setViewPosition(new Point());
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                JViewport viewport = replacement.get().getViewport();
+                HexGrid grid = (HexGrid) viewport.getView();
+                var cell = grid.getCellRect(5, 8, true);
+                assertEquals(new Point(cell.x + 3, cell.y + 4), viewport.getViewPosition());
+                assertEquals(9 * 80 + 12, grid.selectedIndex());
+            });
+        }
     }
 
     @Test

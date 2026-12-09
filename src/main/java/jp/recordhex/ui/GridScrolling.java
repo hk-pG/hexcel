@@ -37,7 +37,10 @@ final class GridScrolling {
         this.host = host;
     }
 
-    /** Blocks scroll reentry during geometry changes and restores the outer guard even on failure. */
+    /**
+     * Suspends boundary scrolling for a geometry update or deferred restore run by GridViewState.
+     * GridScrolling owns this guard and restores its previous value even on failure.
+     */
     void withoutBoundaryScroll(Runnable update) {
         boolean wasScrolling = scrolling;
         scrolling = true;
