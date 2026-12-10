@@ -48,42 +48,51 @@ final class FileDrop {
     /** Registers a copy-only file drop. A headless test has no toolkit and keeps the component bare. */
     static void install(Component component, Consumer<List<Path>> receive) {
         if (GraphicsEnvironment.isHeadless()) return;
-        new DropTarget(component, DnDConstants.ACTION_COPY, new DropTargetAdapter() {
-            @Override
-            public void dragEnter(DropTargetDragEvent event) {
-                if (event.isDataFlavorSupported(DataFlavor.javaFileListFlavor))
-                    event.acceptDrag(DnDConstants.ACTION_COPY);
-                else
-                    event.rejectDrag();
-            }
+        new DropTarget(component, DnDConstants.ACTION_COPY, new FileDropListener(receive));
+    }
 
-            @Override
-            public void dragOver(DropTargetDragEvent event) {
-                if (event.isDataFlavorSupported(DataFlavor.javaFileListFlavor))
-                    event.acceptDrag(DnDConstants.ACTION_COPY);
-                else
-                    event.rejectDrag();
-            }
+    private static final class FileDropListener extends DropTargetAdapter {
+        private final Consumer<List<Path>> receive;
 
-            @Override
-            public void drop(DropTargetDropEvent event) {
-                if (!event.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                    event.rejectDrop();
-                    return;
-                }
-                event.acceptDrop(DnDConstants.ACTION_COPY);
-                List<Path> paths = paths(event.getTransferable());
-                if (paths == null) {
-                    event.dropComplete(false);
-                    return;
-                }
-                event.dropComplete(true);
-                if (paths.isEmpty()) return;
-                if (SwingUtilities.isEventDispatchThread())
-                    receive.accept(paths);
-                else
-                    SwingUtilities.invokeLater(() -> receive.accept(paths));
+        FileDropListener(Consumer<List<Path>> receive) {
+            this.receive = receive;
+        }
+
+        @Override
+        public void dragEnter(DropTargetDragEvent event) {
+            updateDragAcceptance(event);
+        }
+
+        @Override
+        public void dragOver(DropTargetDragEvent event) {
+            updateDragAcceptance(event);
+        }
+
+        private static void updateDragAcceptance(DropTargetDragEvent event) {
+            if (event.isDataFlavorSupported(DataFlavor.javaFileListFlavor))
+                event.acceptDrag(DnDConstants.ACTION_COPY);
+            else
+                event.rejectDrag();
+        }
+
+        @Override
+        public void drop(DropTargetDropEvent event) {
+            if (!event.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                event.rejectDrop();
+                return;
             }
-        });
+            event.acceptDrop(DnDConstants.ACTION_COPY);
+            List<Path> paths = paths(event.getTransferable());
+            if (paths == null) {
+                event.dropComplete(false);
+                return;
+            }
+            event.dropComplete(true);
+            if (paths.isEmpty()) return;
+            if (SwingUtilities.isEventDispatchThread())
+                receive.accept(paths);
+            else
+                SwingUtilities.invokeLater(() -> receive.accept(paths));
+        }
     }
 }
