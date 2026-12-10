@@ -74,7 +74,7 @@ public class LayoutStore {
     public synchronized LayoutLoad load() {
         if (memory != null) return new LayoutLoad(List.copyOf(memory), List.of());
         try {
-            return LayoutProperties.read(file);
+            return LayoutPropertiesReader.read(file);
         } catch (RuntimeException e) {
             // Never let a corrupt or inaccessible store break opening a file.
             return new LayoutLoad(List.of(), List.of("レイアウト設定を読み込めません: " + file + " (" + e + ")"));
