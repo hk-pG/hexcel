@@ -126,13 +126,15 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/recordhex/core/HexSearchQu
 
 [#9](https://github.com/hk-pG/record-hex-editor/issues/9) のタブは、表示順の1枚が1つの [EditSession](../src/main/java/jp/recordhex/core/EditSession.java)、[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java)、スクロールペインである。切り替えは部品を作り直さない。カーソル、矩形、縦横のスクロール、検索、Undo はそのタブに残る。W と文字コードは表示設定で、バイト列も履歴も変えない。ファイルを開く最初のタブは 80 と MS932、その次のタブは開いた時点のタブの W と文字コードを引き継ぐ。引数なしで起動すると、タブのない空のウィンドウになる。
 
-[ReviewTabs](../src/main/java/jp/recordhex/ui/ReviewTabs.java) は `JTabbedPane`、表示順、選択中の文書、見出しと閉じるボタンを管理する。[ReviewDocument](../src/main/java/jp/recordhex/ui/ReviewDocument.java) はセッション、グリッド、スクロールペイン、名前とレイアウトの項目を保持する。`ReviewTabs` はタブペインに選択リスナーを登録し、挿入・除去中の選択イベントを抑える。選択が別の文書に移ると、離脱するグリッドの未確定の Hex 1桁と変換中の文字を取り消してから、新しい選択を `ReviewApp` に通知する。`ReviewApp` は操作欄、タイトル、操作の有効状態を同期してから、選択されたグリッドに表示位置の復元を予約し、フォーカスを要求する。復元の実行と表示範囲が未確定な場合の保留は `GridViewState` が受け持つ。
+[ReviewTabs](../src/main/java/jp/recordhex/ui/ReviewTabs.java) は `JTabbedPane`、表示順、選択中の文書、見出しと閉じるボタンを管理する。[ReviewDocument](../src/main/java/jp/recordhex/ui/ReviewDocument.java) はセッション、グリッド、スクロールペイン、名前とレイアウトの項目を保持する。`ReviewTabs` はタブペインに選択リスナーを登録し、挿入・除去中の選択イベントを抑える。選択が別の文書に移ると、離脱するグリッドの未確定の Hex 1桁と変換中の文字を取り消してから、新しい選択を `ReviewApp` に通知する。`ReviewApp` は `ReviewControls` に操作欄の反映を依頼し、タイトル、操作の有効状態を順に更新してから、`ReviewControls` を通じて表示位置の復元を予約し、グリッドにフォーカスを要求する。復元の実行と表示範囲が未確定な場合の保留は `GridViewState` が受け持つ。
+
+[ReviewControls](../src/main/java/jp/recordhex/ui/ReviewControls.java) はウィンドウのレコード長、文字コード、プレビュー、検索欄・モード・ラベルを持ち、各部品の操作と検索欄の入力変更をリスナーで受け取る。操作や同期のたびに `ReviewApp` から渡されたコールバックで現在のグリッドを取得する。選択反映中は `syncing` で文字コードと検索条件の書き戻し、検索モード変更時のフォーカス移動を抑える。レコード長の同期では欄の表示だけを更新し、折り返しは Enter で確定する。
 
 [ReviewFiles](../src/main/java/jp/recordhex/ui/ReviewFiles.java) は開く要求を新規タブまたは既存タブの再選択に結び付ける。正規化した絶対パスを、表示順に各セッションの現在の `EditSession.file()` と照合する。最初に一致したタブを選ぶので、別名保存後は新しいパスが照合対象になる。一致しなければ新しいセッションを作り、`ReviewApp` がグリッド、スクロール、表示設定を組み立てる。
 
-Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、表示順の端で巡回する。タブが1枚なら同じタブにとどまり、未確定入力を保つ。検索の F3 と Esc は見えているタブだけが受け取る。開く、保存、コピー、貼り付け、Undo、閉じるは OS のメニュー修飾キーに付ける。タブの移動は Ctrl+Tab のままである。
+`ReviewApp` はメニューのショートカットとウィンドウのキー割り当てを持つ。Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、表示順の端で巡回する。タブが1枚なら同じタブにとどまり、未確定入力を保つ。F3、Shift+F3、Esc は表示中のタブだけが受け取る。開く、保存、コピー、貼り付け、Undo、閉じるは OS のメニュー修飾キーに付ける。行操作のショートカットより入力欄のキー処理を優先する。
 
-未保存のタブを閉じるときは保存、破棄、キャンセルを選ぶ。保存に失敗したときとキャンセルしたときは、そのタブと元ファイルと履歴を残す。保存できたときと破棄したときは、そのタブだけを閉じる。ウィンドウを閉じるときは、選択中のタブから同じ確認を繰り返し、キャンセルか保存失敗で残りのタブを残す。見出しの閉じるボタンから依頼を受けた `ReviewFileActions` が閉鎖の可否を判断する。閉じると決まったら `ReviewTabs` がタブを外し、`ReviewFileActions` が未確定入力と検索を中断してセッションを解放する。その後、選択外のタブを閉じた場合は選択中の文書を維持し、選択中のタブを閉じた場合は同じ位置のタブ（末尾なら左隣）を選び、`ReviewApp` に選択を通知して操作欄を同期し、表示位置の復元を予約する。確認ダイアログは差し替えられるので、ヘッドレスのテストは本番の [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) を使う。
+未保存のタブを閉じるときは保存、破棄、キャンセルを選ぶ。保存に失敗したときとキャンセルしたときは、そのタブと元ファイルと履歴を残す。保存できたときと破棄したときは、そのタブだけを閉じる。ウィンドウを閉じるときは、選択中のタブから同じ確認を繰り返し、キャンセルか保存失敗で残りのタブを残す。見出しの閉じるボタンから依頼を受けた `ReviewFileActions` が閉鎖の可否を判断する。閉じると決まったら `ReviewTabs` がタブを外し、`ReviewFileActions` が未確定入力と検索を中断してセッションを解放する。その後、選択外のタブを閉じた場合は選択中の文書を維持し、選択中のタブを閉じた場合は同じ位置のタブ（末尾なら左隣）を選び、`ReviewApp` に選択を通知する。確認ダイアログは差し替えられるので、ヘッドレスのテストは本番の [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) を使う。
 
 ## レイアウト（列名とレコード長の保存・再適用）
 
