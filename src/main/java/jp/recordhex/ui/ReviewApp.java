@@ -1,20 +1,18 @@
 package jp.recordhex.ui;
 
-import jp.recordhex.core.AtomicReplaceException;
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.EditSession;
 import jp.recordhex.core.LayoutLoad;
 import jp.recordhex.core.LayoutStore;
 import jp.recordhex.core.PasteResult;
 import jp.recordhex.core.SavedLayout;
-import jp.recordhex.ui.ReviewDialogs.CloseChoice;
+import jp.recordhex.ui.ReviewFileActions.SaveFile;
 
 import java.awt.*;
 import java.awt.datatransfer.Clipboard;
 import java.awt.event.*;
 import java.io.IOException;
 import java.nio.charset.Charset;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -36,12 +34,7 @@ public final class ReviewApp {
     private final ReviewDialogs dialogs;
     private final ReviewFiles files;
     private final ReviewDrop drop;
-    private final SaveFile saveFile;
-
-    @FunctionalInterface
-    interface SaveFile {
-        void save(EditSession session, Path target) throws IOException;
-    }
+    private final ReviewFileActions fileActions;
 
     private final JMenuBar bar = new JMenuBar();
     private final List<JMenuItem> documentActions = new ArrayList<>();
@@ -111,12 +104,12 @@ public final class ReviewApp {
             LayoutStore layouts, ReviewTheme theme) {
         this.theme = theme;
         this.host = Objects.requireNonNull(host);
-        this.saveFile = Objects.requireNonNull(saveFile);
         this.dialogs = Objects.requireNonNull(dialogs);
         Objects.requireNonNull(clipboard);
         this.layouts = Objects.requireNonNull(layouts);
         settings = new ReviewSettings((title, message) -> this.dialogs.notice(title, message, true));
         tabs = new ReviewTabs(this::applySelection, this::closeDocument);
+        fileActions = new ReviewFileActions(tabs, this.dialogs, saveFile, this::refresh);
         files = new ReviewFiles(tabs, clipboard, this::createDocument, this::applyOpeningLayout);
         drop = new ReviewDrop(files, this.dialogs);
         buildMenus();
@@ -157,10 +150,10 @@ public final class ReviewApp {
         JMenu edit = new JMenu("編集");
         int shortcut = menuShortcutMask();
         action(file, "開く…", KeyEvent.VK_O, shortcut, this::open, false);
-        action(file, "上書き保存", KeyEvent.VK_S, shortcut, this::save, true);
-        action(file, "別名保存…", KeyEvent.VK_S, shortcut | InputEvent.SHIFT_DOWN_MASK, this::saveAs, true);
+        action(file, "上書き保存", KeyEvent.VK_S, shortcut, fileActions::save, true);
+        action(file, "別名保存…", KeyEvent.VK_S, shortcut | InputEvent.SHIFT_DOWN_MASK, fileActions::saveAs, true);
         file.addSeparator();
-        action(file, "閉じる", KeyEvent.VK_W, shortcut, this::closeActive, true);
+        action(file, "閉じる", KeyEvent.VK_W, shortcut, fileActions::closeActive, true);
         action(edit, "元に戻す", KeyEvent.VK_Z, shortcut, () -> {
             HexGrid grid = grid();
             if (grid != null) grid.edits().history(false);
@@ -607,90 +600,9 @@ public final class ReviewApp {
         return Charset.forName(encoding.getSelectedItem().toString());
     }
 
-    private void save() {
-        ReviewDocument doc = tabs.getCurrent();
-        if (doc != null) save(doc);
-    }
+    boolean closeAll() { return fileActions.closeAll(); }
 
-    private void saveAs() {
-        ReviewDocument doc = tabs.getCurrent();
-        if (doc != null) saveAs(doc);
-    }
-
-    private boolean save(ReviewDocument doc) {
-        Path file = doc.session.file();
-        if (file == null) return saveAs(doc);
-        return writeTo(doc, file);
-    }
-
-    private boolean saveAs(ReviewDocument doc) {
-        Path target = dialogs.chooseSave(doc.session.file());
-        if (target == null) return false;
-        try {
-            if (Files.exists(target) && !dialogs.confirmOverwrite(target)) return false;
-        } catch (SecurityException ex) {
-            dialogs.error("保存エラー", ex.toString());
-            return false;
-        }
-        return writeTo(doc, target);
-    }
-
-    private boolean writeTo(ReviewDocument doc, Path target) {
-        doc.grid.prepareSave();
-        boolean saved = false;
-        try {
-            saveFile.save(doc.session, target);
-            Path fileName = target.getFileName();
-            doc.name = fileName == null ? target.toString() : fileName.toString();
-            saved = true;
-        } catch (AtomicReplaceException ex) {
-            saved = dialogs.offerAlternateSave() && saveAs(doc);
-        } catch (IOException ex) {
-            dialogs.error("保存エラー", ex.toString());
-        } finally {
-            doc.grid.repaint();
-            refresh(doc.session);
-        }
-        return saved;
-    }
-
-    private void closeActive() {
-        int index = tabs.getSelectedIndex();
-        if (index >= 0) closeDocument(tabs.documents().get(index));
-    }
-
-    /** Closes every tab from the selected one. A cancel or a failed save stops and leaves the rest. */
-    boolean closeAll() {
-        int guard = tabs.documents().size() + 1;
-        while (!tabs.documents().isEmpty()) {
-            if (guard-- == 0) return false;
-            int index = Math.max(0, tabs.getSelectedIndex());
-            if (!closeDocument(tabs.documents().get(index))) return false;
-        }
-        return true;
-    }
-
-    private boolean closeDocument(ReviewDocument doc) {
-        if (doc.session.dirty()) {
-            CloseChoice choice = dialogs.confirmClose(doc.name);
-            if (choice == CloseChoice.SAVE) {
-                if (!save(doc)) return false;
-            } else if (choice != CloseChoice.DISCARD) {
-                return false;
-            }
-        }
-        tabs.remove(doc, this::release);
-        return true;
-    }
-
-    private void release(ReviewDocument doc) {
-        doc.grid.escape();
-        try {
-            doc.session.close();
-        } catch (IOException ex) {
-            dialogs.error("閉じる", ex.toString());
-        }
-    }
+    private void closeDocument(ReviewDocument doc) { fileActions.closeDocument(doc); }
 
     private void showPasteNotice(PasteResult result) {
         String message = result.message();
