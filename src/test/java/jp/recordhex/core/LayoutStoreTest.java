@@ -450,7 +450,7 @@ class LayoutStoreTest {
         assertTrue(load.layouts().isEmpty());
         assertFalse(load.problems().isEmpty(), "corrupt count is reported");
         // problems list is bounded, not one-per-attempted-index
-        assertTrue(load.problems().size() <= LayoutProperties.MAX_PROBLEMS + 1,
+        assertTrue(load.problems().size() <= LayoutPropertiesReader.MAX_PROBLEMS + 1,
                 () -> "problems unbounded: " + load.problems().size());
         // and load never throws / never throws OutOfMemoryError
         assertDoesNotThrow(() -> new LayoutStore(settings()).load());
@@ -469,7 +469,7 @@ class LayoutStoreTest {
         Files.writeString(settings(), "version=1\nlayout.count=" + Integer.MAX_VALUE + "\n", StandardCharsets.UTF_8);
         LayoutLoad load = new LayoutStore(settings()).load();
         assertTrue(load.layouts().isEmpty());
-        assertTrue(load.problems().size() <= LayoutProperties.MAX_PROBLEMS + 1);
+        assertTrue(load.problems().size() <= LayoutPropertiesReader.MAX_PROBLEMS + 1);
     }
 
     @Test
@@ -484,7 +484,7 @@ class LayoutStoreTest {
         // clamped to a sane max; the one real entry still loads
         assertEquals(1, load.layouts().size());
         assertEquals("x.bin", load.layouts().get(0).key());
-        assertTrue(load.problems().size() <= LayoutProperties.MAX_PROBLEMS + 1);
+        assertTrue(load.problems().size() <= LayoutPropertiesReader.MAX_PROBLEMS + 1);
     }
 
     @Test
