@@ -10,15 +10,14 @@ import jp.recordhex.ui.ReviewFileActions.SaveFile;
 
 import java.awt.*;
 import java.awt.datatransfer.Clipboard;
-import java.awt.event.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
+import java.util.function.Consumer;
 import javax.swing.*;
 
 /**
@@ -34,18 +33,14 @@ public final class ReviewApp {
     private final ReviewDrop drop;
     private final ReviewFileActions fileActions;
 
-    private final JMenuBar bar = new JMenuBar();
-    private final List<JMenuItem> documentActions = new ArrayList<>();
+    private final ReviewMenus menus;
     private final ReviewControls controls;
-    private JMenuItem deleteRecordItem;
     private final JLabel status = new JLabel("カーソル —");
     private final ReviewTabs tabs;
     /** Per-user saved layouts; storage is injectable. View-only, independent of data save. */
     private final LayoutStore layouts;
     private final ReviewTheme theme;
     private final ReviewSettings settings;
-    private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
-    private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
 
     private String titleText = APP;
 
@@ -65,7 +60,7 @@ public final class ReviewApp {
             ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), board, EditSession::save,
                     LayoutStore.defaultLocation(), theme);
             app.settings.configureTheme(themeStore);
-            app.selectThemeMenu();
+            app.menus.selectTheme(theme.current());
             app.settings.configureDisplay(displayStore);
             app.settings.setInitialDisplay(display);
             app.start(args);
@@ -105,18 +100,28 @@ public final class ReviewApp {
         files = new ReviewFiles(tabs, clipboard, this::createDocument, this::applyOpeningLayout);
         drop = new ReviewDrop(files, this.dialogs);
         controls = new ReviewControls(this::grid, this::updateActions, this.dialogs::error);
-        buildMenus();
-        bindWindowKeys();
+        menus = new ReviewMenus();
+        menus.addFileMenu(this::open, fileActions::save, fileActions::saveAs, fileActions::closeActive);
+        menus.addEditMenu(tabs.getPane(), onGrid(grid -> grid.edits().history(false)),
+                onGrid(grid -> grid.edits().history(true)),
+                onGrid(grid -> grid.edits().copy()), onGrid(grid -> grid.edits().paste()), controls::focusSearch,
+                onGrid(grid -> grid.edits().insertRecord()), onGrid(grid -> grid.edits().deleteRecord()),
+                this::updateActions);
+        menus.addLayoutMenu(this::saveLayout, this::applySavedLayout);
+        menus.addViewMenu(this::switchTheme, this::openGridDisplay);
+        ReviewWindowKeys.bindWindowKeys(tabs.getPane(), this::cycle, onGrid(HexGrid::findNext),
+                onGrid(HexGrid::findPrevious),
+                onGrid(HexGrid::escape));
         host.setLayout(new BorderLayout());
         host.add(controls.getPanel(), BorderLayout.NORTH);
         host.add(tabs.getPane(), BorderLayout.CENTER);
         status.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         host.add(status, BorderLayout.SOUTH);
         if (host instanceof JFrame frame) {
-            frame.setJMenuBar(bar);
+            frame.setJMenuBar(menus.getBar());
             frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-            reserveCtrlTab(frame);
-            reserveCtrlTab(frame.getRootPane());
+            ReviewWindowKeys.reserveCtrlTab(frame);
+            ReviewWindowKeys.reserveCtrlTab(frame.getRootPane());
             frame.addWindowListener(new WindowAdapter() {
                 public void windowClosing(WindowEvent e) {
                     if (closeAll()) frame.dispose();
@@ -137,79 +142,11 @@ public final class ReviewApp {
         }
     }
 
-    private void buildMenus() {
-        JMenu file = new JMenu("ファイル");
-        JMenu edit = new JMenu("編集");
-        int shortcut = menuShortcutMask();
-        action(file, "開く…", KeyEvent.VK_O, shortcut, this::open, false);
-        action(file, "上書き保存", KeyEvent.VK_S, shortcut, fileActions::save, true);
-        action(file, "別名保存…", KeyEvent.VK_S, shortcut | InputEvent.SHIFT_DOWN_MASK, fileActions::saveAs, true);
-        file.addSeparator();
-        action(file, "閉じる", KeyEvent.VK_W, shortcut, fileActions::closeActive, true);
-        action(edit, "元に戻す", KeyEvent.VK_Z, shortcut, () -> {
+    private Runnable onGrid(Consumer<HexGrid> action) {
+        return () -> {
             HexGrid grid = grid();
-            if (grid != null) grid.edits().history(false);
-        }, true);
-        action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, () -> {
-            HexGrid grid = grid();
-            if (grid != null) grid.edits().history(true);
-        }, true);
-        action(edit, "コピー", KeyEvent.VK_C, shortcut, () -> {
-            HexGrid grid = grid();
-            if (grid != null) grid.edits().copy();
-        }, true);
-        action(edit, "貼り付け", KeyEvent.VK_V, shortcut, () -> {
-            HexGrid grid = grid();
-            if (grid != null) grid.edits().paste();
-        }, true);
-        action(edit, "検索欄へ移動", KeyEvent.VK_F, shortcut, controls::focusSearch, true);
-        JMenuItem insertRow = edit.add(new RowShortcutMenuItem("行を挿入"));
-        insertRow.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, shortcut | InputEvent.SHIFT_DOWN_MASK));
-        insertRow.addActionListener(e -> {
-            HexGrid grid = grid();
-            if (grid != null) grid.edits().insertRecord();
-        });
-        documentActions.add(insertRow);
-        JMenuItem deleteRecord = edit.add(new RowShortcutMenuItem("レコードを削除"));
-        deleteRecord.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, shortcut));
-        deleteRecord.addActionListener(e -> {
-            HexGrid grid = grid();
-            if (grid != null) grid.edits().deleteRecord();
-        });
-        documentActions.add(deleteRecord);
-        this.deleteRecordItem = deleteRecord;
-        bindRowShortcuts(insertRow, deleteRecord);
-        // re-evaluate enablement when the menu opens; selection may have changed
-        edit.addMenuListener(new javax.swing.event.MenuListener() {
-            public void menuSelected(javax.swing.event.MenuEvent e) { updateActions(); }
-
-            public void menuDeselected(javax.swing.event.MenuEvent e) {}
-
-            public void menuCanceled(javax.swing.event.MenuEvent e) {}
-        });
-        bar.add(file);
-        bar.add(edit);
-        JMenu layout = new JMenu("レイアウト");
-        JMenuItem saveLayout = layout.add("レイアウトを保存");
-        saveLayout.addActionListener(e -> saveLayout());
-        documentActions.add(saveLayout);
-        JMenuItem savedLayouts = layout.add("保存済みレイアウト");
-        savedLayouts.addActionListener(e -> applySavedLayout());
-        documentActions.add(savedLayouts);
-        bar.add(layout);
-        JMenu view = new JMenu("表示");
-        JMenu themes = new JMenu("テーマ");
-        ButtonGroup group = new ButtonGroup();
-        group.add(lightTheme);
-        group.add(darkTheme);
-        themes.add(lightTheme);
-        themes.add(darkTheme);
-        lightTheme.addActionListener(e -> switchTheme(AppTheme.LIGHT));
-        darkTheme.addActionListener(e -> switchTheme(AppTheme.DARK));
-        view.add(themes);
-        view.addSeparator();
-        view.add("グリッド表示設定…").addActionListener(e -> openGridDisplay());
-        bar.add(view);
+            if (grid != null) action.accept(grid);
+        };
     }
 
     void configureTheme(ThemeStore store, ReviewTheme.Installer installer) {
@@ -246,143 +183,19 @@ public final class ReviewApp {
 
     AppTheme theme() { return theme.current(); }
 
-    private void selectThemeMenu() {
-        lightTheme.setSelected(theme.current() == AppTheme.LIGHT);
-        darkTheme.setSelected(theme.current() == AppTheme.DARK);
-    }
-
     void switchTheme(AppTheme next) {
         if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Theme requires EDT");
         boolean changed;
         try {
-            changed = theme.switchTo(next, host, bar,
+            changed = theme.switchTo(next, host, menus.getBar(),
                     tabs.documents().stream().map(doc -> new ReviewTheme.Tab(doc.grid, doc.scroll)).toList());
         } catch (Exception ex) {
-            selectThemeMenu();
+            menus.selectTheme(theme.current());
             dialogs.error("テーマを変更できません", ex.toString());
             return;
         }
-        selectThemeMenu();
+        menus.selectTheme(theme.current());
         if (changed) settings.saveAppliedTheme(next);
-    }
-
-    private void action(JMenu menu, String label, int key, int modifier, Runnable run, boolean needsDocument) {
-        JMenuItem item = menu.add(label);
-        item.setAccelerator(KeyStroke.getKeyStroke(key, modifier));
-        item.addActionListener(e -> run.run());
-        if (needsDocument) documentActions.add(item);
-    }
-
-    /** Menu accelerators must defer to search, width and column-name text editors. */
-    static final class RowShortcutMenuItem extends JMenuItem {
-        RowShortcutMenuItem(String label) { super(label); }
-
-        @Override
-        protected boolean processKeyBinding(KeyStroke key, KeyEvent event, int condition, boolean pressed) {
-            return !textHasFocus() && super.processKeyBinding(key, event, condition, pressed);
-        }
-    }
-
-    private static boolean textHasFocus() {
-        return KeyboardFocusManager.getCurrentKeyboardFocusManager()
-                .getFocusOwner() instanceof javax.swing.text.JTextComponent;
-    }
-
-    private void bindRowShortcuts(JMenuItem insert, JMenuItem delete) {
-        InputMap map = tabs.getPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
-        ActionMap actions = tabs.getPane().getActionMap();
-        // Control remains available on macOS alongside the toolkit's Command modifier.
-        for (int modifier : new int[] { InputEvent.CTRL_DOWN_MASK, menuShortcutMask() }) {
-            bindRowShortcut(map, actions, insert, "insert-record", KeyEvent.VK_EQUALS,
-                    modifier | InputEvent.SHIFT_DOWN_MASK);
-            for (int key : new int[] { KeyEvent.VK_ADD, KeyEvent.VK_PLUS, KeyEvent.VK_SEMICOLON }) {
-                bindRowShortcut(map, actions, insert, "insert-record", key, modifier);
-                bindRowShortcut(map, actions, insert, "insert-record", key, modifier | InputEvent.SHIFT_DOWN_MASK);
-            }
-            for (int key : new int[] { KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT }) {
-                bindRowShortcut(map, actions, delete, "delete-record", key, modifier);
-            }
-        }
-    }
-
-    private static void bindRowShortcut(InputMap map, ActionMap actions, JMenuItem item,
-            String name, int key, int modifiers) {
-        map.put(KeyStroke.getKeyStroke(key, modifiers), name);
-        actions.put(name, new AbstractAction() {
-            @Override
-            public boolean isEnabled() { return item.isEnabled() && !textHasFocus(); }
-
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                if (isEnabled()) item.doClick(0);
-            }
-        });
-    }
-
-    /**
-     * Ctrl+Tab moves to the right and Ctrl+Shift+Tab to the left, in display order, wrapping
-     * at the ends. F3 and Esc follow the visible tab so a hidden tab does not consume them.
-     */
-    private void bindWindowKeys() {
-        InputMap window = tabs.getPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
-        InputMap inside = tabs.getPane().getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
-        ActionMap actions = tabs.getPane().getActionMap();
-        KeyStroke next = KeyStroke.getKeyStroke(KeyEvent.VK_TAB, InputEvent.CTRL_DOWN_MASK);
-        KeyStroke previous = KeyStroke.getKeyStroke(KeyEvent.VK_TAB,
-                InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
-        bind(window, actions, next, "next-tab", () -> cycle(1));
-        bind(window, actions, previous, "previous-tab", () -> cycle(-1));
-        // A focused grid is inside the tab. Its JTable traversal keys are cleared, then this map
-        // receives Ctrl+Tab. The window map still covers the search field, which is not a descendant.
-        inside.put(next, "next-tab");
-        inside.put(previous, "previous-tab");
-        bind(window, actions, KeyStroke.getKeyStroke("F3"), "find-next", () -> {
-            HexGrid grid = grid();
-            if (grid != null) grid.findNext();
-        });
-        bind(window, actions, KeyStroke.getKeyStroke("shift F3"), "find-previous", () -> {
-            HexGrid grid = grid();
-            if (grid != null) grid.findPrevious();
-        });
-        bind(window, actions, KeyStroke.getKeyStroke("ESCAPE"), "escape-tab", () -> {
-            HexGrid grid = grid();
-            if (grid != null) grid.escape();
-        });
-        reserveCtrlTab(tabs.getPane());
-    }
-
-    private static void bind(InputMap map, ActionMap actions, KeyStroke key, String name, Runnable run) {
-        map.put(key, name);
-        actions.put(name, new AbstractAction() {
-            public void actionPerformed(ActionEvent e) { run.run(); }
-        });
-    }
-
-    /** Keeps Ctrl+Tab for tab order. Plain Tab still moves focus. */
-    static void reserveCtrlTab(Component component) {
-        removeTraversal(component, KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS,
-                AWTKeyStroke.getAWTKeyStroke(KeyEvent.VK_TAB, InputEvent.CTRL_DOWN_MASK));
-        removeTraversal(component, KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS,
-                AWTKeyStroke.getAWTKeyStroke(KeyEvent.VK_TAB, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
-    }
-
-    private static void removeTraversal(Component component, int id, AWTKeyStroke key) {
-        Set<AWTKeyStroke> keys = new HashSet<>(component.getFocusTraversalKeys(id));
-        keys.remove(key);
-        component.setFocusTraversalKeys(id, keys);
-    }
-
-    /**
-     * The menu shortcut reported by the toolkit. A headless run has no toolkit shortcut, so the
-     * platform default is used: Command on macOS, Control elsewhere.
-     */
-    static int menuShortcutMask() {
-        try {
-            return Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
-        } catch (HeadlessException ex) {
-            String os = System.getProperty("os.name", "");
-            return os.regionMatches(true, 0, "Mac", 0, 3) ? InputEvent.META_DOWN_MASK : InputEvent.CTRL_DOWN_MASK;
-        }
     }
 
     private void open() {
@@ -406,7 +219,7 @@ public final class ReviewApp {
     private ReviewDocument createDocument(EditSession session, String label, int width, Charset charset) {
         HexGrid grid = new HexGrid(session, width, charset, () -> refresh(session));
         // JTable keeps Ctrl+Tab as its own traversal keys and would consume them before tab order.
-        reserveCtrlTab(grid);
+        ReviewWindowKeys.reserveCtrlTab(grid);
         FileDrop.install(grid, this::openDropped);
         FileDrop.install(grid.rowHeader(), this::openDropped);
         grid.edits().setNotice(this::showPasteNotice);
@@ -533,11 +346,7 @@ public final class ReviewApp {
         boolean enabled = grid != null;
         status.setText(enabled ? grid.positionSummary() : "カーソル —");
         controls.setPreviewEnabled(enabled);
-        for (JMenuItem item : documentActions)
-            item.setEnabled(enabled);
-        if (deleteRecordItem != null) {
-            deleteRecordItem.setEnabled(enabled && grid.hasLogicalSelection());
-        }
+        menus.updateActions(enabled, enabled && grid.hasLogicalSelection());
     }
 
     int tabCount() { return tabs.documents().size(); }
@@ -578,25 +387,7 @@ public final class ReviewApp {
 
     JTabbedPane tabs() { return tabs.getPane(); }
 
-    JMenuItem menuItem(String label) {
-        for (int i = 0; i < bar.getMenuCount(); i++) {
-            JMenuItem found = findMenuItem(bar.getMenu(i), label);
-            if (found != null) return found;
-        }
-        throw new IllegalArgumentException(label);
-    }
-
-    private static JMenuItem findMenuItem(JMenu menu, String label) {
-        for (int j = 0; j < menu.getItemCount(); j++) {
-            JMenuItem item = menu.getItem(j);
-            if (item != null && label.equals(item.getText())) return item;
-            if (item instanceof JMenu child) {
-                JMenuItem found = findMenuItem(child, label);
-                if (found != null) return found;
-            }
-        }
-        return null;
-    }
+    JMenuItem menuItem(String label) { return menus.menuItem(label); }
 
     JButton closeButton(int index) { return tabs.getCloseButton(index); }
 }

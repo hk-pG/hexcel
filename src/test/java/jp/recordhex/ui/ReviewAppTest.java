@@ -868,13 +868,13 @@ class ReviewAppTest {
                 byte[] original = { 1, 2, 3, 4, 5, 6, 7, 8 };
                 app.openSource(ByteSource.of(original), null, "rows");
                 app.applyWidthText("4");
-                var insert = (ReviewApp.RowShortcutMenuItem) app.menuItem("行を挿入");
-                var delete = (ReviewApp.RowShortcutMenuItem) app.menuItem("レコードを削除");
+                var insert = (ReviewWindowKeys.RowShortcutMenuItem) app.menuItem("行を挿入");
+                var delete = (ReviewWindowKeys.RowShortcutMenuItem) app.menuItem("レコードを削除");
                 assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS,
-                        ReviewApp.menuShortcutMask() | InputEvent.SHIFT_DOWN_MASK), insert.getAccelerator());
-                assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, ReviewApp.menuShortcutMask()),
+                        ReviewWindowKeys.menuShortcutMask() | InputEvent.SHIFT_DOWN_MASK), insert.getAccelerator());
+                assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, ReviewWindowKeys.menuShortcutMask()),
                         delete.getAccelerator());
-                for (int modifier : new int[] { InputEvent.CTRL_DOWN_MASK, ReviewApp.menuShortcutMask() }) {
+                for (int modifier : new int[] { InputEvent.CTRL_DOWN_MASK, ReviewWindowKeys.menuShortcutMask() }) {
                     for (int[] entry : new int[][] {
                             { KeyEvent.VK_EQUALS, InputEvent.SHIFT_DOWN_MASK },
                             { KeyEvent.VK_ADD, 0 }, { KeyEvent.VK_ADD, InputEvent.SHIFT_DOWN_MASK },
@@ -934,7 +934,7 @@ class ReviewAppTest {
         SwingUtilities.invokeAndWait(() -> {
             ReviewApp app = app(dialogs);
             holder[0] = app;
-            int mask = ReviewApp.menuShortcutMask();
+            int mask = ReviewWindowKeys.menuShortcutMask();
             assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_O, mask), app.menuItem("開く…").getAccelerator());
             assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_S, mask), app.menuItem("上書き保存").getAccelerator());
             assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_S, mask | InputEvent.SHIFT_DOWN_MASK),

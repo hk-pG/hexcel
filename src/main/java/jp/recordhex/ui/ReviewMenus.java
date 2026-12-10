@@ -1,0 +1,123 @@
+package jp.recordhex.ui;
+
+import java.awt.event.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import javax.swing.*;
+
+/** Builds the menu bar and updates menu state. */
+final class ReviewMenus {
+    private final JMenuBar bar = new JMenuBar();
+    private final List<JMenuItem> documentActions = new ArrayList<>();
+    private final JMenuItem deleteRecordItem = new ReviewWindowKeys.RowShortcutMenuItem("レコードを削除");
+    private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
+    private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
+
+    JMenuBar getBar() { return bar; }
+
+    void addFileMenu(Runnable open, Runnable save, Runnable saveAs, Runnable close) {
+        JMenu file = new JMenu("ファイル");
+        int shortcut = ReviewWindowKeys.menuShortcutMask();
+        action(file, "開く…", KeyEvent.VK_O, shortcut, open, false);
+        action(file, "上書き保存", KeyEvent.VK_S, shortcut, save, true);
+        action(file, "別名保存…", KeyEvent.VK_S, shortcut | InputEvent.SHIFT_DOWN_MASK, saveAs, true);
+        file.addSeparator();
+        action(file, "閉じる", KeyEvent.VK_W, shortcut, close, true);
+        bar.add(file);
+    }
+
+    void addEditMenu(JTabbedPane tabs, Runnable undo, Runnable redo, Runnable copy, Runnable paste,
+            Runnable focusSearch, Runnable insert, Runnable delete, Runnable refreshActions) {
+        JMenu edit = new JMenu("編集");
+        int shortcut = ReviewWindowKeys.menuShortcutMask();
+        action(edit, "元に戻す", KeyEvent.VK_Z, shortcut, undo, true);
+        action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, redo, true);
+        action(edit, "コピー", KeyEvent.VK_C, shortcut, copy, true);
+        action(edit, "貼り付け", KeyEvent.VK_V, shortcut, paste, true);
+        action(edit, "検索欄へ移動", KeyEvent.VK_F, shortcut, focusSearch, true);
+        JMenuItem insertRow = edit.add(new ReviewWindowKeys.RowShortcutMenuItem("行を挿入"));
+        insertRow.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, shortcut | InputEvent.SHIFT_DOWN_MASK));
+        insertRow.addActionListener(e -> insert.run());
+        documentActions.add(insertRow);
+        edit.add(deleteRecordItem);
+        deleteRecordItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, shortcut));
+        deleteRecordItem.addActionListener(e -> delete.run());
+        documentActions.add(deleteRecordItem);
+        ReviewWindowKeys.bindRowShortcuts(tabs, insertRow, deleteRecordItem);
+        // Re-evaluate enablement when the menu opens; selection may have changed
+        edit.addMenuListener(new javax.swing.event.MenuListener() {
+            public void menuSelected(javax.swing.event.MenuEvent e) { refreshActions.run(); }
+
+            public void menuDeselected(javax.swing.event.MenuEvent e) {}
+
+            public void menuCanceled(javax.swing.event.MenuEvent e) {}
+        });
+        bar.add(edit);
+    }
+
+    void addLayoutMenu(Runnable save, Runnable apply) {
+        JMenu layout = new JMenu("レイアウト");
+        JMenuItem saveLayout = layout.add("レイアウトを保存");
+        saveLayout.addActionListener(e -> save.run());
+        documentActions.add(saveLayout);
+        JMenuItem savedLayouts = layout.add("保存済みレイアウト");
+        savedLayouts.addActionListener(e -> apply.run());
+        documentActions.add(savedLayouts);
+        bar.add(layout);
+    }
+
+    void addViewMenu(Consumer<AppTheme> switchTheme, Runnable openGridDisplay) {
+        JMenu view = new JMenu("表示");
+        JMenu themes = new JMenu("テーマ");
+        ButtonGroup group = new ButtonGroup();
+        group.add(lightTheme);
+        group.add(darkTheme);
+        themes.add(lightTheme);
+        themes.add(darkTheme);
+        lightTheme.addActionListener(e -> switchTheme.accept(AppTheme.LIGHT));
+        darkTheme.addActionListener(e -> switchTheme.accept(AppTheme.DARK));
+        view.add(themes);
+        view.addSeparator();
+        view.add("グリッド表示設定…").addActionListener(e -> openGridDisplay.run());
+        bar.add(view);
+    }
+
+    void selectTheme(AppTheme theme) {
+        lightTheme.setSelected(theme == AppTheme.LIGHT);
+        darkTheme.setSelected(theme == AppTheme.DARK);
+    }
+
+    void updateActions(boolean hasDocument, boolean hasSelection) {
+        for (JMenuItem item : documentActions)
+            item.setEnabled(hasDocument);
+        deleteRecordItem.setEnabled(hasSelection);
+    }
+
+    private void action(JMenu menu, String label, int key, int modifier, Runnable run, boolean needsDocument) {
+        JMenuItem item = menu.add(label);
+        item.setAccelerator(KeyStroke.getKeyStroke(key, modifier));
+        item.addActionListener(e -> run.run());
+        if (needsDocument) documentActions.add(item);
+    }
+
+    JMenuItem menuItem(String label) {
+        for (int i = 0; i < bar.getMenuCount(); i++) {
+            JMenuItem found = findMenuItem(bar.getMenu(i), label);
+            if (found != null) return found;
+        }
+        throw new IllegalArgumentException(label);
+    }
+
+    private static JMenuItem findMenuItem(JMenu menu, String label) {
+        for (int j = 0; j < menu.getItemCount(); j++) {
+            JMenuItem item = menu.getItem(j);
+            if (item != null && label.equals(item.getText())) return item;
+            if (item instanceof JMenu child) {
+                JMenuItem found = findMenuItem(child, label);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+}
