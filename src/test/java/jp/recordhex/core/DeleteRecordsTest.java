@@ -362,7 +362,7 @@ class DeleteRecordsTest {
     void spillFailureKeepsContentChangeAndHistory(@TempDir Path temp) throws Exception {
         Path blocker = Files.write(temp.resolve("not-dir"), new byte[] { 1 });
         Path spill = blocker.resolve("history");
-        int one = EditCommand.encodedSize(1);
+        int one = EditPayload.encodedSize(1);
         try (var session = new EditSession(ByteSource.of(REFERENCE), new Clipboard("test"),
                 one, Integer.MAX_VALUE, spill)) {
             session.overwrite(0, (byte) 9);

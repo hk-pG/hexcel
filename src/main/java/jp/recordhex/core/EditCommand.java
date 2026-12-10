@@ -5,25 +5,10 @@ import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 
 /**
- * One confirmed edit: either overwritten bytes, or one row insertion.
- * The payload stays on the heap until {@link EditSession} spills it into a temp file.
- * <p>
- * A value payload starts with a non-negative count. An insertion starts with {@link #INSERT_MARK}
- * and records only the splice point, the length, and whether the splice divided a span. The bytes
- * that slide forward are not copied into the command; {@link LogicalBytes} keeps their source
- * offsets, which is what stops a move from counting as a change.
- * <p>
- * The baseline byte stored in a value payload is the baseline at the time of the edit. Apply does
- * not read it: {@link LogicalBytes#setValue} compares against the live baseline, so a later save
- * can retarget the source without rewriting spilled payloads. An insert that was part of a save
- * is marked {@link #baked} on the command object, not in the payload, for the same reason.
+ * Applies or reverses one confirmed edit and retains caret anchors and apply-time state.
+ * {@link EditHistory} can spill the encoded payload while keeping this state in memory.
  */
 final class EditCommand {
-    /** Distinguishes an insertion payload from a value payload, whose count is never negative. */
-    private static final int INSERT_MARK = -1;
-    /** Distinguishes a range-deletion payload; payload carries only splice point and length. */
-    private static final int DELETE_MARK = -2;
-
     private final long anchor;
     private final byte[] payload;
     private final long token;
@@ -34,69 +19,34 @@ final class EditCommand {
     /** Range removed by a delete, captured on apply; used to restore on undo. */
     private LogicalBytes.RemovedRange removed;
     /** Where redo places the caret; defaults to {@link #anchor}. Null means unset. */
-    private Long redoAnchor;
+    private final Long redoAnchor;
 
-    private EditCommand(long anchor, byte[] payload, long token, boolean insertion) {
+    EditCommand(long anchor, byte[] payload, boolean insertion) {
+        this(anchor, payload, -1, insertion, null);
+    }
+
+    EditCommand(long anchor, byte[] payload, long redoAnchor) {
+        this(anchor, payload, -1, false, redoAnchor);
+    }
+
+    private EditCommand(long anchor, byte[] payload, long token, boolean insertion, Long redoAnchor) {
         this.anchor = anchor;
         this.payload = payload;
         this.token = token;
         this.insertion = insertion;
-    }
-
-    /** Big-endian payload: int count, then count times (long index, byte original, byte before, byte after). */
-    static int encodedSize(int changes) {
-        long size = Integer.BYTES + (long) changes * (Long.BYTES + 3L);
-        if (size < Integer.BYTES || size > Integer.MAX_VALUE) {
-            throw new IllegalArgumentException("一度の編集が大きすぎます");
-        }
-        return (int) size;
-    }
-
-    static EditCommand inline(long anchor, int count, long[] indexes, byte[] original, byte[] before, byte[] after) {
-        ByteBuffer buf = ByteBuffer.allocate(encodedSize(count));
-        buf.putInt(count);
-        for (int i = 0; i < count; i++) {
-            buf.putLong(indexes[i]);
-            buf.put(original[i]);
-            buf.put(before[i]);
-            buf.put(after[i]);
-        }
-        return new EditCommand(anchor, buf.array(), -1, false);
-    }
-
-    /** {@code anchor} is the first byte of the new row and may fall past the end once undone. */
-    static EditCommand insertion(long anchor, long at, int count) {
-        if (at < 0 || count < 1) throw new IllegalArgumentException();
-        ByteBuffer buf = ByteBuffer.allocate(Integer.BYTES + Long.BYTES + Integer.BYTES);
-        buf.putInt(INSERT_MARK);
-        buf.putLong(at);
-        buf.putInt(count);
-        return new EditCommand(anchor, buf.array(), -1, true);
-    }
-
-    /** Deletes {@code count} bytes at {@code at}, as one undo step. {@code anchor} is the restored first byte. */
-    static EditCommand deletion(long anchor, long at, long count) {
-        if (at < 0 || count < 1) throw new IllegalArgumentException();
-        ByteBuffer buf = ByteBuffer.allocate(Integer.BYTES + Long.BYTES + Long.BYTES);
-        buf.putInt(DELETE_MARK);
-        buf.putLong(at);
-        buf.putLong(count);
-        return new EditCommand(anchor, buf.array(), -1, false);
+        this.redoAnchor = redoAnchor;
     }
 
     EditCommand spilled(long token) {
-        var copy = new EditCommand(anchor, null, token, insertion);
-        copy.baked = baked;
-        copy.sourceGap = sourceGap;
-        copy.removed = removed;
-        copy.redoAnchor = redoAnchor;
+        var copy = new EditCommand(anchor, null, token, insertion, redoAnchor);
+        copy.takeRuntimeFrom(this);
         return copy;
     }
 
-    /** This applied insert is now part of the saved file. */
-    void acceptSavedInsert() {
+    /** Applied inserts are in the saved baseline. Undone inserts redo as new splices. */
+    void updateSavedInsert(boolean applied) {
         if (!insertion) return;
-        baked = true;
+        baked = applied;
         sourceGap = null;
     }
 
@@ -105,14 +55,6 @@ final class EditCommand {
         baked = applied.baked;
         sourceGap = applied.sourceGap;
         removed = applied.removed;
-        redoAnchor = applied.redoAnchor;
-    }
-
-    /** This insert was undone at save time, so redo is a new 0x20 splice against the saved file. */
-    void releaseSavedInsert() {
-        if (!insertion) return;
-        baked = false;
-        sourceGap = null;
     }
 
     long anchor() { return anchor; }
@@ -121,9 +63,6 @@ final class EditCommand {
     long redoAnchor() {
         return redoAnchor != null ? redoAnchor : anchor;
     }
-
-    /** Sets redo caret target after a delete is applied. */
-    void redoAnchor(long index) { redoAnchor = index; }
 
     int inlineBytes() { return payload == null ? 0 : payload.length; }
 
@@ -150,7 +89,7 @@ final class EditCommand {
 
         private void run(ByteBuffer buf) {
             int head = buf.getInt();
-            if (head == DELETE_MARK)
+            if (head == EditPayload.DELETE_MARK)
                 applyDelete(buf);
             else if (head < 0)
                 applyInsert(buf, head);
@@ -171,7 +110,7 @@ final class EditCommand {
         }
 
         private void applyInsert(ByteBuffer buf, int head) {
-            if (head != INSERT_MARK) throw new IllegalStateException("未知の履歴です");
+            if (head != EditPayload.INSERT_MARK) throw new IllegalStateException("未知の履歴です");
             long at = buf.getLong();
             int count = buf.getInt();
             if (baked)

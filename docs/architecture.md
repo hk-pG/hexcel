@@ -6,7 +6,7 @@
 
 1. [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) がファイル、OSクリップボード、ウィンドウの接点を持つ。ファイルを開くと読み取り元とクリップボードを渡してセッションを生成する。テストではこの2つを差し替えられる。
 2. [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) が選択を持ち、[GridInput](../src/main/java/jp/recordhex/ui/GridInput.java) に入力を委譲する。入力中の1桁は `GridInput` が持つ。`4_` の段階では描画だけを更新する。次に `1` を押すと論理バイト位置と `0x41` をセッションに渡す。この境界が、入力取消でUndo履歴が増えるのを防ぐ。
-3. [EditSession](../src/main/java/jp/recordhex/core/EditSession.java) が操作を検証し、値が変わるときだけ [EditCommand](../src/main/java/jp/recordhex/core/EditCommand.java) を作る。[EditHistory](../src/main/java/jp/recordhex/core/EditHistory.java) が Undo/Redo と履歴予算を管理する。一時領域への退避を済ませてからコマンドを適用し、成功後に1件を Undo に積んで Redo を破棄する。セッションは読み取り元と論理バイト列を持ち、表示用の読み出しでは変更済みの値を優先する。それ以外の値は [ByteSource](../src/main/java/jp/recordhex/core/ByteSource.java) からブロック単位で読む。
+3. [EditSession](../src/main/java/jp/recordhex/core/EditSession.java) が操作を検証し、変更を確定するときに [EditCommand](../src/main/java/jp/recordhex/core/EditCommand.java) を作る。[EditPayload](../src/main/java/jp/recordhex/core/EditPayload.java) が値変更・挿入・削除のペイロードのサイズ計算と符号化を担当する。コマンドは適用処理、Undo/Redo のカーソル位置、削除範囲の復元や保存済み挿入の再適用に必要な状態を持つ。[EditHistory](../src/main/java/jp/recordhex/core/EditHistory.java) が Undo/Redo と履歴予算を管理する。一時領域への退避を済ませてからコマンドを適用し、成功後に1件を Undo に積んで Redo を破棄する。セッションは読み取り元と論理バイト列を持ち、表示用の読み出しでは変更済みの値を優先する。それ以外の値は [ByteSource](../src/main/java/jp/recordhex/core/ByteSource.java) からブロック単位で読む。
 4. Undo 時は `GridEdits` がセッションにコマンドの逆適用を依頼する。セッションは対象のバイト位置を返し、グリッドはそこを再表示する。この流れは、GUIのキー操作からもヘッドレステストからも通る。
 
 ## 画面の行とファイル位置

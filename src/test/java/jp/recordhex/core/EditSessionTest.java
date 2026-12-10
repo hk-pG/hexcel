@@ -185,7 +185,7 @@ class EditSessionTest {
     void spillFailureKeepsContentAndRedo(@TempDir Path temp) throws Exception {
         Path blocker = Files.write(temp.resolve("not-dir"), new byte[] { 1 });
         Path spill = blocker.resolve("history");
-        int one = EditCommand.encodedSize(1);
+        int one = EditPayload.encodedSize(1);
         try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new Clipboard("test"),
                 one, Integer.MAX_VALUE, spill)) {
             session.overwrite(0, (byte) 4);
@@ -218,7 +218,7 @@ class EditSessionTest {
         byte[] expected = initial.clone();
         Path spill = temp.resolve("history");
         try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"),
-                EditCommand.encodedSize(1), Integer.MAX_VALUE, spill)) {
+                EditPayload.encodedSize(1), Integer.MAX_VALUE, spill)) {
             for (int i = 0; i < 40; i++) {
                 expected[i % initial.length] = (byte) (10 + i);
                 session.overwrite(i % initial.length, (byte) (10 + i));
@@ -244,7 +244,7 @@ class EditSessionTest {
     void commandOverInlineLimitSpillsUntilClose(@TempDir Path temp) throws Exception {
         Path spill = temp.resolve("history");
         try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new Clipboard("test"),
-                Integer.MAX_VALUE, EditCommand.encodedSize(1) - 1, spill)) {
+                Integer.MAX_VALUE, EditPayload.encodedSize(1) - 1, spill)) {
             session.edit(new long[] { 0, 1 }, new byte[] { 8, 9 });
             try (var files = Files.list(spill)) {
                 assertEquals(1, files.count());
@@ -825,7 +825,7 @@ class EditSessionTest {
     void insertSpillFailureKeepsContentAndRedo(@TempDir Path temp) throws Exception {
         Path blocker = Files.write(temp.resolve("not-dir"), new byte[] { 1 });
         Path spill = blocker.resolve("history");
-        int one = EditCommand.encodedSize(1);
+        int one = EditPayload.encodedSize(1);
         try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new Clipboard("test"),
                 one, Integer.MAX_VALUE, spill)) {
             session.overwrite(0, (byte) 4);
