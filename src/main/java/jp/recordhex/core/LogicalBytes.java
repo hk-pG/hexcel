@@ -296,13 +296,10 @@ final class LogicalBytes {
     /** Inserts 0x20 bytes, extending a neighboring inserted span when possible. */
     void insertGap(long at, int count) {
         if (count < 1 || at < 0 || at > size) throw new IndexOutOfBoundsException();
+        int index = neighboringInsertedSpan(at);
         shiftOverrides(at, count);
-        int index = at == size ? spans.size() : find(at);
-        if (index < spans.size() && spans.get(index).inserted()) {
+        if (index >= 0) {
             spans.get(index).length += count;
-        } else if (index > 0 && (at == size || spans.get(index).logicalStart == at)
-                && spans.get(index - 1).inserted()) {
-            spans.get(--index).length += count;
         } else {
             index = splitAt(at);
             spans.add(index, new Span(at, -1, count));
@@ -310,6 +307,17 @@ final class LogicalBytes {
         size += count;
         inserted += count;
         retarget(index);
+    }
+
+    /** Returns the inserted span at or just before the splice, or -1 if a new span is needed. */
+    private int neighboringInsertedSpan(long at) {
+        int index = at == size ? spans.size() : find(at);
+        if (index < spans.size()) {
+            Span current = spans.get(index);
+            if (current.inserted()) return index;
+            if (current.logicalStart != at) return -1;
+        }
+        return index > 0 && spans.get(index - 1).inserted() ? index - 1 : -1;
     }
 
     /** Returns the splice index, splitting the span containing {@code at} if needed. */
@@ -432,17 +440,12 @@ final class LogicalBytes {
 
     /** Removes an insertion from its current span. Adjacent insert commands can share the span. */
     void removeGap(long at, int count) {
-        if (count < 1 || at < 0 || at > size - count) throw new IndexOutOfBoundsException();
-        int index = find(at);
-        Span span = spans.get(index);
+        int index = removableInsertedSpan(at, count);
         long end = at + count;
-        if (!span.inserted() || end > span.logicalStart + span.length) {
-            throw new IllegalStateException("挿入の取り消しが履歴と一致しません");
-        }
-        Long firstOverride = overrides.ceilingKey(at);
-        if (firstOverride != null && firstOverride < end) {
-            throw new IllegalStateException("挿入範囲に未取消の上書きがあります");
-        }
+        requireNoOverrides(at, end);
+        shiftOverrides(end, -count);
+
+        Span span = spans.get(index);
         span.length -= count;
         int from = index;
         if (span.length == 0) {
@@ -451,8 +454,24 @@ final class LogicalBytes {
         }
         size -= count;
         inserted -= count;
-        shiftOverrides(end, -count);
         retarget(from);
+    }
+
+    private int removableInsertedSpan(long at, int count) {
+        if (count < 1 || at < 0 || at > size - count) throw new IndexOutOfBoundsException();
+        int index = find(at);
+        Span span = spans.get(index);
+        if (!span.inserted() || at + count > span.logicalStart + span.length) {
+            throw new IllegalStateException("挿入の取り消しが履歴と一致しません");
+        }
+        return index;
+    }
+
+    private void requireNoOverrides(long at, long end) {
+        Long firstOverride = overrides.ceilingKey(at);
+        if (firstOverride != null && firstOverride < end) {
+            throw new IllegalStateException("挿入範囲に未取消の上書きがあります");
+        }
     }
 
     private long sourceCoverage() {
