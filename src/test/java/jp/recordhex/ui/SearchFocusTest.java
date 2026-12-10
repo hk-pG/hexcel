@@ -26,7 +26,8 @@ class SearchFocusTest {
         var holder = new ReviewApp[1];
         try {
             SwingUtilities.invokeAndWait(() -> {
-                var app = new ReviewApp(frame, new SwingReviewDialogs(frame), new Clipboard("test"),
+                var app = new ReviewApp(frame, new SwingReviewDialogs(frame), new SwingLayoutDialogs(frame),
+                        new SwingGridDisplayDialogs(frame), new Clipboard("test"),
                         jp.recordhex.core.LayoutStore.inMemory());
                 holder[0] = app;
                 try {

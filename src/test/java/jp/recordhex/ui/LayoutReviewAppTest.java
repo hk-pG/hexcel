@@ -44,9 +44,9 @@ class LayoutReviewAppTest {
         }
     }
 
-    private static ReviewApp app(LayoutDialogs dialogs, LayoutStore store) {
+    private static ReviewApp app(ScriptLayoutDialogs dialogs, LayoutStore store) {
         Container host = new JPanel();
-        return new ReviewApp(host, dialogs, new Clipboard("test"), store);
+        return new ReviewApp(host, dialogs, dialogs, GridDisplayDialogs.NONE, new Clipboard("test"), store);
     }
 
     private Path file(String name) throws IOException {
@@ -71,7 +71,7 @@ class LayoutReviewAppTest {
 
         LayoutStore store = new LayoutStore(storeFile);
         ReviewApp[] app1 = new ReviewApp[1];
-        LayoutDialogs d1 = new LayoutDialogs();
+        ScriptLayoutDialogs d1 = new ScriptLayoutDialogs();
         onEdt(() -> {
             app1[0] = app(d1, store);
             app1[0].openPath(ordersA);
@@ -90,7 +90,7 @@ class LayoutReviewAppTest {
         // restart: brand-new app + store on the same file, open same-name file in another folder
         ReviewApp[] app2 = new ReviewApp[1];
         onEdt(() -> {
-            app2[0] = app(new LayoutDialogs(), new LayoutStore(storeFile));
+            app2[0] = app(new ScriptLayoutDialogs(), new LayoutStore(storeFile));
             app2[0].openPath(ordersB); // same file name, different folder
         });
         onEdt(() -> {
@@ -129,7 +129,7 @@ class LayoutReviewAppTest {
         Files.write(target, new byte[64]);
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
-            app[0] = app(new LayoutDialogs(), new LayoutStore(storeFile));
+            app[0] = app(new ScriptLayoutDialogs(), new LayoutStore(storeFile));
             app[0].openPath(target);
         });
         onEdt(() -> {
@@ -156,7 +156,7 @@ class LayoutReviewAppTest {
 
         Path current = file("completely-different-name.dat");
         Path other = file("other.dat");
-        LayoutDialogs dialogs = new LayoutDialogs();
+        ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
@@ -209,7 +209,7 @@ class LayoutReviewAppTest {
         store.saveLayout(new SavedLayout("orders.bin", 16, new java.util.TreeMap<>(), fields));
         Path original = file("orders.bin");
         Path other = file("other.bin");
-        LayoutDialogs dialogs = new LayoutDialogs();
+        ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         dialogs.chooseSavedLayout = layouts -> layouts.get(0);
         dialogs.confirmOverwriteLayout = true;
         onEdt(() -> {
@@ -233,7 +233,7 @@ class LayoutReviewAppTest {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         Path orders = file("orders.bin");
-        LayoutDialogs dialogs = new LayoutDialogs();
+        ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
@@ -279,7 +279,7 @@ class LayoutReviewAppTest {
         Path other = file("other.bin");
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
-            app[0] = app(new LayoutDialogs(), store);
+            app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(orders);
         });
         onEdt(() -> assertEquals(16, app[0].grid().getColumnCount())); // auto-applied on open
@@ -305,7 +305,7 @@ class LayoutReviewAppTest {
         Path storeFile = dir.resolve("layouts.properties");
         Files.writeString(storeFile, "this is not a valid layouts file\nversion=oops\n");
         Path orders = file("orders.bin");
-        LayoutDialogs dialogs = new LayoutDialogs();
+        ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
             app[0] = app(dialogs, new LayoutStore(storeFile));
@@ -336,7 +336,7 @@ class LayoutReviewAppTest {
             }
         };
         Path orders = file("orders.bin");
-        LayoutDialogs dialogs = new LayoutDialogs();
+        ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
             app[0] = app(dialogs, failing);
@@ -357,7 +357,7 @@ class LayoutReviewAppTest {
     void unnamedSampleCannotSaveUntilFileNameDetermined() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
-        LayoutDialogs dialogs = new LayoutDialogs();
+        ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
@@ -373,7 +373,7 @@ class LayoutReviewAppTest {
     void afterDataSaveAsUnnamedSampleGetsNameThenLayoutCanBeSaved() throws Exception {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
-        LayoutDialogs dialogs = new LayoutDialogs();
+        ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         Path target = dir.resolve("named.bin");
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
@@ -394,7 +394,7 @@ class LayoutReviewAppTest {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         Path orders = file("orders.bin");
-        LayoutDialogs dialogs = new LayoutDialogs();
+        ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
@@ -420,7 +420,7 @@ class LayoutReviewAppTest {
         LayoutStore store = new LayoutStore(storeFile);
         Path orders = file("orders.bin");
         byte[] original = Files.readAllBytes(orders);
-        LayoutDialogs dialogs = new LayoutDialogs();
+        ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
@@ -461,7 +461,7 @@ class LayoutReviewAppTest {
         Path orders = file("orders.bin");
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
-            app[0] = app(new LayoutDialogs(), store);
+            app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(orders);
             app[0].grid().rewrap(80);
             app[0].grid().setColumnName(3, "keep");
@@ -491,7 +491,7 @@ class LayoutReviewAppTest {
         Files.write(orders, new byte[64]);
 
         ReviewApp[] app = new ReviewApp[1];
-        LayoutDialogs dialogs = new LayoutDialogs();
+        ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         onEdt(() -> app[0] = app(dialogs, store));
 
         // startup-style / menu openPath
@@ -518,7 +518,7 @@ class LayoutReviewAppTest {
         Path orders = file("orders.bin");
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
-            app[0] = app(new LayoutDialogs(), store);
+            app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(existing);
             app[0].grid().rewrap(33); // current tab width 33; new orders tab would inherit 33
         });
@@ -537,7 +537,7 @@ class LayoutReviewAppTest {
         Path plain = file("plain.bin");
         ReviewApp[] app = new ReviewApp[1];
         onEdt(() -> {
-            app[0] = app(new LayoutDialogs(), store);
+            app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(orders); // applies saved 16
             app[0].grid().rewrap(33); // current tab 33
         });
@@ -547,7 +547,7 @@ class LayoutReviewAppTest {
 
     // ---- dialogs stand-in ----
 
-    static final class LayoutDialogs implements ReviewDialogs {
+    static final class ScriptLayoutDialogs implements ReviewDialogs, LayoutDialogs {
         final List<String> errors = new ArrayList<>();
         final List<String> notices = new ArrayList<>();
         int overwriteAsks;
