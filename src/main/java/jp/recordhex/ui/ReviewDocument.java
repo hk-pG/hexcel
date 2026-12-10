@@ -3,6 +3,7 @@ package jp.recordhex.ui;
 import jp.recordhex.core.EditSession;
 import jp.recordhex.core.LayoutField;
 
+import java.nio.file.Path;
 import java.util.List;
 import javax.swing.JScrollPane;
 
@@ -19,6 +20,11 @@ final class ReviewDocument {
         this.grid = grid;
         this.scroll = scroll;
         this.name = name;
+    }
+
+    void renameFrom(Path target) {
+        Path fileName = target.getFileName();
+        name = fileName == null ? target.toString() : fileName.toString();
     }
 
     String caption() {
