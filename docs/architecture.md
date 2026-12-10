@@ -122,9 +122,11 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/recordhex/core/HexSearchQu
 
 ## ファイルごとのタブ
 
-[#9](https://github.com/hk-pG/record-hex-editor/issues/9) のタブは、表示順の1枚が1つの [EditSession](../src/main/java/jp/recordhex/core/EditSession.java)、[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java)、スクロールペインである。切り替えは部品を作り直さない。カーソル、矩形、縦横のスクロール、検索、Undo はそのタブに残る。W と文字コードは表示設定で、バイト列も履歴も変えない。ファイルを開く最初のタブは 80 と MS932、その次のタブは開いた時点のタブの W と文字コードを引き継ぐ。引数なしで起動すると、タブのない空のウィンドウになる。同じ正規化パスは読み直さず、そのタブを選ぶ。
+[#9](https://github.com/hk-pG/record-hex-editor/issues/9) のタブは、表示順の1枚が1つの [EditSession](../src/main/java/jp/recordhex/core/EditSession.java)、[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java)、スクロールペインである。切り替えは部品を作り直さない。カーソル、矩形、縦横のスクロール、検索、Undo はそのタブに残る。W と文字コードは表示設定で、バイト列も履歴も変えない。ファイルを開く最初のタブは 80 と MS932、その次のタブは開いた時点のタブの W と文字コードを引き継ぐ。引数なしで起動すると、タブのない空のウィンドウになる。
 
 [ReviewTabs](../src/main/java/jp/recordhex/ui/ReviewTabs.java) は `JTabbedPane`、表示順、選択中の文書、見出しと閉じるボタンを管理する。[ReviewDocument](../src/main/java/jp/recordhex/ui/ReviewDocument.java) はセッション、グリッド、スクロールペイン、名前とレイアウトの項目を保持する。`ReviewTabs` はタブペインに選択リスナーを登録し、挿入・除去中の選択イベントを抑える。選択が別の文書に移ると、離脱するグリッドの未確定の Hex 1桁と変換中の文字を取り消してから、新しい選択を `ReviewApp` に通知する。`ReviewApp` は操作欄、タイトル、操作の有効状態を同期してから、選択されたグリッドに表示位置の復元を予約し、フォーカスを要求する。復元の実行と表示範囲が未確定な場合の保留は `GridViewState` が受け持つ。
+
+[ReviewFiles](../src/main/java/jp/recordhex/ui/ReviewFiles.java) は開く要求を新規タブまたは既存タブの再選択に結び付ける。正規化した絶対パスを、表示順に各セッションの現在の `EditSession.file()` と照合する。最初に一致したタブを選ぶので、別名保存後は新しいパスが照合対象になる。一致しなければ新しいセッションを作り、`ReviewApp` がグリッド、スクロール、表示設定を組み立てる。
 
 Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、表示順の端で巡回する。タブが1枚なら同じタブにとどまり、未確定入力を保つ。検索の F3 と Esc は見えているタブだけが受け取る。開く、保存、コピー、貼り付け、Undo、閉じるは OS のメニュー修飾キーに付ける。タブの移動は Ctrl+Tab のままである。
 
@@ -140,11 +142,13 @@ Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、表示順の端で巡回する。�
 
 「レイアウトを保存」は現在のファイル名・レコード長・列名を設定に保存し、データの保存とは独立する。ファイル名のないサンプルはファイル名が確定してから保存できる。同じキーは上書きを確認する。別名保存だけでレイアウトを複製しない。**新規タブ**でファイルを開くとき一致する設定を継承や既定より優先し、メニュー・起動時パス・DnDで同じ判断を使う。一致しなければ既存の開き方に従い、すでに開いているタブの再選択は作業中の設定を保つ。「保存済みレイアウト」の検索付きプルダウン（保存時ファイル名の部分一致、大小文字を区別しない）から現在のタブへ適用するとレコード長と列名が一緒に切り替わり、適用先の名前が違ってもよい。適用だけでは保存や自動適用の紐づけを変えない。
 
+新規タブを開くときは、`ReviewFiles` が `ReviewTabs.add` を呼ぶ。選択通知を受けた `ReviewApp` が新規タブの操作欄を更新した後、`ReviewFiles` は `ReviewApp` に保存済みレイアウトの自動適用を依頼する。
+
 適用時は [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) がレコード長を検証し、`GridColumnNames` で列名の置換候補を作ってから、置換と `rewrap` を順に実行する。折り返しは既存の `WrapLayout` の経路を使い、可能なら選択中の論理バイト位置を保持する。
 
 ## ドラッグ＆ドロップで開く
 
-[#52](https://github.com/hk-pG/record-hex-editor/issues/52) のドロップは、`DataFlavor.javaFileListFlavor` を持つ転送だけをローカルのファイル一覧として読む。[FileDrop](../src/main/java/jp/recordhex/ui/FileDrop.java) がイベントから `Path` の一覧を OS の順に取り出し、[ReviewApp.openDropped](../src/main/java/jp/recordhex/ui/ReviewApp.java) が既存の `openPath` を項目ごとに呼ぶ。一覧の処理は EDT で行い、ネイティブ DnD を持たないヘッドレステストは `openDropped` を直接呼ぶ。全バイトは先読みしない。
+[#52](https://github.com/hk-pG/record-hex-editor/issues/52) のドロップは、`DataFlavor.javaFileListFlavor` を持つ転送だけをローカルのファイル一覧として読む。[FileDrop](../src/main/java/jp/recordhex/ui/FileDrop.java) がイベントから `Path` の一覧を OS の順に取り出し、[ReviewDrop](../src/main/java/jp/recordhex/ui/ReviewDrop.java) が `ReviewFiles.openPath` を項目ごとに呼ぶ。EDT 外から受けた一覧はコピーして `SwingUtilities.invokeLater` で EDT に渡す。ネイティブ DnD を持たないヘッドレステストは `ReviewApp.openDropped` を直接呼ぶ。全バイトは先読みしない。
 
 通常ファイルだけを開く。フォルダー、存在しないパス、読み込みに失敗した項目は飛ばし、名前と理由をまとめて1回通知する。すべて失敗したときは現在のタブを変えない。新規ファイルは1件ずつタブになり、既存パスは `openPath` が既存タブを選ぶので、カーソル、選択、未保存の編集、履歴はそのまま残る。ドロップは開く操作だけで、移動・削除やグリッドへのバイト貼り付けには使わない。タブ領域と各グリッド、タブがないときの中央領域に DropTarget を付け、ヘッドレスでは作らない。
 

@@ -12,7 +12,7 @@ import jp.recordhex.ui.ReviewDialogs.CloseChoice;
 import java.awt.*;
 import java.awt.datatransfer.Clipboard;
 import java.awt.event.*;
-import java.io.*;
+import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,11 +31,11 @@ import javax.swing.event.DocumentListener;
  */
 public final class ReviewApp {
     private static final String APP = "Hexcel";
-    private static final Charset MS932 = Charset.forName("MS932");
 
     private final Container host;
     private final ReviewDialogs dialogs;
-    private final Clipboard clipboard;
+    private final ReviewFiles files;
+    private final ReviewDrop drop;
     private final SaveFile saveFile;
 
     @FunctionalInterface
@@ -113,10 +113,12 @@ public final class ReviewApp {
         this.host = Objects.requireNonNull(host);
         this.saveFile = Objects.requireNonNull(saveFile);
         this.dialogs = Objects.requireNonNull(dialogs);
-        this.clipboard = Objects.requireNonNull(clipboard);
+        Objects.requireNonNull(clipboard);
         this.layouts = Objects.requireNonNull(layouts);
         settings = new ReviewSettings((title, message) -> this.dialogs.notice(title, message, true));
         tabs = new ReviewTabs(this::applySelection, this::closeDocument);
+        files = new ReviewFiles(tabs, clipboard, this::createDocument, this::applyOpeningLayout);
+        drop = new ReviewDrop(files, this.dialogs);
         buildMenus();
         buildControls();
         bindWindowKeys();
@@ -456,114 +458,15 @@ public final class ReviewApp {
         }
     }
 
-    /** Opens {@code path}, or selects the tab already bound to the same normalized path. */
-    void openPath(Path path) throws IOException {
-        Path key = path.toAbsolutePath().normalize();
-        int existing = findPath(key);
-        if (existing >= 0) {
-            if (tabs.getSelectedIndex() != existing) tabs.select(existing);
-            return;
-        }
-        add(ByteSource.open(key), key, key.getFileName().toString(), inheritedWidth(), inheritedCharset());
-    }
+    void openPath(Path path) throws IOException { files.openPath(path); }
 
-    /**
-     * Opens dropped paths in the order supplied by the OS. Existing paths select their tab, and
-     * each successful open leaves that tab selected, so the last opened item stays active.
-     * Failures are skipped and reported together once. If all fail, the selected tab is unchanged.
-     */
-    void openDropped(List<Path> paths) {
-        Objects.requireNonNull(paths);
-        if (!SwingUtilities.isEventDispatchThread()) {
-            List<Path> copy = new ArrayList<>(paths);
-            SwingUtilities.invokeLater(() -> openDropped(copy));
-            return;
-        }
-        List<String> failures = new ArrayList<>();
-        int opened = 0;
-        for (Path path : paths) {
-            String reason = dropFailure(path);
-            if (reason == null) {
-                try {
-                    openPath(path);
-                    opened++;
-                } catch (IOException | RuntimeException ex) {
-                    reason = reason(ex);
-                }
-            }
-            if (reason != null) failures.add(display(path) + ": " + reason);
-        }
-        if (!failures.isEmpty()) {
-            dialogs.notice("開けなかったファイル", String.join("\n", failures), opened > 0);
-        }
-    }
+    void openDropped(List<Path> paths) { drop.openDropped(paths); }
 
-    /** Null when the path can be opened as a file. Folders and missing entries are skipped. */
-    private static String dropFailure(Path path) {
-        if (path == null) return "パスがありません";
-        try {
-            if (!Files.exists(path)) return "ファイルが見つかりません";
-            if (Files.isDirectory(path)) return "フォルダーです";
-            if (!Files.isRegularFile(path)) return "通常のファイルではありません";
-        } catch (SecurityException ex) {
-            return "アクセスできません";
-        }
-        return null;
-    }
+    void openSample() throws IOException { files.openSample(); }
 
-    private static String reason(Exception ex) {
-        String message = ex.getMessage();
-        return message == null || message.isBlank() ? ex.getClass().getSimpleName() : message;
-    }
+    void openSource(ByteSource source, Path path, String label) { files.openSource(source, path, label); }
 
-    private static String display(Path path) {
-        if (path == null) return "(不明)";
-        Path name = path.getFileName();
-        return name == null ? path.toString() : name.toString();
-    }
-
-    /** Review launch. The sample has no save path and keeps the historical width of 16. */
-    void openSample() throws IOException {
-        try (InputStream in = Objects.requireNonNull(getClass().getResourceAsStream("/samples/ms932.bin"))) {
-            add(ByteSource.of(in.readAllBytes()), null, "MS932 サンプル", 16, MS932);
-        }
-    }
-
-    /** A document with no path of its own. The next file opened from the UI still uses {@link #openPath}. */
-    void openSource(ByteSource source, Path path, String label) {
-        Path key = path == null ? null : path.toAbsolutePath().normalize();
-        if (key != null) {
-            int existing = findPath(key);
-            if (existing >= 0) {
-                closeQuietly(source);
-                if (tabs.getSelectedIndex() != existing) tabs.select(existing);
-                return;
-            }
-        }
-        add(source, key, label, inheritedWidth(), inheritedCharset());
-    }
-
-    private int inheritedWidth() {
-        HexGrid grid = grid();
-        return grid == null ? 80 : grid.getColumnCount();
-    }
-
-    private Charset inheritedCharset() {
-        HexGrid grid = grid();
-        return grid == null ? MS932 : grid.charset();
-    }
-
-    private int findPath(Path key) {
-        List<ReviewDocument> documents = tabs.documents();
-        for (int i = 0; i < documents.size(); i++) {
-            if (key.equals(documents.get(i).session.file())) return i;
-        }
-        return -1;
-    }
-
-    private void add(ByteSource source, Path path, String label, int width, Charset charset) {
-        EditSession session = new EditSession(source, clipboard);
-        session.bind(path);
+    private ReviewDocument createDocument(EditSession session, String label, int width, Charset charset) {
         HexGrid grid = new HexGrid(session, width, charset, () -> refresh(session));
         // JTable keeps Ctrl+Tab as its own traversal keys and would consume them before tab order.
         reserveCtrlTab(grid);
@@ -578,10 +481,10 @@ public final class ReviewApp {
         JScrollPane scroll = new JScrollPane(grid);
         scroll.setRowHeaderView(grid.rowHeader());
         theme.colorTab(grid, scroll);
-        ReviewDocument doc = new ReviewDocument(session, grid, scroll, label);
-        tabs.add(doc);
-        // A saved layout for this file name takes precedence over the inherited/default record
-        // length when opening a NEW tab. Re-selecting an existing tab never reaches here.
+        return new ReviewDocument(session, grid, scroll, label);
+    }
+
+    private void applyOpeningLayout(ReviewDocument doc, Path path) {
         SavedLayout saved = savedLayoutFor(path);
         if (saved != null) applySavedLayout(doc, saved);
     }
@@ -786,14 +689,6 @@ public final class ReviewApp {
             doc.session.close();
         } catch (IOException ex) {
             dialogs.error("閉じる", ex.toString());
-        }
-    }
-
-    private static void closeQuietly(ByteSource source) {
-        try {
-            source.close();
-        } catch (IOException ignored) {
-            // The tab already open keeps its own source.
         }
     }
 
