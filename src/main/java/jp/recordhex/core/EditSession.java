@@ -175,7 +175,8 @@ public final class EditSession implements AutoCloseable {
             count++;
         }
         if (count == 0) return;
-        EditCommand incoming = EditCommand.inline(index[0], count, index, original, before, after);
+        byte[] payload = EditPayload.values(count, index, original, before, after);
+        EditCommand incoming = new EditCommand(index[0], payload, false);
         history.apply(bytes, incoming);
         revision++;
     }
@@ -206,7 +207,7 @@ public final class EditSession implements AutoCloseable {
         int count = Math.addExact(pad, width);
         Math.addExact(fileSize, count);
         long caret = Math.addExact(at, pad);
-        EditCommand incoming = EditCommand.insertion(caret, at, count);
+        EditCommand incoming = new EditCommand(caret, EditPayload.insertion(at, count), true);
         history.apply(bytes, incoming);
         revision++;
         return caret;
@@ -226,7 +227,7 @@ public final class EditSession implements AutoCloseable {
         WrapLayout.Range range = layout.recordRange(firstRow, lastRow, bytes.size());
         long at = range.start();
         long count = range.end() - range.start();
-        EditCommand incoming = EditCommand.deletion(at, at, count);
+        byte[] payload = EditPayload.deletion(at, count);
         // First removed byte if a following record remains, otherwise the last remaining row start.
         long newSize = bytes.size() - count;
         long cursor;
@@ -237,7 +238,7 @@ public final class EditSession implements AutoCloseable {
         } else {
             cursor = layout.index(layout.row(newSize - 1), 0, newSize);
         }
-        incoming.redoAnchor(cursor);
+        EditCommand incoming = new EditCommand(at, payload, cursor);
         history.apply(bytes, incoming);
         revision++;
         return cursor;

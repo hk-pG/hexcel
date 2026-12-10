@@ -96,9 +96,9 @@ final class EditHistory implements AutoCloseable {
     /** Applied insertions belong to the saved baseline. Undone insertions remain splices. */
     void acceptSavedBaseline() {
         for (EditCommand command : undo)
-            command.acceptSavedInsert();
+            command.updateSavedInsert(true);
         for (EditCommand command : redo)
-            command.releaseSavedInsert();
+            command.updateSavedInsert(false);
     }
 
     @Override
