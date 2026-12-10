@@ -81,7 +81,7 @@ class SearchFocusTest {
             });
             robot.waitForIdle();
             awaitFocus(holder[0].grid());
-            int mod = ReviewMenus.menuShortcutMask() == InputEvent.META_DOWN_MASK ? KeyEvent.VK_META
+            int mod = ReviewWindowKeys.menuShortcutMask() == InputEvent.META_DOWN_MASK ? KeyEvent.VK_META
                     : KeyEvent.VK_CONTROL;
             robot.keyPress(mod);
             robot.keyPress(KeyEvent.VK_F);

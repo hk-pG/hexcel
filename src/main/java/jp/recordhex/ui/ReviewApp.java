@@ -100,15 +100,17 @@ public final class ReviewApp {
         files = new ReviewFiles(tabs, clipboard, this::createDocument, this::applyOpeningLayout);
         drop = new ReviewDrop(files, this.dialogs);
         controls = new ReviewControls(this::grid, this::updateActions, this.dialogs::error);
-        menus = new ReviewMenus(tabs.getPane());
+        menus = new ReviewMenus();
         menus.addFileMenu(this::open, fileActions::save, fileActions::saveAs, fileActions::closeActive);
-        menus.addEditMenu(onGrid(grid -> grid.edits().history(false)), onGrid(grid -> grid.edits().history(true)),
+        menus.addEditMenu(tabs.getPane(), onGrid(grid -> grid.edits().history(false)),
+                onGrid(grid -> grid.edits().history(true)),
                 onGrid(grid -> grid.edits().copy()), onGrid(grid -> grid.edits().paste()), controls::focusSearch,
                 onGrid(grid -> grid.edits().insertRecord()), onGrid(grid -> grid.edits().deleteRecord()),
                 this::updateActions);
         menus.addLayoutMenu(this::saveLayout, this::applySavedLayout);
         menus.addViewMenu(this::switchTheme, this::openGridDisplay);
-        menus.bindWindowKeys(this::cycle, onGrid(HexGrid::findNext), onGrid(HexGrid::findPrevious),
+        ReviewWindowKeys.bindWindowKeys(tabs.getPane(), this::cycle, onGrid(HexGrid::findNext),
+                onGrid(HexGrid::findPrevious),
                 onGrid(HexGrid::escape));
         host.setLayout(new BorderLayout());
         host.add(controls.getPanel(), BorderLayout.NORTH);
@@ -118,8 +120,8 @@ public final class ReviewApp {
         if (host instanceof JFrame frame) {
             frame.setJMenuBar(menus.getBar());
             frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-            ReviewMenus.reserveCtrlTab(frame);
-            ReviewMenus.reserveCtrlTab(frame.getRootPane());
+            ReviewWindowKeys.reserveCtrlTab(frame);
+            ReviewWindowKeys.reserveCtrlTab(frame.getRootPane());
             frame.addWindowListener(new WindowAdapter() {
                 public void windowClosing(WindowEvent e) {
                     if (closeAll()) frame.dispose();
@@ -217,7 +219,7 @@ public final class ReviewApp {
     private ReviewDocument createDocument(EditSession session, String label, int width, Charset charset) {
         HexGrid grid = new HexGrid(session, width, charset, () -> refresh(session));
         // JTable keeps Ctrl+Tab as its own traversal keys and would consume them before tab order.
-        ReviewMenus.reserveCtrlTab(grid);
+        ReviewWindowKeys.reserveCtrlTab(grid);
         FileDrop.install(grid, this::openDropped);
         FileDrop.install(grid.rowHeader(), this::openDropped);
         grid.edits().setNotice(this::showPasteNotice);
