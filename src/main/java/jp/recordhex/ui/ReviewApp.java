@@ -29,6 +29,8 @@ public final class ReviewApp {
 
     private final Container host;
     private final ReviewDialogs dialogs;
+    private final LayoutDialogs layoutDialogs;
+    private final GridDisplayDialogs gridDisplayDialogs;
     private final ReviewFiles files;
     private final ReviewDrop drop;
     private final ReviewFileActions fileActions;
@@ -57,8 +59,8 @@ public final class ReviewApp {
             ReviewTheme theme = ReviewTheme.installInitial(initial);
             JFrame frame = new JFrame();
             Clipboard board = Toolkit.getDefaultToolkit().getSystemClipboard();
-            ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), board, EditSession::save,
-                    LayoutStore.defaultLocation(), theme);
+            ReviewApp app = new ReviewApp(frame, new SwingReviewDialogs(frame), new SwingLayoutDialogs(frame),
+                    new SwingGridDisplayDialogs(frame), board, EditSession::save, LayoutStore.defaultLocation(), theme);
             app.settings.configureTheme(themeStore);
             app.menus.selectTheme(theme.current());
             app.settings.configureDisplay(displayStore);
@@ -84,14 +86,24 @@ public final class ReviewApp {
     }
 
     ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard, SaveFile saveFile, LayoutStore layouts) {
-        this(host, dialogs, clipboard, saveFile, layouts, new ReviewTheme(AppTheme.LIGHT));
+        this(host, dialogs, LayoutDialogs.NONE, GridDisplayDialogs.NONE, clipboard, saveFile, layouts,
+                new ReviewTheme(AppTheme.LIGHT));
     }
 
-    private ReviewApp(Container host, ReviewDialogs dialogs, Clipboard clipboard, SaveFile saveFile,
-            LayoutStore layouts, ReviewTheme theme) {
+    ReviewApp(Container host, ReviewDialogs dialogs, LayoutDialogs layoutDialogs,
+            GridDisplayDialogs gridDisplayDialogs, Clipboard clipboard, LayoutStore layouts) {
+        this(host, dialogs, layoutDialogs, gridDisplayDialogs, clipboard, EditSession::save, layouts,
+                new ReviewTheme(AppTheme.LIGHT));
+    }
+
+    private ReviewApp(Container host, ReviewDialogs dialogs, LayoutDialogs layoutDialogs,
+            GridDisplayDialogs gridDisplayDialogs, Clipboard clipboard, SaveFile saveFile, LayoutStore layouts,
+            ReviewTheme theme) {
         this.theme = theme;
         this.host = Objects.requireNonNull(host);
         this.dialogs = Objects.requireNonNull(dialogs);
+        this.layoutDialogs = Objects.requireNonNull(layoutDialogs);
+        this.gridDisplayDialogs = Objects.requireNonNull(gridDisplayDialogs);
         Objects.requireNonNull(clipboard);
         this.layouts = Objects.requireNonNull(layouts);
         settings = new ReviewSettings((title, message) -> this.dialogs.notice(title, message, true));
@@ -169,7 +181,7 @@ public final class ReviewApp {
      * opened later, then persists it; cancelling discards the dialog state.
      */
     private void openGridDisplay() {
-        GridDisplay chosen = dialogs.chooseGridDisplay(settings.display(), settings.fonts());
+        GridDisplay chosen = gridDisplayDialogs.chooseGridDisplay(settings.display(), settings.fonts());
         if (chosen == null) return;
         applyDisplay(chosen);
     }
@@ -223,7 +235,7 @@ public final class ReviewApp {
         FileDrop.install(grid, this::openDropped);
         FileDrop.install(grid.rowHeader(), this::openDropped);
         grid.edits().setNotice(this::showPasteNotice);
-        grid.setColumnNamePrompter((column, currentName) -> dialogs.editColumnName(column + 1, currentName));
+        grid.setColumnNamePrompter((column, currentName) -> layoutDialogs.editColumnName(column + 1, currentName));
         grid.setFonts(settings.fonts());
         grid.applyDisplay(settings.display());
         grid.getSelectionModel().addListSelectionListener(e -> updateActions());
@@ -276,7 +288,7 @@ public final class ReviewApp {
             LayoutLoad load = layouts.load();
             notifyLayoutProblems(load);
             boolean exists = load.layouts().stream().anyMatch(l -> l.key().equals(key));
-            if (exists && !dialogs.confirmLayoutOverwrite(key)) return; // cancelled overwrite keeps old layout
+            if (exists && !layoutDialogs.confirmLayoutOverwrite(key)) return; // cancelled overwrite keeps old layout
             layouts.saveLayout(layout);
         } catch (java.io.IOException | RuntimeException ex) {
             dialogs.error("レイアウトを保存", ex.toString());
@@ -288,7 +300,7 @@ public final class ReviewApp {
         if (doc == null) return;
         LayoutLoad load = layouts.load();
         notifyLayoutProblems(load);
-        SavedLayout chosen = dialogs.chooseSavedLayout(load.layouts());
+        SavedLayout chosen = layoutDialogs.chooseSavedLayout(load.layouts());
         if (chosen == null) return; // cancelled; saved settings untouched
         applySavedLayout(doc, chosen);
     }

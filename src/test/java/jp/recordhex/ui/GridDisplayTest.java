@@ -213,7 +213,8 @@ class GridDisplayTest {
         ReviewApp[] apps = new ReviewApp[1];
         try {
             SwingUtilities.invokeAndWait(() -> {
-                ReviewApp app = new ReviewApp(new JPanel(), dialogs, new Clipboard("d"), LayoutStore.inMemory());
+                ReviewApp app = new ReviewApp(new JPanel(), dialogs, LayoutDialogs.NONE, dialogs, new Clipboard("d"),
+                        LayoutStore.inMemory());
                 apps[0] = app;
                 app.configureDisplay(store);
                 app.openSource(ByteSource.of(new byte[32]), null, "one");
@@ -412,7 +413,7 @@ class GridDisplayTest {
         }
     }
 
-    private static final class DisplayDialogs implements ReviewDialogs {
+    private static final class DisplayDialogs implements ReviewDialogs, GridDisplayDialogs {
         GridDisplay next;
         int notices;
         final CountDownLatch notice = new CountDownLatch(1);

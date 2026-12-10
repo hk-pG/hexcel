@@ -46,7 +46,7 @@ W を変更する際は、`HexGrid.rewrap` が旧 `WrapLayout` で選択中の�
 
 [ReviewSettings](../src/main/java/jp/recordhex/ui/ReviewSettings.java) は現在の `GridDisplay` と `GridFonts` を持つ。起動時は `ThemeStore` と `GridDisplayStore` から EDT 外で順に読み、読込結果を `SwingUtilities.invokeLater` で `ReviewApp` に渡す。[ReviewTheme](../src/main/java/jp/recordhex/ui/ReviewTheme.java) は EDT で最初のウィンドウを生成する前に Look and Feel を導入し、失敗時はライトの導入を試みる。`ReviewApp` は表示設定を初期化してから最初のタブを開く。
 
-表示設定を確定すると、`ReviewSettings` が現在値を更新し、`ReviewApp` から渡された操作で全タブに適用してから保存を要求する。新規タブはその時点の表示設定とフォントを参照する。新規タブのグリッドとスクロールペインには `ReviewTheme` が現在の配色を適用する。
+[GridDisplayDialogs](../src/main/java/jp/recordhex/ui/GridDisplayDialogs.java) が現在値とフォント候補を受け取り、プレビュー付きの設定パネルをウィンドウに表示する。キャンセル時は現在値を保つ。表示設定を確定すると、`ReviewSettings` が現在値を更新し、`ReviewApp` から渡された操作で全タブに適用してから保存を要求する。新規タブはその時点の表示設定とフォントを参照する。新規タブのグリッドとスクロールペインには `ReviewTheme` が現在の配色を適用する。
 
 `ReviewTheme` は稼働中のテーマを保持する。切替時は `ReviewApp` から対象コンテナ、メニューバー、全タブのグリッドとスクロールペインを受け取り、Look and Feel 導入 → 位置の退避 → UI デリゲート更新 → 配色と寸法・位置の復元の順で処理する。失敗時は以前のテーマを再導入して再描画を試み、復旧も失敗した場合は元の例外に追加する。`ReviewApp` は更新結果を受けて `ReviewMenus` に現在値を渡してメニュー選択を同期し、切替成功時のみ `ReviewSettings` に保存を要求する。切替失敗時のエラー表示も `ReviewApp` が担当する。
 
@@ -136,7 +136,7 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/recordhex/core/HexSearchQu
 
 [ReviewWindowKeys](../src/main/java/jp/recordhex/ui/ReviewWindowKeys.java) はウィンドウとタブへのキー登録、Ctrl+Tab の予約、OS のメニュー修飾キーの取得を担当する。Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、表示順の端で巡回する。タブが1枚なら同じタブにとどまり、未確定入力を保つ。F3、Shift+F3、Esc は表示中のタブだけが受け取る。開く、保存、コピー、貼り付け、Undo、閉じるは OS のメニュー修飾キーに付ける。行操作のキーはメニューと同じ項目を実行し、項目の有効状態を参照する。行操作のアクセラレーターと補助ショートカットは共通の判定で入力欄を優先する。
 
-未保存のタブを閉じるときは保存、破棄、キャンセルを選ぶ。保存に失敗したときとキャンセルしたときは、そのタブと元ファイルと履歴を残す。保存できたときと破棄したときは、そのタブだけを閉じる。ウィンドウを閉じるときは、選択中のタブから同じ確認を繰り返し、キャンセルか保存失敗で残りのタブを残す。見出しの閉じるボタンから依頼を受けた `ReviewFileActions` が閉鎖の可否を判断する。閉じると決まったら `ReviewTabs` がタブを外し、`ReviewFileActions` が未確定入力と検索を中断してセッションを解放する。その後、選択外のタブを閉じた場合は選択中の文書を維持し、選択中のタブを閉じた場合は同じ位置のタブ（末尾なら左隣）を選び、`ReviewApp` に選択を通知する。確認ダイアログは差し替えられるので、ヘッドレスのテストは本番の [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) を使う。
+未保存のタブを閉じるときは保存、破棄、キャンセルを選ぶ。保存に失敗したときとキャンセルしたときは、そのタブと元ファイルと履歴を残す。保存できたときと破棄したときは、そのタブだけを閉じる。ウィンドウを閉じるときは、選択中のタブから同じ確認を繰り返し、キャンセルか保存失敗で残りのタブを残す。見出しの閉じるボタンから依頼を受けた `ReviewFileActions` が閉鎖の可否を判断する。閉じると決まったら `ReviewTabs` がタブを外し、`ReviewFileActions` が未確定入力と検索を中断してセッションを解放する。その後、選択外のタブを閉じた場合は選択中の文書を維持し、選択中のタブを閉じた場合は同じ位置のタブ（末尾なら左隣）を選び、`ReviewApp` に選択を通知する。[ReviewDialogs](../src/main/java/jp/recordhex/ui/ReviewDialogs.java) は OS の開く・別名保存ダイアログ、ファイル操作の確認、一般通知を提供する。ファイル操作・レイアウト・表示設定の Swing ダイアログには同じ親ウィンドウを渡す。ヘッドレステストは必要なダイアログを差し替え、本番の [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) を使う。
 
 ## レイアウト（列名とレコード長の保存・再適用）
 
@@ -147,6 +147,8 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/recordhex/core/HexSearchQu
 設定の読み書きはグリッドと分離した [LayoutStore](../src/main/java/jp/recordhex/core/LayoutStore.java) が担い、保存先をテストで差し替えられる。[SavedLayout](../src/main/java/jp/recordhex/core/SavedLayout.java) はキー（保存時のファイル名のみ、ディレクトリを除く、大小文字を区別、拡張子を含む完全一致）、レコード長（既存の1〜16384）、列位置ごとの名前だけを持ち、ファイル内容・絶対パス・文字コード・検索条件を含めない。ユーザー単位の設定ファイルは形式バージョン付きのUTF-8プロパティで、Unicode名を往復する。保存は同じディレクトリの一時ファイルを書き終えてから原子的に置き換え、失敗時は一時ファイルを消して既存設定を保つ。読み込み不能・不正な設定は理由を通知し、ファイルは既存の表示設定で開ける。保存時の幅に収まる名前だけを保存する。
 
 「レイアウトを保存」は現在のファイル名・レコード長・列名を設定に保存し、データの保存とは独立する。ファイル名のないサンプルはファイル名が確定してから保存できる。同じキーは上書きを確認する。別名保存だけでレイアウトを複製しない。**新規タブ**でファイルを開くとき一致する設定を継承や既定より優先し、メニュー・起動時パス・DnDで同じ判断を使う。一致しなければ既存の開き方に従い、すでに開いているタブの再選択は作業中の設定を保つ。「保存済みレイアウト」の検索付きプルダウン（保存時ファイル名の部分一致、大小文字を区別しない）から現在のタブへ適用するとレコード長と列名が一緒に切り替わり、適用先の名前が違ってもよい。適用だけでは保存や自動適用の紐づけを変えない。
+
+[LayoutDialogs](../src/main/java/jp/recordhex/ui/LayoutDialogs.java) が列名入力、保存済みの同名キーへの上書き確認、検索付き候補の選択を受け持つ。保存・適用の判断と、グリッドへの接続は `ReviewApp` が行う。
 
 新規タブを開くときは、`ReviewFiles` が `ReviewTabs.add` を呼ぶ。選択通知を受けた `ReviewApp` が新規タブの操作欄を更新した後、`ReviewFiles` は `ReviewApp` に保存済みレイアウトの自動適用を依頼する。
 
