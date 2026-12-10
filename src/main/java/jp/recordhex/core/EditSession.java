@@ -5,15 +5,11 @@ import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.UnsupportedFlavorException;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
-import java.util.IdentityHashMap;
 import java.util.Objects;
 
 /**
@@ -34,23 +30,15 @@ import java.util.Objects;
  * and does not fall back to a non-atomic overwrite.
  */
 public final class EditSession implements AutoCloseable {
-    static final int MEMORY_BUDGET = 1024 * 1024;
-    static final int INLINE_LIMIT = 64 * 1024;
-
     private ByteSource source;
     private Path boundPath;
     private final Clipboard clipboard;
     private LogicalBytes bytes;
-    private final ArrayDeque<EditCommand> undo = new ArrayDeque<>();
-    private final ArrayDeque<EditCommand> redo = new ArrayDeque<>();
-    private final HistorySpill spill;
-    private final long memoryBudget;
-    private final int inlineLimit;
-    private long inlineBytes;
+    private final EditHistory history;
     private long revision;
 
     public EditSession(ByteSource source, Clipboard clipboard) {
-        this(source, clipboard, MEMORY_BUDGET, INLINE_LIMIT, null);
+        this(source, clipboard, EditHistory.MEMORY_BUDGET, EditHistory.INLINE_LIMIT, null);
     }
 
     /** @param spillDirectory temp history location; null creates one on the first spill. */
@@ -58,10 +46,7 @@ public final class EditSession implements AutoCloseable {
         this.source = Objects.requireNonNull(source);
         this.clipboard = Objects.requireNonNull(clipboard);
         this.bytes = new LogicalBytes(source);
-        if (memoryBudget < 0 || inlineLimit < 1) throw new IllegalArgumentException();
-        this.memoryBudget = memoryBudget;
-        this.inlineLimit = inlineLimit;
-        this.spill = new HistorySpill(spillDirectory);
+        this.history = new EditHistory(memoryBudget, inlineLimit, spillDirectory);
     }
 
     public long size() { return bytes.size(); }
@@ -191,9 +176,7 @@ public final class EditSession implements AutoCloseable {
         }
         if (count == 0) return;
         EditCommand incoming = EditCommand.inline(index[0], count, index, original, before, after);
-        EditCommand stored = reserve(incoming);
-        incoming.apply(bytes, true, spill);
-        push(stored);
+        history.apply(bytes, incoming);
         revision++;
     }
 
@@ -224,10 +207,7 @@ public final class EditSession implements AutoCloseable {
         Math.addExact(fileSize, count);
         long caret = Math.addExact(at, pad);
         EditCommand incoming = EditCommand.insertion(caret, at, count);
-        EditCommand stored = reserve(incoming);
-        incoming.apply(bytes, true, spill);
-        stored.takeRuntimeFrom(incoming);
-        push(stored);
+        history.apply(bytes, incoming);
         revision++;
         return caret;
     }
@@ -247,11 +227,8 @@ public final class EditSession implements AutoCloseable {
         long at = range.start();
         long count = range.end() - range.start();
         EditCommand incoming = EditCommand.deletion(at, at, count);
-        EditCommand stored = reserve(incoming);
-        incoming.apply(bytes, true, spill);
-        stored.takeRuntimeFrom(incoming);
-        // where to put the caret: first removed byte if a following record remains, else last remaining row start
-        long newSize = bytes.size();
+        // First removed byte if a following record remains, otherwise the last remaining row start.
+        long newSize = bytes.size() - count;
         long cursor;
         if (newSize == 0) {
             cursor = -1;
@@ -261,30 +238,24 @@ public final class EditSession implements AutoCloseable {
             cursor = layout.index(layout.row(newSize - 1), 0, newSize);
         }
         incoming.redoAnchor(cursor);
-        stored.redoAnchor(cursor);
-        push(stored);
+        history.apply(bytes, incoming);
         revision++;
         return cursor;
     }
 
     public long undo() {
-        EditCommand command = undo.peekFirst();
-        if (command == null) return -1;
-        command.apply(bytes, false, spill);
-        undo.removeFirst();
-        redo.addFirst(command);
-        revision++;
-        return placed(command.anchor());
+        return replay(false);
     }
 
     public long redo() {
-        EditCommand command = redo.peekFirst();
-        if (command == null) return -1;
-        command.apply(bytes, true, spill);
-        redo.removeFirst();
-        undo.addFirst(command);
+        return replay(true);
+    }
+
+    private long replay(boolean forward) {
+        var anchor = history.replay(bytes, forward);
+        if (anchor.isEmpty()) return -1;
         revision++;
-        return placed(command.redoAnchor());
+        return placed(anchor.getAsLong());
     }
 
     /** An insertion caret can sit past the end once that row has been removed. */
@@ -333,90 +304,6 @@ public final class EditSession implements AutoCloseable {
         if (plan.result().kind() != PasteResult.Kind.APPLIED) return plan.result();
         if (plan.indexes().length > 0) edit(plan.indexes(), plan.values());
         return plan.result();
-    }
-
-    /**
-     * Makes room for {@code incoming} before it is applied. Redo is discarded by {@link #push}
-     * and is not spilled. Storage is published only after every temp write has succeeded.
-     */
-    private EditCommand reserve(EditCommand incoming) {
-        try {
-            var victims = new ArrayList<EditCommand>();
-            boolean spillIncoming = spillPlan(incoming, victims);
-            long[] tokens = storePayloads(victims);
-            long incomingToken = spillIncoming ? spill.store(incoming.payload()) : -1;
-            publish(victims, tokens);
-            return spillIncoming ? incoming.spilled(incomingToken) : incoming;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    /**
-     * Chooses which undo commands leave memory, without writing them yet.
-     * A later temp-file failure therefore leaves both stacks as they were.
-     * Returns whether {@code incoming} itself must be spilled.
-     */
-    private boolean spillPlan(EditCommand incoming, ArrayList<EditCommand> victims) {
-        if (incoming.inlineBytes() > inlineLimit) return true;
-        long excess = undoInlineBytes() + incoming.inlineBytes() - memoryBudget;
-        if (excess <= 0) return false;
-        return selectOldest(undo, excess, victims) > 0;
-    }
-
-    /** Inline bytes held by the undo stack. Redo bytes stay in {@link #inlineBytes} until {@link #push}. */
-    private long undoInlineBytes() {
-        long redoBytes = 0;
-        for (EditCommand command : redo)
-            redoBytes += command.inlineBytes();
-        return inlineBytes - redoBytes;
-    }
-
-    private long[] storePayloads(ArrayList<EditCommand> victims) throws IOException {
-        var tokens = new long[victims.size()];
-        for (int i = 0; i < victims.size(); i++)
-            tokens[i] = spill.store(victims.get(i).payload());
-        return tokens;
-    }
-
-    private void publish(ArrayList<EditCommand> victims, long[] tokens) {
-        if (victims.isEmpty()) return;
-        replace(undo, victims, tokens);
-        for (EditCommand victim : victims)
-            inlineBytes -= victim.inlineBytes();
-    }
-
-    private void push(EditCommand command) {
-        undo.addFirst(command);
-        inlineBytes += command.inlineBytes();
-        for (EditCommand discarded : redo) {
-            inlineBytes -= discarded.inlineBytes();
-            discarded.release(spill);
-        }
-        redo.clear();
-    }
-
-    /** @return bytes still over budget after the oldest inline commands are chosen */
-    private static long selectOldest(ArrayDeque<EditCommand> stack, long excess, ArrayList<EditCommand> victims) {
-        Object[] items = stack.toArray();
-        for (int i = items.length - 1; i >= 0 && excess > 0; i--) {
-            var command = (EditCommand) items[i];
-            if (command.inlineBytes() == 0) continue;
-            victims.add(command);
-            excess -= command.inlineBytes();
-        }
-        return Math.max(excess, 0);
-    }
-
-    private static void replace(ArrayDeque<EditCommand> stack, ArrayList<EditCommand> victims, long[] tokens) {
-        var swapped = new IdentityHashMap<EditCommand, EditCommand>();
-        for (int i = 0; i < victims.size(); i++)
-            swapped.put(victims.get(i), victims.get(i).spilled(tokens[i]));
-        var rebuilt = new ArrayDeque<EditCommand>(stack.size());
-        for (EditCommand command : stack)
-            rebuilt.addLast(swapped.getOrDefault(command, command));
-        stack.clear();
-        stack.addAll(rebuilt);
     }
 
     /**
@@ -504,10 +391,7 @@ public final class EditSession implements AutoCloseable {
     private void rebase(ByteSource fresh) {
         source = fresh;
         bytes = new LogicalBytes(fresh);
-        for (EditCommand command : undo)
-            command.acceptSavedInsert();
-        for (EditCommand command : redo)
-            command.releaseSavedInsert();
+        history.acceptSavedBaseline();
     }
 
     private static void closeQuietly(ByteSource source, Exception failure) {
@@ -537,7 +421,7 @@ public final class EditSession implements AutoCloseable {
 
     public void close() throws IOException {
         try {
-            spill.close();
+            history.close();
         } finally {
             source.close();
         }
