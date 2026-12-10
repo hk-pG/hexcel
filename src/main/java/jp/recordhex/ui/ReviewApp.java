@@ -20,8 +20,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 
 /**
  * One window, one tab per file. Each tab keeps its own session, grid, and scroll pane, so a
@@ -38,12 +36,7 @@ public final class ReviewApp {
 
     private final JMenuBar bar = new JMenuBar();
     private final List<JMenuItem> documentActions = new ArrayList<>();
-    private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
-    private final JTextField width = new JTextField("80", 6);
-    private final JComboBox<String> encoding = new JComboBox<>(new String[] { "MS932", "UTF-8" });
-    private final JToggleButton preview = new JToggleButton("文字プレビュー", true);
-    private final JTextField searchBox = new JTextField(12);
-    private final JComboBox<String> searchMode = new JComboBox<>(new String[] { "文字列", "Hex" });
+    private final ReviewControls controls;
     private JMenuItem deleteRecordItem;
     private final JLabel status = new JLabel("カーソル —");
     private final ReviewTabs tabs;
@@ -54,7 +47,6 @@ public final class ReviewApp {
     private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
     private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
 
-    private boolean syncing;
     private String titleText = APP;
 
     public static void main(String[] args) {
@@ -78,7 +70,7 @@ public final class ReviewApp {
             app.settings.setInitialDisplay(display);
             app.start(args);
             frame.setVisible(true);
-            app.focusGrid();
+            app.controls.focusGrid();
         } catch (Exception e) {
             JOptionPane.showMessageDialog(null, e.toString(), "起動エラー", JOptionPane.ERROR_MESSAGE);
         }
@@ -112,11 +104,11 @@ public final class ReviewApp {
         fileActions = new ReviewFileActions(tabs, this.dialogs, saveFile, this::refresh);
         files = new ReviewFiles(tabs, clipboard, this::createDocument, this::applyOpeningLayout);
         drop = new ReviewDrop(files, this.dialogs);
+        controls = new ReviewControls(this::grid, this::updateActions, this.dialogs::error);
         buildMenus();
-        buildControls();
         bindWindowKeys();
         host.setLayout(new BorderLayout());
-        host.add(controls, BorderLayout.NORTH);
+        host.add(controls.getPanel(), BorderLayout.NORTH);
         host.add(tabs.getPane(), BorderLayout.CENTER);
         status.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         host.add(status, BorderLayout.SOUTH);
@@ -170,7 +162,7 @@ public final class ReviewApp {
             HexGrid grid = grid();
             if (grid != null) grid.edits().paste();
         }, true);
-        action(edit, "検索欄へ移動", KeyEvent.VK_F, shortcut, this::focusSearch, true);
+        action(edit, "検索欄へ移動", KeyEvent.VK_F, shortcut, controls::focusSearch, true);
         JMenuItem insertRow = edit.add(new RowShortcutMenuItem("行を挿入"));
         insertRow.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, shortcut | InputEvent.SHIFT_DOWN_MASK));
         insertRow.addActionListener(e -> {
@@ -324,54 +316,6 @@ public final class ReviewApp {
             public void actionPerformed(ActionEvent e) {
                 if (isEnabled()) item.doClick(0);
             }
-        });
-    }
-
-    private void buildControls() {
-        controls.add(new JLabel("レコード長（バイト）"));
-        controls.add(width);
-        controls.add(preview);
-        preview.addActionListener(e -> {
-            HexGrid grid = grid();
-            if (grid == null) return;
-            grid.setPreviewVisible(preview.isSelected());
-            focusGrid();
-        });
-        width.addActionListener(e -> applyWidth());
-        controls.add(new JLabel("文字コード"));
-        controls.add(encoding);
-        encoding.addActionListener(e -> {
-            HexGrid grid = grid();
-            if (syncing || grid == null) return;
-            grid.setCharset(selectedCharset());
-            grid.requestFocusInWindow();
-        });
-        JLabel searchLabel = new JLabel("検索");
-        searchLabel.setLabelFor(searchBox);
-        searchLabel.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override
-            public void mousePressed(java.awt.event.MouseEvent e) { focusSearch(); }
-        });
-        controls.add(searchLabel);
-        controls.add(searchBox);
-        controls.add(searchMode);
-        searchBox.setToolTipText("Enter か F3 で次、Shift+F3 で前。Esc で探索を中断");
-        searchBox.getDocument().addDocumentListener(new DocumentListener() {
-            public void insertUpdate(DocumentEvent e) { pushSearch(); }
-
-            public void removeUpdate(DocumentEvent e) { pushSearch(); }
-
-            public void changedUpdate(DocumentEvent e) { pushSearch(); }
-        });
-        searchBox.addActionListener(e -> {
-            pushSearch();
-            HexGrid grid = grid();
-            if (grid == null) return;
-            grid.findNext();
-        });
-        searchMode.addActionListener(e -> {
-            pushSearch();
-            if (!syncing && tabs.getCurrent() != null) focusSearch();
         });
     }
 
@@ -541,63 +485,17 @@ public final class ReviewApp {
         doc.grid.applyLayout(saved.width(), saved.names());
         doc.fields = saved.fields();
         updateActions();
-        reflect(); // sync the width field and other controls to the applied layout
+        controls.reflect(); // sync the width field and other controls to the applied layout
         doc.grid.requestFocusInWindow();
     }
 
     void cycle(int direction) { tabs.cycle(direction); }
 
     private void applySelection() {
-        reflect();
+        controls.reflect();
         title();
         updateActions();
-        focusGrid();
-    }
-
-    private void reflect() {
-        syncing = true;
-        try {
-            HexGrid grid = grid();
-            if (grid == null) return;
-            preview.setSelected(grid.previewVisible());
-            width.setText(Integer.toString(grid.getColumnCount()));
-            for (int i = 0; i < encoding.getItemCount(); i++) {
-                if (Charset.forName(encoding.getItemAt(i)).equals(grid.charset())) {
-                    encoding.setSelectedIndex(i);
-                    break;
-                }
-            }
-            searchMode.setSelectedItem(grid.hexSearch() ? "Hex" : "文字列");
-            searchBox.setText(grid.searchQuery());
-        } finally {
-            syncing = false;
-        }
-    }
-
-    private void applyWidth() {
-        HexGrid grid = grid();
-        if (syncing || grid == null) return;
-        try {
-            int value = Integer.parseInt(width.getText().strip());
-            if (value < SavedLayout.MIN_WIDTH || value > SavedLayout.MAX_WIDTH) throw new NumberFormatException();
-            grid.rewrap(value);
-            updateActions();
-            grid.requestFocusInWindow();
-        } catch (NumberFormatException ex) {
-            dialogs.error("レコード長", SavedLayout.MIN_WIDTH + "〜" + SavedLayout.MAX_WIDTH + " の整数を入力してください。");
-        }
-        HexGrid active = grid();
-        if (active != null) width.setText(Integer.toString(active.getColumnCount()));
-    }
-
-    private void pushSearch() {
-        HexGrid grid = grid();
-        if (syncing || grid == null) return;
-        grid.setSearch(searchBox.getText(), "Hex".equals(searchMode.getSelectedItem()));
-    }
-
-    private Charset selectedCharset() {
-        return Charset.forName(encoding.getSelectedItem().toString());
+        controls.focusGrid();
     }
 
     boolean closeAll() { return fileActions.closeAll(); }
@@ -634,27 +532,11 @@ public final class ReviewApp {
         HexGrid grid = grid();
         boolean enabled = grid != null;
         status.setText(enabled ? grid.positionSummary() : "カーソル —");
-        preview.setEnabled(enabled);
+        controls.setPreviewEnabled(enabled);
         for (JMenuItem item : documentActions)
             item.setEnabled(enabled);
         if (deleteRecordItem != null) {
             deleteRecordItem.setEnabled(enabled && grid.hasLogicalSelection());
-        }
-    }
-
-    private void focusSearch() {
-        HexGrid grid = grid();
-        if (grid == null) return;
-        grid.cancelInput();
-        searchBox.requestFocusInWindow();
-        searchBox.selectAll();
-    }
-
-    private void focusGrid() {
-        HexGrid grid = grid();
-        if (grid != null) {
-            grid.queueViewRestore();
-            grid.requestFocusInWindow();
         }
     }
 
@@ -684,23 +566,15 @@ public final class ReviewApp {
 
     String titleText() { return titleText; }
 
-    String searchText() { return searchBox.getText(); }
+    String searchText() { return controls.getSearchText(); }
 
-    Object searchModeItem() { return searchMode.getSelectedItem(); }
+    Object searchModeItem() { return controls.getSearchModeItem(); }
 
-    void applyWidthText(String text) {
-        width.setText(text);
-        width.postActionEvent();
-    }
+    void applyWidthText(String text) { controls.applyWidthText(text); }
 
-    void applyCharset(String name) {
-        encoding.setSelectedItem(name);
-    }
+    void applyCharset(String name) { controls.applyCharset(name); }
 
-    void applySearch(String text, boolean hex) {
-        searchMode.setSelectedItem(hex ? "Hex" : "文字列");
-        searchBox.setText(text);
-    }
+    void applySearch(String text, boolean hex) { controls.applySearch(text, hex); }
 
     JTabbedPane tabs() { return tabs.getPane(); }
 
