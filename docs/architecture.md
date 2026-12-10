@@ -156,7 +156,9 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/recordhex/core/HexSearchQu
 
 ## ドラッグ＆ドロップで開く
 
-[#52](https://github.com/hk-pG/record-hex-editor/issues/52) のドロップは、`DataFlavor.javaFileListFlavor` を持つ転送だけをローカルのファイル一覧として読む。[FileDrop](../src/main/java/jp/recordhex/ui/FileDrop.java) がイベントから `Path` の一覧を OS の順に取り出し、[ReviewDrop](../src/main/java/jp/recordhex/ui/ReviewDrop.java) が `ReviewFiles.openPath` を項目ごとに呼ぶ。EDT 外から受けた一覧はコピーして `SwingUtilities.invokeLater` で EDT に渡す。ネイティブ DnD を持たないヘッドレステストは `ReviewApp.openDropped` を直接呼ぶ。全バイトは先読みしない。
+[#52](https://github.com/hk-pG/record-hex-editor/issues/52) のドロップは、[FileDrop.install](../src/main/java/jp/recordhex/ui/FileDrop.java) が画面のある環境でコピー専用の DropTarget を登録する。登録先の `FileDropListener` はドラッグ進入時と移動時に同じファイル型判定を使い、`DataFlavor.javaFileListFlavor` の転送から OS 順の `Path` 一覧を作る。転送の成否を `dropComplete` に伝えてから、成功した空でない一覧を EDT の受け手に渡す。EDT 外では `SwingUtilities.invokeLater` を使う。
+
+[ReviewDrop](../src/main/java/jp/recordhex/ui/ReviewDrop.java) は一覧の項目ごとに `ReviewFiles.openPath` を呼ぶ。ネイティブ DnD を持たないヘッドレステストは `ReviewApp.openDropped` を直接呼ぶ。全バイトは先読みしない。
 
 通常ファイルだけを開く。フォルダー、存在しないパス、読み込みに失敗した項目は飛ばし、名前と理由をまとめて1回通知する。すべて失敗したときは現在のタブを変えない。新規ファイルは1件ずつタブになり、既存パスは `openPath` が既存タブを選ぶので、カーソル、選択、未保存の編集、履歴はそのまま残る。ドロップは開く操作だけで、移動・削除やグリッドへのバイト貼り付けには使わない。タブ領域と各グリッド、タブがないときの中央領域に DropTarget を付け、ヘッドレスでは作らない。
 
