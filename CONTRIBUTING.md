@@ -1,6 +1,6 @@
 # ブランチとPRの運用
 
-`main` は、Mavenでビルドして操作レビューに渡せる状態を保つ。変更は短命な作業ブランチから `main` 向けのPRにする。[実装計画と依存関係](https://github.com/hk-pG/record-hex-editor/issues/1)
+`main` は、Mavenでビルドして操作レビューに渡せる状態を保つ。変更は短命な作業ブランチから `main` 向けのPRにする。[実装計画と依存関係](https://github.com/hk-pG/hexcel/issues/1)
 
 ## 着手からマージまで
 
@@ -94,6 +94,6 @@ Eclipse 2025-12では **Preferences → Java → Code Style → Formatter → Im
 
 ## CodexによるGitHubレビュー
 
-自動レビューを使う場合はCodex設定で `hk-pG/record-hex-editor` を選び、**Review code → Automatic review → All PRs** を指定する。Review triggerでPRをレビューするタイミングを選ぶ。設定後に対象イベントが発生したPRでCodexの反応・レビュー結果を確認する。既存PRで個別に依頼する場合は、PRコメントに `@codex review` と書く。[Codex設定](https://chatgpt.com/settings/code-review) · [公式手順](https://developers.openai.com/codex/integrations/github/)
+自動レビューを使う場合はCodex設定で `hk-pG/hexcel` を選び、**Review code → Automatic review → All PRs** を指定する。Review triggerでPRをレビューするタイミングを選ぶ。設定後に対象イベントが発生したPRでCodexの反応・レビュー結果を確認する。既存PRで個別に依頼する場合は、PRコメントに `@codex review` と書く。[Codex設定](https://chatgpt.com/settings/code-review) · [公式手順](https://developers.openai.com/codex/integrations/github/)
 
 GitHub上のCodexはPRの差分とリポジトリのレビュー指示を読み、重要度の高い所見をPRに返す。人が行う操作レビューとオフライン試験の結果もマージ判断に使う。[リポジトリのレビュー指示](AGENTS.md#code-review-rules)

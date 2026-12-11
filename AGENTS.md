@@ -1,6 +1,6 @@
 # 開発時の入口
 
-担当Issueの前提と完了条件を確認してから、[初版の仕様](docs/design.md)と[現行実装の責務・拡張例](docs/architecture.md)を参照する。開発順とGUIレビューの節目は[親Issue #1](https://github.com/hk-pG/record-hex-editor/issues/1)で追う。
+担当Issueの前提と完了条件を確認してから、[初版の仕様](docs/design.md)と[現行実装の責務・拡張例](docs/architecture.md)を参照する。開発順とGUIレビューの節目は[親Issue #1](https://github.com/hk-pG/hexcel/issues/1)で追う。
 
 - Java 21、Swing、標準API。実行時依存はJDKのみ。JUnit Jupiter 5.14.1はtestスコープ。ビルドとテストはリポジトリ直下で `mvn -o test` / `mvn -o package`。IDEやMCPから独立した同一の検証経路を保つ。
 - Javaの書式は [共有フォーマッタープロファイル](config/eclipse-java-formatter.xml) に従う。Javaを変更したら `mvn -Pformat formatter:format` を実行し、`mvn -Pformat formatter:validate` で確認する。[Eclipse・オフライン利用の手順](CONTRIBUTING.md#javaの書式)も参照する。

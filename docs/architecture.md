@@ -1,12 +1,12 @@
 # 設計意図と実装の入口
 
-0.2.0で動く1バイト上書きを例に、初版を実装するときにも保つ境界を示す。利用者から見た振る舞いは[初版の仕様](design.md)、残作業と受け入れ条件は[Issue #1と各作業Issue](https://github.com/hk-pG/record-hex-editor/issues/1)を参照する。
+0.2.0で動く1バイト上書きを例に、初版を実装するときにも保つ境界を示す。利用者から見た振る舞いは[初版の仕様](design.md)、残作業と受け入れ条件は[Issue #1と各作業Issue](https://github.com/hk-pG/hexcel/issues/1)を参照する。
 
-[ReviewApp](../src/main/java/jp/hexcel/ui/ReviewApp.java) は起動時に設定を読み込み、EDT でウィンドウを組み立てる。[ReviewWindow](../src/main/java/jp/hexcel/ui/ReviewWindow.java) はタブ、操作欄、メニューの操作と起動時のファイルをつなぐ。[ReviewWindowHost](../src/main/java/jp/hexcel/ui/ReviewWindowHost.java) は Swing 部品の配置とウィンドウのイベント登録を受け持つ。[ReviewWindowFiles](../src/main/java/jp/hexcel/ui/ReviewWindowFiles.java) はファイルメニューとドロップを文書の生成・開閉処理につなぐ。
+[HexcelApp](../src/main/java/jp/hexcel/ui/HexcelApp.java) は起動時に設定を読み込み、EDT でウィンドウを組み立てる。[MainWindow](../src/main/java/jp/hexcel/ui/MainWindow.java) はタブ、操作欄、メニューの操作と起動時のファイルをつなぐ。[MainWindowHost](../src/main/java/jp/hexcel/ui/MainWindowHost.java) は Swing 部品の配置とウィンドウのイベント登録を受け持つ。[MainWindowFiles](../src/main/java/jp/hexcel/ui/MainWindowFiles.java) はファイルメニューとドロップを文書の生成・開閉処理につなぐ。
 
 ## 1回のキー入力が履歴になるまで
 
-1. [ReviewApp](../src/main/java/jp/hexcel/ui/ReviewApp.java) がウィンドウを組み立てる。ファイルを開くと、`ReviewFiles` が読み取り元とクリップボードを渡してセッションを生成する。テストではこの2つを差し替えられる。
+1. [HexcelApp](../src/main/java/jp/hexcel/ui/HexcelApp.java) がウィンドウを組み立てる。ファイルを開くと、`FileTabs` が読み取り元とクリップボードを渡してセッションを生成する。テストではこの2つを差し替えられる。
 2. [HexGrid](../src/main/java/jp/hexcel/ui/HexGrid.java) が選択を持ち、[GridInput](../src/main/java/jp/hexcel/ui/GridInput.java) に入力を委譲する。入力中の1桁は `GridInput` が持つ。`4_` の段階では描画だけを更新する。次に `1` を押すと論理バイト位置と `0x41` をセッションに渡す。この境界が、入力取消でUndo履歴が増えるのを防ぐ。
 3. [EditSession](../src/main/java/jp/hexcel/core/EditSession.java) が操作を検証し、変更を確定するときに [EditCommand](../src/main/java/jp/hexcel/core/EditCommand.java) を作る。[EditPayload](../src/main/java/jp/hexcel/core/EditPayload.java) が値変更・挿入・削除のペイロードのサイズ計算と符号化を担当する。コマンドは適用処理、Undo/Redo のカーソル位置、削除範囲の復元や保存済み挿入の再適用に必要な状態を持つ。[EditHistory](../src/main/java/jp/hexcel/core/EditHistory.java) が Undo/Redo と履歴予算を管理する。メモリに収まらない履歴は、[HistorySpill](../src/main/java/jp/hexcel/core/HistorySpill.java) が一時ファイルに書き出す。一時ディレクトリは最初の退避で作り、履歴を閉じるときに削除する。一時領域への退避を済ませてからコマンドを適用し、成功後に1件を Undo に積んで Redo を破棄する。セッションは読み取り元と論理バイト列を持ち、表示用の読み出しでは変更済みの値を優先する。それ以外の値は [ByteSource](../src/main/java/jp/hexcel/core/ByteSource.java) からブロック単位で読む。
 4. Undo 時は `GridEdits` がセッションにコマンドの逆適用を依頼する。セッションは対象のバイト位置を返し、グリッドはそこを再表示する。この流れは、GUIのキー操作からもヘッドレステストからも通る。
@@ -50,7 +50,7 @@
 
 [GridViewState](../src/main/java/jp/hexcel/ui/GridViewState.java) は、先頭可視セルの論理行・列とセル内のピクセルオフセット、両軸の選択範囲・anchor・lead、窓外の論理キャレットを持つ。表示設定やテーマによる寸法変更では、状態を退避し、`HexGrid` が `GridMetrics` と新しい仮想窓を適用してから復元する。表示位置の復元に窓の移動が必要なら、`HexGrid` が窓を動かして表モデルへ通知し、その後にビューポートと選択を復元する。オフセットと表示位置は新しいセル・表示範囲の端に収め、anchor と lead は次の Shift 選択に引き継ぐ。
 
-テーマ切替では、`ReviewTheme` が各グリッドの `beginThemeUpdate` を呼び、表示位置と選択を退避してから Swing の UI デリゲートを更新する。配色後の `finishThemeUpdate` でグリッドの寸法を再計算し、退避した状態を復元する。
+テーマ切替では、`WindowTheme` が各グリッドの `beginThemeUpdate` を呼び、表示位置と選択を退避してから Swing の UI デリゲートを更新する。配色後の `finishThemeUpdate` でグリッドの寸法を再計算し、退避した状態を復元する。
 
 非表示タブなど、ビューポートの寸法がまだ確定しない場合は表示位置を保留し、再表示や寸法の通知で復元を試みる。`GridViewState` が現在のビューポートの変更リスナーを登録し、接続先が変わると古いリスナーを外す。予約した処理は EDT で保留状態とその時点のビューポートを確認する。寸法適用・復元中は `GridViewState` が選択通知からの再入を抑え、その処理中とスクロール反映中は `GridScrolling` が境界処理の再入を抑える。
 
@@ -62,15 +62,15 @@ W を変更する際は、`GridGeometry.rewrap` が旧 `WrapLayout` で選択中
 
 ## ウィンドウの表示設定
 
-[ReviewSettings](../src/main/java/jp/hexcel/ui/ReviewSettings.java) は現在の `GridDisplay` と `GridFonts` を持つ。起動時は `ThemeStore` と `GridDisplayStore` から EDT 外で順に読み、読込結果を `SwingUtilities.invokeLater` で `ReviewApp` に渡す。[ReviewTheme](../src/main/java/jp/hexcel/ui/ReviewTheme.java) は EDT で最初のウィンドウを生成する前に Look and Feel を導入し、失敗時はライトの導入を試みる。`ReviewApp` は表示設定を初期化してから最初のタブを開く。テーマはライトとダークの2つで、[AppTheme](../src/main/java/jp/hexcel/ui/AppTheme.java) が表す。ライトはシステム標準の Look and Feel を使い、ダークは JDK の Metal に [DarkMetalTheme](../src/main/java/jp/hexcel/ui/DarkMetalTheme.java) の配色を設定する。保存値が `dark` 以外ならライトとして扱う。
+[WindowSettings](../src/main/java/jp/hexcel/ui/WindowSettings.java) は現在の `GridDisplay` と `GridFonts` を持つ。起動時は `ThemeStore` と `GridDisplayStore` から EDT 外で順に読み、読込結果を `SwingUtilities.invokeLater` で `HexcelApp` に渡す。[WindowTheme](../src/main/java/jp/hexcel/ui/WindowTheme.java) は EDT で最初のウィンドウを生成する前に Look and Feel を導入し、失敗時はライトの導入を試みる。`HexcelApp` は表示設定を初期化してから最初のタブを開く。テーマはライトとダークの2つで、[AppTheme](../src/main/java/jp/hexcel/ui/AppTheme.java) が表す。ライトはシステム標準の Look and Feel を使い、ダークは JDK の Metal に [DarkMetalTheme](../src/main/java/jp/hexcel/ui/DarkMetalTheme.java) の配色を設定する。保存値が `dark` 以外ならライトとして扱う。
 
-[GridDisplayDialogs](../src/main/java/jp/hexcel/ui/GridDisplayDialogs.java) が現在値とフォント候補を受け取り、プレビュー付きの設定パネルをウィンドウに表示する。パネル本体は [GridSettingsPanel](../src/main/java/jp/hexcel/ui/GridSettingsPanel.java) で、1段の高さ（自動・手動）、データセルの Hex と文字プレビューのフォント、2段の見本、実際に適用される段の高さを表示する。確定すると入力値を返し、キャンセルすると破棄する。キャンセル時は現在値を保つ。表示設定を確定すると、`ReviewSettings` が現在値を更新し、`ReviewViewActions` が各タブに適用する。適用後に `ReviewSettings` が保存を要求する。新規タブはその時点の表示設定とフォントを参照する。新規タブのグリッドとスクロールペインには `ReviewTheme` が現在の配色を適用する。
+[GridDisplayDialogs](../src/main/java/jp/hexcel/ui/GridDisplayDialogs.java) が現在値とフォント候補を受け取り、プレビュー付きの設定パネルをウィンドウに表示する。パネル本体は [GridSettingsPanel](../src/main/java/jp/hexcel/ui/GridSettingsPanel.java) で、1段の高さ（自動・手動）、データセルの Hex と文字プレビューのフォント、2段の見本、実際に適用される段の高さを表示する。確定すると入力値を返し、キャンセルすると破棄する。キャンセル時は現在値を保つ。表示設定を確定すると、`WindowSettings` が現在値を更新し、`ViewActions` が各タブに適用する。適用後に `WindowSettings` が保存を要求する。新規タブはその時点の表示設定とフォントを参照する。新規タブのグリッドとスクロールペインには `WindowTheme` が現在の配色を適用する。
 
-`ReviewTheme` は稼働中のテーマを保持する。切替時は `ReviewViewActions` から対象コンテナ、メニューバー、全タブのグリッドとスクロールペインを受け取り、Look and Feel 導入 → 位置の退避 → UI デリゲート更新 → 配色と寸法・位置の復元の順で処理する。失敗時は以前のテーマを再導入して再描画を試み、復旧も失敗した場合は元の例外に追加する。`ReviewViewActions` は更新結果を受けて `ReviewMenus` に現在値を渡してメニュー選択を同期し、切替成功時のみ `ReviewSettings` に保存を要求する。切替失敗時のエラー表示も `ReviewViewActions` が担当する。
+`WindowTheme` は稼働中のテーマを保持する。切替時は `ViewActions` から対象コンテナ、メニューバー、全タブのグリッドとスクロールペインを受け取り、Look and Feel 導入 → 位置の退避 → UI デリゲート更新 → 配色と寸法・位置の復元の順で処理する。失敗時は以前のテーマを再導入して再描画を試み、復旧も失敗した場合は元の例外に追加する。`ViewActions` は更新結果を受けて `AppMenus` に現在値を渡してメニュー選択を同期し、切替成功時のみ `WindowSettings` に保存を要求する。切替失敗時のエラー表示も `ViewActions` が担当する。
 
-書込は [SettingsPersistence](../src/main/java/jp/hexcel/ui/SettingsPersistence.java) の共通ワーカーが EDT 外で直列に実行し、ウィンドウを閉じた後も待機中の書込を完了する。Preferences のノードは `/jp/recordhex/ui` で、既存ストアが `theme` と `gridDisplay` を従来の形式で読み書きする。保存時の flush が失敗したら、以前の値を復元して再度 flush する。以前のキーがなければキーを削除し、復元も確認できなかった場合はその旨を例外に含める。失敗はワーカーから EDT に戻し、`ReviewSettings` が設定ごとの書込要求世代を照合して最新の要求だけを通知する。画面には適用済みの設定を保つ。
+書込は [SettingsPersistence](../src/main/java/jp/hexcel/ui/SettingsPersistence.java) の共通ワーカーが EDT 外で直列に実行し、ウィンドウを閉じた後も待機中の書込を完了する。Java Preferences のノードは `/jp/hexcel/ui` で、既存ストアが `theme` と `gridDisplay` を従来の形式で読み書きする。保存時の flush が失敗したら、以前の値を復元して再度 flush する。以前のキーがなければキーを削除し、復元も確認できなかった場合はその旨を例外に含める。失敗はワーカーから EDT に戻し、`WindowSettings` が設定ごとの書込要求世代を照合して最新の要求だけを通知する。画面には適用済みの設定を保つ。
 
-[ReviewViewActions](../src/main/java/jp/hexcel/ui/ReviewViewActions.java) は表示メニューで選んだ寸法とテーマをウィンドウと各タブに適用し、設定の永続化を依頼する。
+[ViewActions](../src/main/java/jp/hexcel/ui/ViewActions.java) は表示メニューで選んだ寸法とテーマをウィンドウと各タブに適用し、設定の永続化を依頼する。
 
 ## グリッドの編集操作
 
@@ -84,13 +84,13 @@ W を変更する際は、`GridGeometry.rewrap` が旧 `WrapLayout` で選択中
 
 `EditSession` は公開入口と論理バイト列・履歴・リビジョンを持つ。`SessionClipboard` には注入されたクリップボードと、サイズ取得・1バイト読み取り・一括編集のコールバックを渡す。読み取りは操作時の論理バイト列を参照するため、保存で読み取り元が切り替わった後も現在値を使う。確定する変更は `EditSession.edit` が適用し、その成功後にリビジョンを進める。
 
-[#3](https://github.com/hk-pG/record-hex-editor/issues/3) の前提は、[#2](https://github.com/hk-pG/record-hex-editor/issues/2) で複数箇所を1回で確定・Undoできるようにすること。GUIは選択の左上（論理行と列）とレコード長を渡し、[EditSession.paste](../src/main/java/jp/hexcel/core/EditSession.java) から `SessionClipboard` に渡す。空欄は書き換えず、右端やファイル末尾からはみ出す欄も含めてTSV全体を検証する。行・列からバイト位置への変換は WrapLayout に任せる。たとえば残り2セルに `41・42・GG` を貼ると、貼り付け元の3列目のエラーを返し、先頭2セルも履歴も元のままになる。`41・42・43` なら入る2セルを1回の `edit` で反映し、超えた分の切り捨てを通知する。セルごとの `overwrite` を繰り返すと、操作1回と履歴1件の対応が崩れる。
+[#3](https://github.com/hk-pG/hexcel/issues/3) の前提は、[#2](https://github.com/hk-pG/hexcel/issues/2) で複数箇所を1回で確定・Undoできるようにすること。GUIは選択の左上（論理行と列）とレコード長を渡し、[EditSession.paste](../src/main/java/jp/hexcel/core/EditSession.java) から `SessionClipboard` に渡す。空欄は書き換えず、右端やファイル末尾からはみ出す欄も含めてTSV全体を検証する。行・列からバイト位置への変換は WrapLayout に任せる。たとえば残り2セルに `41・42・GG` を貼ると、貼り付け元の3列目のエラーを返し、先頭2セルも履歴も元のままになる。`41・42・43` なら入る2セルを1回の `edit` で反映し、超えた分の切り捨てを通知する。セルごとの `overwrite` を繰り返すと、操作1回と履歴1件の対応が崩れる。
 
 複数バイトの確定は1件のコマンドになり、大きい差分は一時領域へ退避する。行挿入は次の節のとおり、後続バイトの位置移動と値変更を分けて残す。保存は次の節のとおり、成功後に比較基準を保存したファイルへ移し、それ以前の操作もUndoできる。
 
 ## 行挿入
 
-[#5](https://github.com/hk-pG/record-hex-editor/issues/5) の論理バイト列は、読み取り元の区間と挿入区間に分けて持つ。値の上書きはこれまでどおり1件のコマンドで、比較相手はそのバイト自身の基準値（読み取り元のオフセット、または挿入時の 0x20）である。行挿入も1件だが、履歴に残す挿入範囲は継ぎ目と長さで表す。隣接する未保存の挿入は同じ区間にまとめ、Undo はその中から該当コマンドの範囲を取り除く。[LogicalBytes](../src/main/java/jp/hexcel/core/LogicalBytes.java) は読み取り元と基準値を管理し、区間と上書きを同じスプライスで更新する。[ByteSpans](../src/main/java/jp/hexcel/core/ByteSpans.java) は区間を論理位置順に持ち、二分探索、分割・結合、論理開始位置の再配置、元オフセットを保持した範囲の切り出しを担当する。履歴は引き続き `SourceGap` と `RemovedRange` を保持する。[ByteOverrides](../src/main/java/jp/hexcel/core/ByteOverrides.java) は論理位置順の上書き値を持ち、範囲内の上書きを相対位置で退避・復元し、継ぎ目以降のキーだけを移動する。後続バイトをコマンドへコピーすると、移動と内容変更の区別が消える。読み取り元のオフセットを保ったまま論理位置だけを後ろへずらすので、移動したバイトは変更マップに入らず変更色にならない。挿入した 0x20 は基準ファイルに無いので、値が 0x20 のままでも変更済みである。
+[#5](https://github.com/hk-pG/hexcel/issues/5) の論理バイト列は、読み取り元の区間と挿入区間に分けて持つ。値の上書きはこれまでどおり1件のコマンドで、比較相手はそのバイト自身の基準値（読み取り元のオフセット、または挿入時の 0x20）である。行挿入も1件だが、履歴に残す挿入範囲は継ぎ目と長さで表す。隣接する未保存の挿入は同じ区間にまとめ、Undo はその中から該当コマンドの範囲を取り除く。[LogicalBytes](../src/main/java/jp/hexcel/core/LogicalBytes.java) は読み取り元と基準値を管理し、区間と上書きを同じスプライスで更新する。[ByteSpans](../src/main/java/jp/hexcel/core/ByteSpans.java) は区間を論理位置順に持ち、二分探索、分割・結合、論理開始位置の再配置、元オフセットを保持した範囲の切り出しを担当する。履歴は引き続き `SourceGap` と `RemovedRange` を保持する。[ByteOverrides](../src/main/java/jp/hexcel/core/ByteOverrides.java) は論理位置順の上書き値を持ち、範囲内の上書きを相対位置で退避・復元し、継ぎ目以降のキーだけを移動する。後続バイトをコマンドへコピーすると、移動と内容変更の区別が消える。読み取り元のオフセットを保ったまま論理位置だけを後ろへずらすので、移動したバイトは変更マップに入らず変更色にならない。挿入した 0x20 は基準ファイルに無いので、値が 0x20 のままでも変更済みである。
 
 削除と保存済み挿入の取消では、`LogicalBytes` 内の `HeldRange` が切り出した区間と相対位置の上書きをまとめる。切り出しは区間の計画を作り、上書きを退避して後続のキーを移動してから、区間の変更を反映する。復元は後続の上書きを先に移動し、区間を戻してから退避した上書きを戻す。保存済み挿入の穴を再利用できるのは、穴の長さが挿入長と一致し、基準値がすべて 0x20 の場合である。削除の復元では読み取り元の参照が同じ間は元の区間と上書きを戻し、参照が変わった場合は退避したバイト値を挿入する。
 
@@ -102,13 +102,13 @@ W を変更する際は、`GridGeometry.rewrap` が旧 `WrapLayout` で選択中
 
 ## レコードを削除
 
-[#54](https://github.com/hk-pG/record-hex-editor/issues/54) の「レコードを削除」は行挿入の逆のスプライスである。画面は選択中の論理行の範囲（1セルならその行、矩形なら上下端を含む全行、列にかかわらず）と現在の W を `EditSession.deleteRecords` に渡す。バイト範囲の計算は `WrapLayout.recordRange` に集約し、開始位置と長さは `long` で扱う。空ファイルまたは論理選択がないときは無効にする。最終行が端数なら存在するバイトだけを削除し、全行を削除すると0バイトになる。矩形選択は解除し、後続レコードがあれば元の削除先頭行の第1列、末尾の削除なら残った最終行の第1列、空になれば選択解除する。未確定の Hex 1桁と IME 変換は削除時に取り消し、確認ダイアログは設けない。セル単位の削除ボタン・ショートカットは含めず、専用メニューから実行する。削除後はプレビュー、検索、グリッド行数を更新する。
+[#54](https://github.com/hk-pG/hexcel/issues/54) の「レコードを削除」は行挿入の逆のスプライスである。画面は選択中の論理行の範囲（1セルならその行、矩形なら上下端を含む全行、列にかかわらず）と現在の W を `EditSession.deleteRecords` に渡す。バイト範囲の計算は `WrapLayout.recordRange` に集約し、開始位置と長さは `long` で扱う。空ファイルまたは論理選択がないときは無効にする。最終行が端数なら存在するバイトだけを削除し、全行を削除すると0バイトになる。矩形選択は解除し、後続レコードがあれば元の削除先頭行の第1列、末尾の削除なら残った最終行の第1列、空になれば選択解除する。未確定の Hex 1桁と IME 変換は削除時に取り消し、確認ダイアログは設けない。セル単位の削除ボタン・ショートカットは含めず、専用メニューから実行する。削除後はプレビュー、検索、グリッド行数を更新する。
 
 1回の `EditCommand` で `LogicalBytes` の範囲を削除する。履歴には削除先頭位置と長さ（編集時のバイト位置・長さ）を残し、後続領域やファイル全体はコピーしない。削除範囲の元ファイル由来・上書き済み・挿入済みのバイトが混在しても、区間と上書き情報を退避して1回のUndoで正確に復元する。Undoは元の位置にバイトを復元し復元した先頭行へ移り、Redoは同じバイト範囲を再度削除する。間にレコード長を変えても履歴上の削除範囲は編集時のバイト位置・長さで決まる。前に詰まっただけのバイトには変更色を付けず、すでに上書きされていた残存バイトは変更色を保持する。履歴確保（一時領域退避）に失敗した場合は内容・変更状態・既存のUndo/Redoを維持する。保存後も履歴を使え、比較基準は最後に成功した保存で、保存内容に戻れば未保存表示が消える。保存失敗時の元ファイルと比較基準の扱いは、次の節のとおり置換の成否で決まる。画面は論理行と幅だけを渡し、表示範囲の移動で削除対象が変わらない。
 
 ## 保存
 
-[ReviewFileActions](../src/main/java/jp/hexcel/ui/ReviewFileActions.java) は保存先の選択と上書き確認を行い、`EditSession` に書き込みを依頼する。原子的に置き換えられなければ別名保存を提案する。書き込み前に未確定入力を取り消し、保存に成功したら文書名を更新する。書き込みを試みた後はグリッドを再描画し、`ReviewWindowDisplay` が見出しを更新し、対象が選択中の文書ならタイトル・状態欄・操作の有効状態も更新する。
+[FileActions](../src/main/java/jp/hexcel/ui/FileActions.java) は保存先の選択と上書き確認を行い、`EditSession` に書き込みを依頼する。原子的に置き換えられなければ別名保存を提案する。書き込み前に未確定入力を取り消し、保存に成功したら文書名を更新する。書き込みを試みた後はグリッドを再描画し、`MainWindowDisplay` が見出しを更新し、対象が選択中の文書ならタイトル・状態欄・操作の有効状態も更新する。
 
 [SessionSave](../src/main/java/jp/hexcel/core/SessionSave.java) は保存ごとに作られる。保存先がシンボリックリンクなら、その実体と同じディレクトリに一時ファイルを作る。[SaveIo](../src/main/java/jp/hexcel/core/SaveIo.java) が論理バイト列を書き切り、権限を設定してから実体を原子的に置き換える。リンクは残る。開いている同じファイルへの置換がI/Oエラーで失敗した場合は、古い読み取り元を閉じて1回再試行する。原子的な置換ができない場合は `AtomicReplaceException` を返し、非原子の上書きには切り替えない。未保存のままなので、画面で別名保存を提案する。
 
@@ -116,7 +116,7 @@ W を変更する際は、`GridGeometry.rewrap` が旧 `WrapLayout` で選択中
 
 置換成立後、`SessionSave` は保存済みファイルを最大3回開き直す。開けた時点で `EditSession` が読み取り元と比較基準を切り替え、`EditHistory` が挿入コマンドを新しい基準に合わせる。その後に紐付けパスを更新し、`SessionSave` が古い読み取り元を解放する。解放時のI/Oエラーは新しい基準に影響しない。開き直しが3回ともI/Oエラーになった場合は、ファイルは置換済みのまま、セッションの基準とパスは更新前のままで、最後のI/Oエラーを原因とする保存例外を返す。
 
-履歴はセッションを閉じるまで残る。値コマンドは適用のたびに今の基準と比べる。保存したファイルのバイトに戻れば、上書きでもUndoでもその差分は消え、ほかに差分が無ければ未保存マークも消える。初版仕様は保存のIssueを参照。 [#6](https://github.com/hk-pG/record-hex-editor/issues/6)
+履歴はセッションを閉じるまで残る。値コマンドは適用のたびに今の基準と比べる。保存したファイルのバイトに戻れば、上書きでもUndoでもその差分は消え、ほかに差分が無ければ未保存マークも消える。初版仕様は保存のIssueを参照。 [#6](https://github.com/hk-pG/hexcel/issues/6)
 
 保存時点で入っていた行挿入は、基準ファイルの範囲として取り消す。戻したバイトは基準のオフセットを保つので、位置が動いただけでは変更色にならない。取り消したときに範囲内へ残っていた上書きは、挿入をやり直すとき先に戻し、その後のRedoで保存時の値へ戻る。保存後に同じ位置へ同じ 0x20 を入れ直すと、欠いていた基準範囲を戻す。内容が保存ファイルと一致すれば未保存マークも変更色も消える。基準と違うバイト列の挿入は、新しい 0x20 のままである。保存時点でUndoされていた挿入は基準に含まれない。そのやり直しと、保存後に行う別の行挿入は、動いただけのバイトに変更色を付けない。
 
@@ -126,7 +126,7 @@ POSIX ファイルシステムでは、[SaveIo.preservePermissions](../src/main/
 
 ## 文字プレビューと IME 上書き
 
-[#4](https://github.com/hk-pG/record-hex-editor/issues/4) の文字コードは表示設定で、MS932 と UTF-8 を切り替えてもバイト位置は動かない。JTable の 1 行はこれまでどおり 1 レコードで、セルの上段に文字、下段に Hex を描く。表示行を 2 倍にすると [RowWindow](../src/main/java/jp/hexcel/core/RowWindow.java) と論理行の対応が崩れるため、2 段はセルの中に置く。列幅は Hex 2 桁が収まる幅のままで、行高だけ文字と Hex の 2 行分にする。
+[#4](https://github.com/hk-pG/hexcel/issues/4) の文字コードは表示設定で、MS932 と UTF-8 を切り替えてもバイト位置は動かない。JTable の 1 行はこれまでどおり 1 レコードで、セルの上段に文字、下段に Hex を描く。表示行を 2 倍にすると [RowWindow](../src/main/java/jp/hexcel/core/RowWindow.java) と論理行の対応が崩れるため、2 段はセルの中に置く。列幅は Hex 2 桁が収まる幅のままで、行高だけ文字と Hex の 2 行分にする。
 
 [GridInput](../src/main/java/jp/hexcel/ui/GridInput.java) は未確定の Hex 1 桁、変換文字列、入力段、フォーカス状態を持つ。[HexGrid](../src/main/java/jp/hexcel/ui/HexGrid.java) は Swing の入力イベントを受け、[GridInputHost](../src/main/java/jp/hexcel/ui/GridInputHost.java) を介して論理編集位置、W、文字コード、現在の寸法、対象セルの矩形と画面座標への変換、キャレット移動と描画更新に必要な操作を渡す。入力イベントと取消は EDT 上で処理する。
 
@@ -142,13 +142,13 @@ Hex 段では 0–9 と A–F を 2 桁で確定する。文字段では Ctrl・
 
 ## レコード内の検索
 
-[#8](https://github.com/hk-pG/record-hex-editor/issues/8) の検索は編集ではない。Undo には載せず、[EditSession](../src/main/java/jp/hexcel/core/EditSession.java) の現在値だけを読む。ヒット位置は全件を溜めない。[RecordSearch](../src/main/java/jp/hexcel/core/RecordSearch.java) は、クエリのバイト列がレコード内に収まる開始位置を探す。[RecordSearchCandidates](../src/main/java/jp/hexcel/core/RecordSearchCandidates.java) がレコード内に収まるかを判定し、収まらない位置を飛ばす候補を計算する。幅をまたぐ並びは不一致にする。
+[#8](https://github.com/hk-pG/hexcel/issues/8) の検索は編集ではない。Undo には載せず、[EditSession](../src/main/java/jp/hexcel/core/EditSession.java) の現在値だけを読む。ヒット位置は全件を溜めない。[RecordSearch](../src/main/java/jp/hexcel/core/RecordSearch.java) は、クエリのバイト列がレコード内に収まる開始位置を探す。[RecordSearchCandidates](../src/main/java/jp/hexcel/core/RecordSearchCandidates.java) がレコード内に収まるかを判定し、収まらない位置を飛ばす候補を計算する。幅をまたぐ並びは不一致にする。
 
 Hex クエリは [HexSearchQuery](../src/main/java/jp/hexcel/core/HexSearchQuery.java) が解釈する。空白・タブ・LF・CR を読み飛ばし、大小文字の Hex 数字だけが正の偶数桁あることを確認してからバイト列に詰める。呼び出し口は `RecordSearch.parseHex` で、不正なクエリには `null` を返す。文字列クエリは現在の文字コードで [RecordText](../src/main/java/jp/hexcel/core/RecordText.java) が符号化する。
 
 次・前は Enter / F3 と Shift+F3 で、ファイルの端では反対側へ一周する。各タブの [GridSearch](../src/main/java/jp/hexcel/ui/GridSearch.java) はクエリ、モード、符号化したバイト列、探索の世代と予算、現在のヒットを持つ。グリッドは文字コードと、現在の W・キャレットの取得、未確定入力の取消、ヒット位置の表示と再描画に必要な操作を渡す。
 
-探索は予算ごとに EDT のイベントキューへ戻り、`RecordSearch` が返す候補位置から再開する。各チャンクと結果の反映時に、探索の世代、内容のリビジョン、W、符号化したバイト列とモードを照合する。探索中の読み取り失敗はその回を終了し、例外を伝える。タブ閉鎖では `ReviewFileActions` がグリッドの Esc と同じ中断処理を呼び、その後でセッションを閉じる。
+探索は予算ごとに EDT のイベントキューへ戻り、`RecordSearch` が返す候補位置から再開する。各チャンクと結果の反映時に、探索の世代、内容のリビジョン、W、符号化したバイト列とモードを照合する。探索中の読み取り失敗はその回を終了し、例外を伝える。タブ閉鎖では `FileActions` がグリッドの Esc と同じ中断処理を呼び、その後でセッションを閉じる。
 
 `GridSearch` は描画時に現在のヒットを照合し、その他のヒットの範囲を論理行、内容のリビジョン、バイト列の同一性、W で1行分キャッシュする。描画での読み取り失敗は不一致として扱い、[HexGrid](../src/main/java/jp/hexcel/ui/HexGrid.java) にはセルごとに現在のヒット、その他のヒット、不一致のいずれかを返す。クエリ更新で符号化したバイト列またはモードが変わると、現在のヒット、キャッシュ、探索の順に無効化する。同じモードで同じバイト列になる更新ではクエリの表示文字列だけを更新する。文字コード変更時は文字列モードのクエリを符号化し直す。W の変更では探索を中断してから現在のヒットを消す。行の挿入・削除では現在のヒットとキャッシュを無効化してから探索を中断する。Esc は未確定入力を取り消して探索を中断し、クエリと確定済みのヒットを保つ。
 
@@ -156,23 +156,23 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/hexcel/core/HexSearchQuery
 
 ## ファイルごとのタブ
 
-[#9](https://github.com/hk-pG/record-hex-editor/issues/9) のタブは、表示順の1枚が1つの [EditSession](../src/main/java/jp/hexcel/core/EditSession.java)、[HexGrid](../src/main/java/jp/hexcel/ui/HexGrid.java)、スクロールペインである。切り替えは部品を作り直さない。カーソル、矩形、縦横のスクロール、検索、Undo はそのタブに残る。W と文字コードは表示設定で、バイト列も履歴も変えない。ファイルを開く最初のタブは 80 と MS932、その次のタブは開いた時点のタブの W と文字コードを引き継ぐ。引数なしで起動すると、タブのない空のウィンドウになる。
+[#9](https://github.com/hk-pG/hexcel/issues/9) のタブは、表示順の1枚が1つの [EditSession](../src/main/java/jp/hexcel/core/EditSession.java)、[HexGrid](../src/main/java/jp/hexcel/ui/HexGrid.java)、スクロールペインである。切り替えは部品を作り直さない。カーソル、矩形、縦横のスクロール、検索、Undo はそのタブに残る。W と文字コードは表示設定で、バイト列も履歴も変えない。ファイルを開く最初のタブは 80 と MS932、その次のタブは開いた時点のタブの W と文字コードを引き継ぐ。引数なしで起動すると、タブのない空のウィンドウになる。
 
-[ReviewTabs](../src/main/java/jp/hexcel/ui/ReviewTabs.java) は `JTabbedPane`、表示順、選択中の文書、見出しと閉じるボタンを管理する。[ReviewDocument](../src/main/java/jp/hexcel/ui/ReviewDocument.java) はセッション、グリッド、スクロールペイン、名前とレイアウトの項目を保持する。`ReviewTabs` はタブペインに選択リスナーを登録し、挿入・除去中の選択イベントを抑える。選択が別の文書に移ると、離脱するグリッドの未確定の Hex 1桁と変換中の文字を取り消してから、新しい選択を `ReviewWindow` に通知する。[ReviewWindowDisplay](../src/main/java/jp/hexcel/ui/ReviewWindowDisplay.java) は `ReviewWindow` 経由で選択通知を受け、`ReviewControls` に操作欄の反映を依頼する。ウィンドウタイトル、カーソル位置の状態欄、プレビューとメニューの有効状態を順に更新してから、`ReviewControls` を通じて表示位置の復元を予約し、グリッドにフォーカスを要求する。編集・Undo や保存試行後は、通知されたセッションに対応するタブの見出しとツールチップを `ReviewTabs` 経由で更新する。対象が選択中のときはタイトル・状態欄・操作の有効状態も同期する。復元の実行と表示範囲が未確定な場合の保留は `GridViewState` が受け持つ。
+[DocumentTabs](../src/main/java/jp/hexcel/ui/DocumentTabs.java) は `JTabbedPane`、表示順、選択中の文書、見出しと閉じるボタンを管理する。[OpenDocument](../src/main/java/jp/hexcel/ui/OpenDocument.java) はセッション、グリッド、スクロールペイン、名前とレイアウトの項目を保持する。`DocumentTabs` はタブペインに選択リスナーを登録し、挿入・除去中の選択イベントを抑える。選択が別の文書に移ると、離脱するグリッドの未確定の Hex 1桁と変換中の文字を取り消してから、新しい選択を `MainWindow` に通知する。[MainWindowDisplay](../src/main/java/jp/hexcel/ui/MainWindowDisplay.java) は `MainWindow` 経由で選択通知を受け、`WindowControls` に操作欄の反映を依頼する。ウィンドウタイトル、カーソル位置の状態欄、プレビューとメニューの有効状態を順に更新してから、`WindowControls` を通じて表示位置の復元を予約し、グリッドにフォーカスを要求する。編集・Undo や保存試行後は、通知されたセッションに対応するタブの見出しとツールチップを `DocumentTabs` 経由で更新する。対象が選択中のときはタイトル・状態欄・操作の有効状態も同期する。復元の実行と表示範囲が未確定な場合の保留は `GridViewState` が受け持つ。
 
-[ReviewControls](../src/main/java/jp/hexcel/ui/ReviewControls.java) はウィンドウのレコード長、文字コード、プレビュー、検索欄・モード・ラベルを持ち、各部品の操作と検索欄の入力変更をリスナーで受け取る。操作や同期のたびに `ReviewWindow` から渡されたコールバックで現在のグリッドを取得する。選択反映中は `syncing` で文字コードと検索条件の書き戻し、検索モード変更時のフォーカス移動を抑える。レコード長の同期では欄の表示だけを更新し、折り返しは Enter で確定する。
+[WindowControls](../src/main/java/jp/hexcel/ui/WindowControls.java) はウィンドウのレコード長、文字コード、プレビュー、検索欄・モード・ラベルを持ち、各部品の操作と検索欄の入力変更をリスナーで受け取る。操作や同期のたびに `MainWindow` から渡されたコールバックで現在のグリッドを取得する。選択反映中は `syncing` で文字コードと検索条件の書き戻し、検索モード変更時のフォーカス移動を抑える。レコード長の同期では欄の表示だけを更新し、折り返しは Enter で確定する。
 
-[ReviewFiles](../src/main/java/jp/hexcel/ui/ReviewFiles.java) は開く要求を新規タブまたは既存タブの再選択に結び付ける。正規化した絶対パスを、表示順に各セッションの現在の `EditSession.file()` と照合する。最初に一致したタブを選ぶので、別名保存後は新しいパスが照合対象になる。一致しなければ新しいセッションを作り、[ReviewDocumentFactory](../src/main/java/jp/hexcel/ui/ReviewDocumentFactory.java) に文書の生成を依頼する。ファクトリーはグリッドを生成し、Ctrl+Tab の予約、グリッドと行見出しのドロップ登録、貼り付け通知、列名入力を結線する。その時点のフォントと表示設定を順に適用し、行と列の選択リスナーを付けてから、スクロールペインに行見出しを付けて現在のテーマで着色する。編集通知と選択リスナーは `ReviewWindowDisplay` の更新処理を呼び出す。
+[FileTabs](../src/main/java/jp/hexcel/ui/FileTabs.java) は開く要求を新規タブまたは既存タブの再選択に結び付ける。正規化した絶対パスを、表示順に各セッションの現在の `EditSession.file()` と照合する。最初に一致したタブを選ぶので、別名保存後は新しいパスが照合対象になる。一致しなければ新しいセッションを作り、[OpenDocumentFactory](../src/main/java/jp/hexcel/ui/OpenDocumentFactory.java) に文書の生成を依頼する。ファクトリーはグリッドを生成し、Ctrl+Tab の予約、グリッドと行見出しのドロップ登録、貼り付け通知、列名入力を結線する。その時点のフォントと表示設定を順に適用し、行と列の選択リスナーを付けてから、スクロールペインに行見出しを付けて現在のテーマで着色する。編集通知と選択リスナーは `MainWindowDisplay` の更新処理を呼び出す。
 
-[ReviewMenus](../src/main/java/jp/hexcel/ui/ReviewMenus.java) はメニューバーと項目を組み立て、アクセラレーターと有効状態を設定する。`ReviewWindow` と `ReviewWindowFiles` が登録した操作を呼び出す。タブ・セルの選択変更時や編集メニューを開くときに現在の選択を反映し、タブがないときは文書操作を、論理セルの選択がないときはレコード削除を無効にする。
+[AppMenus](../src/main/java/jp/hexcel/ui/AppMenus.java) はメニューバーと項目を組み立て、アクセラレーターと有効状態を設定する。`MainWindow` と `MainWindowFiles` が登録した操作を呼び出す。タブ・セルの選択変更時や編集メニューを開くときに現在の選択を反映し、タブがないときは文書操作を、論理セルの選択がないときはレコード削除を無効にする。
 
-[ReviewWindowKeys](../src/main/java/jp/hexcel/ui/ReviewWindowKeys.java) はウィンドウとタブへのキー登録、Ctrl+Tab の予約、OS のメニュー修飾キーの取得を担当する。Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、表示順の端で巡回する。タブが1枚なら同じタブにとどまり、未確定入力を保つ。F3、Shift+F3、Esc は表示中のタブだけが受け取る。開く、保存、コピー、貼り付け、Undo、閉じるは OS のメニュー修飾キーに付ける。行操作のキーはメニューと同じ項目を実行し、項目の有効状態を参照する。行操作のアクセラレーターと補助ショートカットは共通の判定で入力欄を優先する。
+[MainWindowKeys](../src/main/java/jp/hexcel/ui/MainWindowKeys.java) はウィンドウとタブへのキー登録、Ctrl+Tab の予約、OS のメニュー修飾キーの取得を担当する。Ctrl+Tab は右、Ctrl+Shift+Tab は左へ、表示順の端で巡回する。タブが1枚なら同じタブにとどまり、未確定入力を保つ。F3、Shift+F3、Esc は表示中のタブだけが受け取る。開く、保存、コピー、貼り付け、Undo、閉じるは OS のメニュー修飾キーに付ける。行操作のキーはメニューと同じ項目を実行し、項目の有効状態を参照する。行操作のアクセラレーターと補助ショートカットは共通の判定で入力欄を優先する。
 
-未保存のタブを閉じるときは保存、破棄、キャンセルを選ぶ。保存に失敗したときとキャンセルしたときは、そのタブと履歴を残す。置換成立後にファイルを開けず保存エラーになった場合も、タブは開いたままにする。保存できたときと破棄したときは、そのタブだけを閉じる。ウィンドウを閉じるときは、選択中のタブから同じ確認を繰り返し、キャンセルか保存失敗で残りのタブを残す。見出しの閉じるボタンから依頼を受けた `ReviewFileActions` が閉鎖の可否を判断する。閉じると決まったら `ReviewTabs` がタブを外し、`ReviewFileActions` が未確定入力と検索を中断してセッションを解放する。その後、選択外のタブを閉じた場合は選択中の文書を維持し、選択中のタブを閉じた場合は同じ位置のタブ（末尾なら左隣）を選び、`ReviewWindow` に選択を通知する。[ReviewDialogs](../src/main/java/jp/hexcel/ui/ReviewDialogs.java) は OS の開く・別名保存ダイアログ、ファイル操作の確認、一般通知を提供する。ファイル操作・レイアウト・表示設定の Swing ダイアログには同じ親ウィンドウを渡す。ヘッドレステストは必要なダイアログを差し替え、本番の `ReviewWindow` を使う。
+未保存のタブを閉じるときは保存、破棄、キャンセルを選ぶ。保存に失敗したときとキャンセルしたときは、そのタブと履歴を残す。置換成立後にファイルを開けず保存エラーになった場合も、タブは開いたままにする。保存できたときと破棄したときは、そのタブだけを閉じる。ウィンドウを閉じるときは、選択中のタブから同じ確認を繰り返し、キャンセルか保存失敗で残りのタブを残す。見出しの閉じるボタンから依頼を受けた `FileActions` が閉鎖の可否を判断する。閉じると決まったら `DocumentTabs` がタブを外し、`FileActions` が未確定入力と検索を中断してセッションを解放する。その後、選択外のタブを閉じた場合は選択中の文書を維持し、選択中のタブを閉じた場合は同じ位置のタブ（末尾なら左隣）を選び、`MainWindow` に選択を通知する。[AppDialogs](../src/main/java/jp/hexcel/ui/AppDialogs.java) は OS の開く・別名保存ダイアログ、ファイル操作の確認、一般通知を提供する。ファイル操作・レイアウト・表示設定の Swing ダイアログには同じ親ウィンドウを渡す。ヘッドレステストは必要なダイアログを差し替え、本番の `MainWindow` を使う。
 
 ## レイアウト（列名とレコード長の保存・再適用）
 
-[#55](https://github.com/hk-pG/record-hex-editor/issues/55) のレイアウトは表示設定で、データのバイト列・未保存マーク・編集履歴に触れない。列名はタブごとの [GridColumnNames](../src/main/java/jp/hexcel/ui/GridColumnNames.java) がレコード内の0始まり1バイト列位置ごとに持つ。複数列で同名を許し、空欄でその列の名前を消す。レコード長を縮めても有効範囲の列名は同じ列位置に残る。範囲外の名前もタブ内に保持し、幅を戻すと再表示する。保存用のスナップショットには現在の幅に収まる名前を含める。
+[#55](https://github.com/hk-pG/hexcel/issues/55) のレイアウトは表示設定で、データのバイト列・未保存マーク・編集履歴に触れない。列名はタブごとの [GridColumnNames](../src/main/java/jp/hexcel/ui/GridColumnNames.java) がレコード内の0始まり1バイト列位置ごとに持つ。複数列で同名を許し、空欄でその列の名前を消す。レコード長を縮めても有効範囲の列名は同じ列位置に残る。範囲外の名前もタブ内に保持し、幅を戻すと再表示する。保存用のスナップショットには現在の幅に収まる名前を含める。
 
 [GridColumnHeader](../src/main/java/jp/hexcel/ui/GridColumnHeader.java) は [GridMetrics](../src/main/java/jp/hexcel/ui/GridMetrics.java) の見出し高・フォント・ベースラインを使って描画し、全文ツールチップと「列名を編集」メニューから入力ダイアログへの委譲を担う。現在のレコード長の範囲内に名前付きの列が1つでもあれば、見出し全体を2行分の高さにする。上段には1始まりの列番号を表示し、名前付きの列だけ下段に名前を表示する。範囲内に名前がなければ見出しは列番号だけの1行になる。長い名前はセル幅を広げずに省略し、ツールチップに列番号と名前の全文を出す。
 
@@ -194,17 +194,17 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/hexcel/core/HexSearchQuery
 
 「レイアウトを保存」は現在のファイル名・レコード長・列名・出力項目を設定に保存し、データの保存とは独立する。ファイル名のないサンプルはファイル名が確定してから保存できる。同じキーは上書きを確認する。別名保存だけでレイアウトを複製しない。**新規タブ**でファイルを開くとき一致する設定を継承や既定より優先し、メニュー・起動時パス・DnDで同じ判断を使う。一致しなければ既存の開き方に従い、すでに開いているタブの再選択は作業中の設定を保つ。「保存済みレイアウト」の検索付きプルダウン（保存時ファイル名の部分一致、大小文字を区別しない）から現在のタブへ適用するとレコード長・列名・出力項目が一緒に切り替わり、適用先の名前が違ってもよい。適用だけでは保存や自動適用の紐づけを変えない。
 
-[LayoutDialogs](../src/main/java/jp/hexcel/ui/LayoutDialogs.java) が列名入力、保存済みの同名キーへの上書き確認、検索付き候補の選択を受け持つ。[ReviewSavedLayouts](../src/main/java/jp/hexcel/ui/ReviewSavedLayouts.java) が保存時のスナップショットと上書き判断、読込時の警告、手動選択と自動照合を受け持つ。メニューからの保存と手動適用には `ReviewWindow` が操作開始時の文書を渡す。
+[LayoutDialogs](../src/main/java/jp/hexcel/ui/LayoutDialogs.java) が列名入力、保存済みの同名キーへの上書き確認、検索付き候補の選択を受け持つ。[SavedLayoutActions](../src/main/java/jp/hexcel/ui/SavedLayoutActions.java) が保存時のスナップショットと上書き判断、読込時の警告、手動選択と自動照合を受け持つ。メニューからの保存と手動適用には `MainWindow` が操作開始時の文書を渡す。
 
-新規タブを開くときは、`ReviewFiles` が `ReviewTabs.add` を呼ぶ。選択通知を受けた `ReviewWindowDisplay` が新規タブの操作欄・タイトル・状態欄・操作の有効状態を更新し、グリッドにフォーカスを要求する。その後、`ReviewFiles` は `ReviewSavedLayouts` に自動適用を依頼する。
+新規タブを開くときは、`FileTabs` が `DocumentTabs.add` を呼ぶ。選択通知を受けた `MainWindowDisplay` が新規タブの操作欄・タイトル・状態欄・操作の有効状態を更新し、グリッドにフォーカスを要求する。その後、`FileTabs` は `SavedLayoutActions` に自動適用を依頼する。
 
-[GridColumnNames](../src/main/java/jp/hexcel/ui/GridColumnNames.java) はタブごとの列名を保持する。レイアウト適用時はレコード長を検証し、列名の置換候補を作ってから、置換と `GridGeometry.rewrap` を順に実行する。[GridColumnHeaderAccess](../src/main/java/jp/hexcel/ui/GridColumnHeaderAccess.java) は列見出しから寸法・パレット・列名を参照し、名前の変更を `GridColumnNames` に渡す。続いて `ReviewSavedLayouts` が文書の出力項目を更新し、`ReviewWindowDisplay` に状態欄と操作の有効状態、操作欄の順に同期を依頼してから、適用先のグリッドにフォーカスを要求する。折り返しは既存の `WrapLayout` の経路を使い、可能なら選択中の論理バイト位置を保持する。
+[GridColumnNames](../src/main/java/jp/hexcel/ui/GridColumnNames.java) はタブごとの列名を保持する。レイアウト適用時はレコード長を検証し、列名の置換候補を作ってから、置換と `GridGeometry.rewrap` を順に実行する。[GridColumnHeaderAccess](../src/main/java/jp/hexcel/ui/GridColumnHeaderAccess.java) は列見出しから寸法・パレット・列名を参照し、名前の変更を `GridColumnNames` に渡す。続いて `SavedLayoutActions` が文書の出力項目を更新し、`MainWindowDisplay` に状態欄と操作の有効状態、操作欄の順に同期を依頼してから、適用先のグリッドにフォーカスを要求する。折り返しは既存の `WrapLayout` の経路を使い、可能なら選択中の論理バイト位置を保持する。
 
 ## ドラッグ＆ドロップで開く
 
-[#52](https://github.com/hk-pG/record-hex-editor/issues/52) のドロップは、[FileDrop.install](../src/main/java/jp/hexcel/ui/FileDrop.java) が画面のある環境でコピー専用の DropTarget を登録する。登録先の `FileDropListener` はドラッグ進入時と移動時に同じファイル型判定を使い、`DataFlavor.javaFileListFlavor` の転送から OS 順の `Path` 一覧を作る。転送の成否を `dropComplete` に伝えてから、成功した空でない一覧を EDT の受け手に渡す。EDT 外では `SwingUtilities.invokeLater` を使う。
+[#52](https://github.com/hk-pG/hexcel/issues/52) のドロップは、[FileDrop.install](../src/main/java/jp/hexcel/ui/FileDrop.java) が画面のある環境でコピー専用の DropTarget を登録する。登録先の `FileDropListener` はドラッグ進入時と移動時に同じファイル型判定を使い、`DataFlavor.javaFileListFlavor` の転送から OS 順の `Path` 一覧を作る。転送の成否を `dropComplete` に伝えてから、成功した空でない一覧を EDT の受け手に渡す。EDT 外では `SwingUtilities.invokeLater` を使う。
 
-[ReviewDrop](../src/main/java/jp/hexcel/ui/ReviewDrop.java) は一覧の項目ごとに `ReviewFiles.openPath` を呼ぶ。ネイティブ DnD を持たないヘッドレステストは `ReviewWindowFiles.openDropped` を呼ぶ。全バイトは先読みしない。
+[DroppedFiles](../src/main/java/jp/hexcel/ui/DroppedFiles.java) は一覧の項目ごとに `FileTabs.openPath` を呼ぶ。ネイティブ DnD を持たないヘッドレステストは `MainWindowFiles.openDropped` を呼ぶ。全バイトは先読みしない。
 
 通常ファイルだけを開く。フォルダー、存在しないパス、読み込みに失敗した項目は飛ばし、名前と理由をまとめて1回通知する。すべて失敗したときは現在のタブを変えない。新規ファイルは1件ずつタブになり、既存パスは `openPath` が既存タブを選ぶので、カーソル、選択、未保存の編集、履歴はそのまま残る。ドロップは開く操作だけで、移動・削除やグリッドへのバイト貼り付けには使わない。タブ領域と各グリッド、タブがないときの中央領域に DropTarget を付け、ヘッドレスでは作らない。
 
@@ -218,9 +218,9 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/hexcel/core/HexSearchQuery
 | キー、選択、描画、Undo後の移動 | [HexGridTest](../src/test/java/jp/hexcel/ui/HexGridTest.java)。EDT上の実際のJTableで、選択したセルと編集対象を照合する。 |
 | 文字の区切りと IME 上書き | [RecordTextTest](../src/test/java/jp/hexcel/core/RecordTextTest.java) と [EditSessionTest](../src/test/java/jp/hexcel/core/EditSessionTest.java)。表示・確定・取消は HexGridTest。 |
 | 検索の境界・中断・色 | [RecordSearchTest](../src/test/java/jp/hexcel/core/RecordSearchTest.java) と [HexGridTest](../src/test/java/jp/hexcel/ui/HexGridTest.java)。全件リストを作らず、表示中の行だけを塗る。 |
-| タブの位置・履歴・閉じる | [ReviewAppTest](../src/test/java/jp/hexcel/ui/ReviewAppTest.java)。表示順の Ctrl+Tab、同じパス、保存失敗とキャンセルをヘッドレスで確認する。 |
-| ドロップの一覧処理・失敗のまとめ | [FileDropTest](../src/test/java/jp/hexcel/ui/FileDropTest.java) と [ReviewAppTest](../src/test/java/jp/hexcel/ui/ReviewAppTest.java)。ファイル一覧以外を読まないこと、OS順と最終選択、既存タブの編集・履歴、失敗の1回通知を確認する。 |
-| レイアウトの保存・照合・再適用 | [LayoutStoreTest](../src/test/java/jp/hexcel/core/LayoutStoreTest.java)（形式バージョン・Unicode・検証・破損・原子置換失敗・照合）、[HexGridLayoutTest](../src/test/java/jp/hexcel/ui/HexGridLayoutTest.java)（列名・省略・縮小/再拡大・非破壊）、[LayoutReviewAppTest](../src/test/java/jp/hexcel/ui/LayoutReviewAppTest.java)（保存・再起動・自動適用・検索付き適用・上書き取消・既存タブ再選択・書き込み失敗・データ不変）。 |
+| タブの位置・履歴・閉じる | [HexcelAppTest](../src/test/java/jp/hexcel/ui/HexcelAppTest.java)。表示順の Ctrl+Tab、同じパス、保存失敗とキャンセルをヘッドレスで確認する。 |
+| ドロップの一覧処理・失敗のまとめ | [FileDropTest](../src/test/java/jp/hexcel/ui/FileDropTest.java) と [HexcelAppTest](../src/test/java/jp/hexcel/ui/HexcelAppTest.java)。ファイル一覧以外を読まないこと、OS順と最終選択、既存タブの編集・履歴、失敗の1回通知を確認する。 |
+| レイアウトの保存・照合・再適用 | [LayoutStoreTest](../src/test/java/jp/hexcel/core/LayoutStoreTest.java)（形式バージョン・Unicode・検証・破損・原子置換失敗・照合）、[HexGridLayoutTest](../src/test/java/jp/hexcel/ui/HexGridLayoutTest.java)（列名・省略・縮小/再拡大・非破壊）、[LayoutHexcelAppTest](../src/test/java/jp/hexcel/ui/LayoutHexcelAppTest.java)（保存・再起動・自動適用・検索付き適用・上書き取消・既存タブ再選択・書き込み失敗・データ不変）。 |
 | 大量貼り付け等の非機能試験（任意実行） | `mvn -o -Pnonfunctional test` で [TsvPasteMemoryCheck](../src/test/java/jp/hexcel/nonfunctional/TsvPasteMemoryCheck.java) を実行する。先頭 `GG` + 後続 4列×45万行の合成 TSV を `-Xmx96m` の別 JVM（Java 21 以降）で `EditSession.paste` に渡し、1行1列エラー・編集内容と履歴の保持・実行時間（`target/nonfunctional/tsv-paste-memory.txt`）を記録する。`*Test` 規約外のクラス名のため、通常の `mvn -o test` には混入しない。 |
 
 オフラインのビルド手順とレビュー用サンプルは[README](../README.md)を参照する。画面の変更は、操作手順と期待する結果を添えてmacOSでレビューし、節目に業務用Windowsで確認する。IME・表計算ソフト・保存ダイアログの実機結果は、自動テストの結果と分けて記録する。

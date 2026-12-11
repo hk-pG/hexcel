@@ -4,10 +4,12 @@ Hexcel は Java 21 と Swing で書かれた、クロスプラットフォーム
 
 ## ダウンロードと起動
 
-[GitHub Releases](https://github.com/hk-pG/record-hex-editor/releases) から配布ファイルを入手できます。
+[GitHub Releases](https://github.com/hk-pG/hexcel/releases) から配布ファイルを入手できます。
 
 - **Windows x64**　`Hexcel-<version>-windows-x64.zip` をすべて展開し、`Hexcel` フォルダー内の `Hexcel.exe` を起動します。Java ランタイムは同梱されています。展開したフォルダーごと保管してください。
 - **macOS・Linux・Windows**　Java 21 以降が使えるデスクトップ環境で、`java -jar Hexcel-<version>.jar` を実行します。
+
+初回起動時に `~/.hexcel` がなく `~/.record-hex-editor` があれば、Hexcel は旧フォルダーの中身を `~/.hexcel` にコピーします。旧フォルダーはそのまま残ります。Java Preferences に `/jp/hexcel/ui` がなければ、`/jp/recordhex/ui` に保存されているテーマとグリッド表示設定をコピーします。
 
 ### Windows 用 app-image をオフラインで作成する
 
@@ -48,7 +50,9 @@ macOS では Control と Command の両方を使えます。検索欄、レコ�
 
 ## 列名
 
-列見出しを右クリックして **列名を編集** を選びます。現在のレコード長の範囲内に名前付きの列が1つでもあれば、見出し全体が2行分の高さになります。上段には列番号が並び、名前付きの列は下段に名前を表示します。範囲内に名前がなければ、見出しは列番号だけの1行になります。保存と再適用の手順は [英語版 README のレイアウト節](README.md#layouts-column-names-and-record-length) を参照してください。
+列見出しを右クリックして **列名を編集** を選びます。現在のレコード長の範囲内に名前付きの列が1つでもあれば、見出し全体が2行分の高さになります。上段には列番号が並び、名前付きの列は下段に名前を表示します。範囲内に名前がなければ、見出しは列番号だけの1行になります。
+
+レイアウトの保存先は `~/.hexcel/layouts.properties` です。保存と再適用の手順は [英語版 README のレイアウト節](README.md#layouts-column-names-and-record-length) を参照してください。
 
 ## リリース手順
 

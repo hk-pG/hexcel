@@ -16,10 +16,12 @@ Hexcel is a cross-platform, pure Java desktop binary editor built with Java 21 a
 
 ## Download and run
 
-Get Hexcel from [GitHub Releases](https://github.com/hk-pG/record-hex-editor/releases).
+Get Hexcel from [GitHub Releases](https://github.com/hk-pG/hexcel/releases).
 
 - **Windows x64** — Extract the entire `Hexcel-<version>-windows-x64.zip` archive and run `Hexcel.exe` inside the `Hexcel` folder. Keep the folder together. The Java runtime is included.
 - **macOS, Linux, or Windows with Java 21 or later** — Download `Hexcel-<version>.jar` and run `java -jar Hexcel-<version>.jar` in a desktop environment.
+
+On first launch, if `~/.hexcel` is missing, Hexcel copies any existing `~/.record-hex-editor` folder to `~/.hexcel`. Hexcel keeps the old folder. If the Java Preferences node `/jp/hexcel/ui` is missing, Hexcel copies any saved theme and grid display settings from `/jp/recordhex/ui`.
 
 ### Build a Windows app image offline
 
@@ -122,7 +124,7 @@ condition. This is separate from **上書き保存 / 別名保存** for the data
 can only save a layout once its file name is known. Saving under an
 already-used key asks to confirm overwriting. Saving data under a different name (Save As) does not
 duplicate or re-point a layout; run **レイアウトを保存** again to associate the new name. Settings
-live in `~/.record-hex-editor/layouts.properties` (a versioned properties file; temp + atomic
+live in `~/.hexcel/layouts.properties` (a versioned properties file; temp + atomic
 replace; an unreadable or invalid store is reported and the file still opens with current settings;
 a failed write keeps existing settings).
 
@@ -154,7 +156,7 @@ Extract the [sample archive](samples/review-data.zip), open a file, and enter it
 - [Contribution guide](CONTRIBUTING.md) for branch names, how to split pull requests, and review and merge criteria
 - [Architecture](docs/architecture.md) and [editor behavior](docs/design.md)
 - [Manual testing and acceptance checklist (Japanese)](docs/manual-testing.ja.md)
-- [Contributor and agent guidance](AGENTS.md) and [project roadmap](https://github.com/hk-pG/record-hex-editor/issues/1)
+- [Contributor and agent guidance](AGENTS.md) and [project roadmap](https://github.com/hk-pG/hexcel/issues/1)
 
 Run `scripts/health-check.sh` on macOS or Linux, or `scripts/health-check.ps1` on Windows, to collect JaCoCo coverage, PMD and CPD findings, and ArchUnit dependency metrics. This optional profile requires its Maven dependencies to be available locally or downloadable on the first run. HTML reports are written to `target/site/jacoco` and `target/reports`.
 
