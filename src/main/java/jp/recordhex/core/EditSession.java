@@ -6,7 +6,6 @@ import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.UnsupportedFlavorException;
 import java.io.IOException;
 import java.nio.charset.Charset;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -25,9 +24,10 @@ import java.util.Objects;
  * <p>
  * {@link #save} writes the current bytes to a temp file in the target directory, then replaces the
  * target atomically. Only after that replacement does the saved file become the comparison baseline.
- * History stays until {@link #close()}. A failure leaves the target, the edits, and the history as
- * they were. An atomic replace that the platform cannot do throws {@link AtomicReplaceException}
- * and does not fall back to a non-atomic overwrite.
+ * History stays until {@link #close()}. A failure before replacement preserves the target, edits,
+ * and history. If replacement succeeds but reopening fails, the target has already changed and
+ * the session keeps its previous comparison baseline. An unsupported atomic replace throws
+ * {@link AtomicReplaceException}.
  */
 public final class EditSession implements AutoCloseable {
     private ByteSource source;
@@ -72,7 +72,7 @@ public final class EditSession implements AutoCloseable {
 
     /**
      * Writes the current bytes over {@code target}. The path and the comparison baseline change
-     * only after the temp file has been atomically renamed into place.
+     * after the temp file has been atomically renamed into place and the saved file can be opened.
      * The saved file inherits the original file's mode when that file is still there.
      */
     public void save(Path target) throws IOException {
@@ -83,30 +83,11 @@ public final class EditSession implements AutoCloseable {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(io, "io");
         Path userPath = target.toAbsolutePath().normalize();
-        Path replaced = replacedFile(userPath);
-        Path temp = Files.createTempFile(directoryOf(replaced), ".record-hex-", ".tmp");
-        var attempt = new SaveAttempt();
-        try {
-            io.write(temp, bytes);
-            io.preservePermissions(temp, replaced, boundPath);
-            attempt.replace(io, temp, replaced);
-            adoptSaved(io, replaced, userPath);
-            closePrevious(attempt.previous);
-        } catch (Exception failure) {
-            attempt.recover(temp, failure);
-        }
-    }
-
-    /** The file whose bytes are replaced. A symlink names the link; the bytes live in its target. */
-    private static Path replacedFile(Path userPath) throws IOException {
-        if (Files.isDirectory(userPath)) throw new IOException("保存先がディレクトリです");
-        return Files.isSymbolicLink(userPath) ? userPath.toRealPath() : userPath;
-    }
-
-    private static Path directoryOf(Path replaced) throws IOException {
-        Path dir = replaced.getParent();
-        if (dir == null) throw new IOException("保存先のディレクトリがありません");
-        return dir;
+        var save = new SessionSave(io, boundPath, source);
+        Path replaced = save.replace(userPath, bytes, this::reopenBound);
+        rebase(save.openSaved(replaced));
+        boundPath = userPath;
+        save.closePrevious(source);
     }
 
     public byte get(long index) { return bytes.get(index); }
@@ -307,108 +288,11 @@ public final class EditSession implements AutoCloseable {
         return plan.result();
     }
 
-    /**
-     * One save attempt. {@link #replace} is the only step that can remove the previous file.
-     * {@link #recover} runs when that step did not finish: the temp file is removed, and a channel
-     * closed for a retry is opened again. Redo and the rest of the history stay on the session.
-     */
-    private final class SaveAttempt {
-        private final ByteSource previous = source;
-        private boolean moved;
-        private boolean closed;
-
-        private void replace(SaveIo io, Path temp, Path replaced) throws IOException {
-            try {
-                io.replace(temp, replaced);
-                moved = true;
-            } catch (AtomicReplaceException unsupported) {
-                throw unsupported;
-            } catch (IOException failure) {
-                retryReplaceAfterClose(io, temp, replaced, failure);
-            }
-        }
-
-        /** The open channel can block a replace. Close it and try the same atomic move once. */
-        private void retryReplaceAfterClose(SaveIo io, Path temp, Path replaced, IOException first) throws IOException {
-            if (!overwritesOpenFile(replaced)) throw first;
-            closed = true;
-            source.close();
-            io.replace(temp, replaced);
-            moved = true;
-        }
-
-        private void recover(Path temp, Exception failure) throws IOException {
-            if (!moved) deleteTemp(temp, failure);
-            if (closed && !moved) reopenBound(failure);
-            rethrow(failure);
-        }
-    }
-
-    private static void rethrow(Exception failure) throws IOException {
-        if (failure instanceof IOException io) throw io;
-        if (failure instanceof RuntimeException runtime) throw runtime;
-        throw new IllegalStateException(failure);
-    }
-
-    private boolean overwritesOpenFile(Path target) {
-        if (boundPath == null) return false;
-        try {
-            return Files.isSameFile(boundPath, target);
-        } catch (IOException e) {
-            return false;
-        }
-    }
-
-    /**
-     * The replace has already succeeded, so this save is committed even if a later close fails.
-     * Opening the saved file is retried because that is what installs the new baseline.
-     */
-    private void adoptSaved(SaveIo io, Path replaced, Path userPath) throws IOException {
-        IOException last = null;
-        for (int attempt = 0; attempt < 3; attempt++) {
-            try {
-                ByteSource fresh = io.open(replaced);
-                rebase(fresh);
-                boundPath = userPath;
-                return;
-            } catch (IOException e) {
-                last = e;
-            }
-        }
-        throw new IOException("保存したファイルを開き直せません", last);
-    }
-
-    /** Drop the channel that this save replaced. A close error cannot roll back the new baseline. */
-    private void closePrevious(ByteSource previous) {
-        if (previous == source) return;
-        try {
-            previous.close();
-        } catch (IOException ignored) {
-            // The saved file is already the baseline.
-        }
-    }
-
     /** The saved file is the new baseline. Applied inserts are part of it; undone inserts are not. */
     private void rebase(ByteSource fresh) {
         source = fresh;
         bytes = new LogicalBytes(fresh);
         history.acceptSavedBaseline();
-    }
-
-    private static void closeQuietly(ByteSource source, Exception failure) {
-        try {
-            source.close();
-        } catch (IOException e) {
-            failure.addSuppressed(e);
-        }
-    }
-
-    private static void deleteTemp(Path temp, Exception failure) {
-        try {
-            Files.deleteIfExists(temp);
-        } catch (IOException e) {
-            failure.addSuppressed(e);
-        }
     }
 
     private void reopenBound(Exception failure) {
