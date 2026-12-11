@@ -1,12 +1,12 @@
 # 設計意図と実装の入口
 
-0.1.1で動く1バイト上書きを例に、初版を実装するときにも保つ境界を示す。利用者から見た振る舞いは[初版の仕様](design.md)、残作業と受け入れ条件は[Issue #1と各作業Issue](https://github.com/hk-pG/record-hex-editor/issues/1)を参照する。
+0.2.0で動く1バイト上書きを例に、初版を実装するときにも保つ境界を示す。利用者から見た振る舞いは[初版の仕様](design.md)、残作業と受け入れ条件は[Issue #1と各作業Issue](https://github.com/hk-pG/record-hex-editor/issues/1)を参照する。
 
 ## 1回のキー入力が履歴になるまで
 
 1. [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) がファイル、OSクリップボード、ウィンドウの接点を持つ。ファイルを開くと、`ReviewFiles` が読み取り元とクリップボードを渡してセッションを生成する。テストではこの2つを差し替えられる。
 2. [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) が選択を持ち、[GridInput](../src/main/java/jp/recordhex/ui/GridInput.java) に入力を委譲する。入力中の1桁は `GridInput` が持つ。`4_` の段階では描画だけを更新する。次に `1` を押すと論理バイト位置と `0x41` をセッションに渡す。この境界が、入力取消でUndo履歴が増えるのを防ぐ。
-3. [EditSession](../src/main/java/jp/recordhex/core/EditSession.java) が操作を検証し、変更を確定するときに [EditCommand](../src/main/java/jp/recordhex/core/EditCommand.java) を作る。[EditPayload](../src/main/java/jp/recordhex/core/EditPayload.java) が値変更・挿入・削除のペイロードのサイズ計算と符号化を担当する。コマンドは適用処理、Undo/Redo のカーソル位置、削除範囲の復元や保存済み挿入の再適用に必要な状態を持つ。[EditHistory](../src/main/java/jp/recordhex/core/EditHistory.java) が Undo/Redo と履歴予算を管理する。一時領域への退避を済ませてからコマンドを適用し、成功後に1件を Undo に積んで Redo を破棄する。セッションは読み取り元と論理バイト列を持ち、表示用の読み出しでは変更済みの値を優先する。それ以外の値は [ByteSource](../src/main/java/jp/recordhex/core/ByteSource.java) からブロック単位で読む。
+3. [EditSession](../src/main/java/jp/recordhex/core/EditSession.java) が操作を検証し、変更を確定するときに [EditCommand](../src/main/java/jp/recordhex/core/EditCommand.java) を作る。[EditPayload](../src/main/java/jp/recordhex/core/EditPayload.java) が値変更・挿入・削除のペイロードのサイズ計算と符号化を担当する。コマンドは適用処理、Undo/Redo のカーソル位置、削除範囲の復元や保存済み挿入の再適用に必要な状態を持つ。[EditHistory](../src/main/java/jp/recordhex/core/EditHistory.java) が Undo/Redo と履歴予算を管理する。メモリに収まらない履歴は、[HistorySpill](../src/main/java/jp/recordhex/core/HistorySpill.java) が一時ファイルに書き出す。一時ディレクトリは最初の退避で作り、履歴を閉じるときに削除する。一時領域への退避を済ませてからコマンドを適用し、成功後に1件を Undo に積んで Redo を破棄する。セッションは読み取り元と論理バイト列を持ち、表示用の読み出しでは変更済みの値を優先する。それ以外の値は [ByteSource](../src/main/java/jp/recordhex/core/ByteSource.java) からブロック単位で読む。
 4. Undo 時は `GridEdits` がセッションにコマンドの逆適用を依頼する。セッションは対象のバイト位置を返し、グリッドはそこを再表示する。この流れは、GUIのキー操作からもヘッドレステストからも通る。
 
 ## 画面の行とファイル位置
@@ -18,13 +18,15 @@
 
 `HexGrid` は現在の `RowWindow` を持つ。`indexAt` は表示行からバイト位置に変換し、`reveal` は逆方向をたどる。窓の行数は、行高を掛けても int に収まる長さで打ち切る。隣の行を飛ばしたり、同じ行を二つの表示行に割り当てたりしない。窓をずらしたときは、キャレットが窓内に残る場合は同じ論理行と列に置き直し、窓外に出た場合は論理位置を保持する。表と行見出しは再描画する。
 
+[GridRowHeader](../src/main/java/jp/recordhex/ui/GridRowHeader.java) はスクロールペインの行見出しで、表示範囲に入る行だけを描く。各行には、表示行を `RowWindow` で変換した論理行番号を1始まりで表示する。
+
 [GridScrolling](../src/main/java/jp/recordhex/ui/GridScrolling.java) は `Host` から現在の窓、ビューポート、行高などの寸法、窓移動と表更新の操作を受け取る。縦ホイールはビューポートを動かせる整数行を先に使い、残りの行だけ窓をずらす。Shift付きのホイールはスクロールペインへ転送する。境界スクロールバーはピクセル要求から窓の移動行数と余りを計算し、実際に動いた行数に合わせてビューポートの位置を決める。Page Up／Down は `GridScrolling` が求めた表示行数を使い、論理キャレットの移動は `HexGrid` が行う。
 
 `HexGrid` の Swing 接続フックが `GridScrolling` に境界モデルの装着・取り外しを委ねる。取り外し時は現在値と範囲を標準モデルへ渡す。
 
 ### データセルの描画と文字プレビュー
 
-[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) は Swing の表示行・列を論理バイト位置へ変換し、[GridCellRenderer](../src/main/java/jp/recordhex/ui/GridCellRenderer.java) にセル単位の参照結果を渡す。レンダラーは現在の寸法、パレット、入力・検索・変更状態と文字列を受け取り、Swing が渡す選択状態と合わせて配色と描画を決める。読み取りに失敗したバイトは Hex 側に `!` とツールチップを表示し、末尾の空きセルには文字も入力枠も出さない。
+[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) は Swing の表示行・列を論理バイト位置へ変換し、[GridCellRenderer](../src/main/java/jp/recordhex/ui/GridCellRenderer.java) にセル単位の参照結果を渡す。レンダラーは現在の寸法、パレット、入力・検索・変更状態と文字列を受け取り、Swing が渡す選択状態と合わせて配色と描画を決める。読み取りに失敗したバイトは Hex 側に `!` とツールチップを表示し、末尾の空きセルには文字も入力枠も出さない。状態ごとの背景色、文字色、罫線、見出しの色は、テーマごとの [GridPalette](../src/main/java/jp/recordhex/ui/GridPalette.java) が持つ。ライトでは通常セルと見出しにシステム Look and Feel の色を使い、ダークではパレットの色を使う。
 
 [GridMetrics](../src/main/java/jp/recordhex/ui/GridMetrics.java) が、Hex 2桁、代表的なプレビュー字形、見出し番号、余白と罫線をもとに全データ列共通の幅を決める。[GlyphText](../src/main/java/jp/recordhex/ui/GlyphText.java) が主フォントと代替フォントを同じ規則で選ぶため、幅の計測、描画、IME キャレットの前進幅が揃う。描画は各段の余白内でクリップする。2段表示では上段に文字、下段に Hex を描き、クリック判定と入力枠に共通の段境界を使う。入力枠は文字の描画後に対象段の内側へ引く。Hex のみの表示では Swing のフォーカス枠とその余白を使う。
 
@@ -52,9 +54,9 @@ W を変更する際は、`HexGrid.rewrap` が旧 `WrapLayout` で選択中の�
 
 ## ウィンドウの表示設定
 
-[ReviewSettings](../src/main/java/jp/recordhex/ui/ReviewSettings.java) は現在の `GridDisplay` と `GridFonts` を持つ。起動時は `ThemeStore` と `GridDisplayStore` から EDT 外で順に読み、読込結果を `SwingUtilities.invokeLater` で `ReviewApp` に渡す。[ReviewTheme](../src/main/java/jp/recordhex/ui/ReviewTheme.java) は EDT で最初のウィンドウを生成する前に Look and Feel を導入し、失敗時はライトの導入を試みる。`ReviewApp` は表示設定を初期化してから最初のタブを開く。
+[ReviewSettings](../src/main/java/jp/recordhex/ui/ReviewSettings.java) は現在の `GridDisplay` と `GridFonts` を持つ。起動時は `ThemeStore` と `GridDisplayStore` から EDT 外で順に読み、読込結果を `SwingUtilities.invokeLater` で `ReviewApp` に渡す。[ReviewTheme](../src/main/java/jp/recordhex/ui/ReviewTheme.java) は EDT で最初のウィンドウを生成する前に Look and Feel を導入し、失敗時はライトの導入を試みる。`ReviewApp` は表示設定を初期化してから最初のタブを開く。テーマはライトとダークの2つで、[AppTheme](../src/main/java/jp/recordhex/ui/AppTheme.java) が表す。ライトはシステム標準の Look and Feel を使い、ダークは JDK の Metal に [DarkMetalTheme](../src/main/java/jp/recordhex/ui/DarkMetalTheme.java) の配色を設定する。保存値が `dark` 以外ならライトとして扱う。
 
-[GridDisplayDialogs](../src/main/java/jp/recordhex/ui/GridDisplayDialogs.java) が現在値とフォント候補を受け取り、プレビュー付きの設定パネルをウィンドウに表示する。キャンセル時は現在値を保つ。表示設定を確定すると、`ReviewSettings` が現在値を更新し、`ReviewApp` から渡された操作で全タブに適用してから保存を要求する。新規タブはその時点の表示設定とフォントを参照する。新規タブのグリッドとスクロールペインには `ReviewTheme` が現在の配色を適用する。
+[GridDisplayDialogs](../src/main/java/jp/recordhex/ui/GridDisplayDialogs.java) が現在値とフォント候補を受け取り、プレビュー付きの設定パネルをウィンドウに表示する。パネル本体は [GridSettingsPanel](../src/main/java/jp/recordhex/ui/GridSettingsPanel.java) で、1段の高さ（自動・手動）、データセルの Hex と文字プレビューのフォント、2段の見本、実際に適用される段の高さを表示する。確定すると入力値を返し、キャンセルすると破棄する。キャンセル時は現在値を保つ。表示設定を確定すると、`ReviewSettings` が現在値を更新し、`ReviewApp` から渡された操作で全タブに適用してから保存を要求する。新規タブはその時点の表示設定とフォントを参照する。新規タブのグリッドとスクロールペインには `ReviewTheme` が現在の配色を適用する。
 
 `ReviewTheme` は稼働中のテーマを保持する。切替時は `ReviewApp` から対象コンテナ、メニューバー、全タブのグリッドとスクロールペインを受け取り、Look and Feel 導入 → 位置の退避 → UI デリゲート更新 → 配色と寸法・位置の復元の順で処理する。失敗時は以前のテーマを再導入して再描画を試み、復旧も失敗した場合は元の例外に追加する。`ReviewApp` は更新結果を受けて `ReviewMenus` に現在値を渡してメニュー選択を同期し、切替成功時のみ `ReviewSettings` に保存を要求する。切替失敗時のエラー表示も `ReviewApp` が担当する。
 
@@ -68,7 +70,7 @@ W を変更する際は、`HexGrid.rewrap` が旧 `WrapLayout` で選択中の�
 
 ## クリップボード操作と矩形貼り付けの実装例
 
-[SessionClipboard](../src/main/java/jp/recordhex/core/SessionClipboard.java) が単一バイトの大文字2桁コピー、矩形TSVのコピーと貼り付け、文字の確定を担当する。矩形コピーは `TsvCopy` で空きセルを空欄にし、行を LF で区切って末尾改行を付けずにクリップボードへ渡す。貼り付けは文字列を取得してから `TsvPaste` で検証する。クリップボードが利用できない場合はテキストなしを返す。
+[SessionClipboard](../src/main/java/jp/recordhex/core/SessionClipboard.java) が単一バイトの大文字2桁コピー、矩形TSVのコピーと貼り付け、文字の確定を担当する。矩形コピーは `TsvCopy` で空きセルを空欄にし、行を LF で区切って末尾改行を付けずにクリップボードへ渡す。貼り付けは文字列を取得してから `TsvPaste` で検証する。クリップボードが利用できない場合はテキストなしを返す。貼り付けの結果は [PasteResult](../src/main/java/jp/recordhex/core/PasteResult.java) が、適用・不正なセル・文字列なしの区別と、不正なセルの1始まりの行・列、右端と末尾の切り捨ての有無で返す。画面に出す日本語の文言も `PasteResult` が作り、通知が不要なときは `null` を返す。
 
 `EditSession` は公開入口と論理バイト列・履歴・リビジョンを持つ。`SessionClipboard` には注入されたクリップボードと、サイズ取得・1バイト読み取り・一括編集のコールバックを渡す。読み取りは操作時の論理バイト列を参照するため、保存で読み取り元が切り替わった後も現在値を使う。確定する変更は `EditSession.edit` が適用し、その成功後にリビジョンを進める。
 
@@ -120,7 +122,7 @@ POSIX ファイルシステムでは、[SaveIo.preservePermissions](../src/main/
 
 [RecordText](../src/main/java/jp/recordhex/core/RecordText.java) は渡された 1 レコードだけを復号する。W の隣の行とは結合しない。復号できた文字は先頭バイトに置き、続くバイトの上段は空欄にする。復号できないバイトは、その列ごとに置換文字 U+FFFD を置く。途中で切れた多バイト列も各バイトが U+FFFD になる。継続位置は空欄だがバイトそのものなので、そこを選んで Hex 入力や IME 確定の起点にできる。
 
-Hex 段では 0–9 と A–F を 2 桁で確定する。文字段では Ctrl・Meta・Alt を伴わない `KEY_TYPED` で入力された文字を直接確定する。直接入力も IME の確定文字列も [EditSession.commitText](../src/main/java/jp/recordhex/core/EditSession.java) に渡す。`SessionClipboard` は先に全体を符号化し、現在のレコードの残りとファイル末尾の両方に収まるときだけ、そのバイト列を 1 回の `edit` にする。符号化不能、行末超過、ファイル末尾超過では入力全体を拒否し、同値入力と同様に履歴と Redo を保持する。確定後は符号化したバイト数だけ進み、ファイル末尾に達したら最後のバイトに留める。
+Hex 段では 0–9 と A–F を 2 桁で確定する。文字段では Ctrl・Meta・Alt を伴わない `KEY_TYPED` で入力された文字を直接確定する。直接入力も IME の確定文字列も [EditSession.commitText](../src/main/java/jp/recordhex/core/EditSession.java) に渡す。`SessionClipboard` は先に全体を符号化し、現在のレコードの残りとファイル末尾の両方に収まるときだけ、そのバイト列を 1 回の `edit` にする。符号化不能、行末超過、ファイル末尾超過では入力全体を拒否し、同値入力と同様に履歴と Redo を保持する。確定後は符号化したバイト数だけ進み、ファイル末尾に達したら最後のバイトに留める。結果は [TextCommit](../src/main/java/jp/recordhex/core/TextCommit.java) が、適用・同値・拒否の状態と符号化したバイト数で返す。拒否したときは長さを0にする。
 
 移動、Esc、フォーカス離脱、保存の書き込み前に未確定の入力を破棄する。文字コードの変更では変換中の文字だけを破棄する。`GridInput` は変換状態を消してから Swing の `InputContext.endComposition` を呼び、その呼び出し中に同期して届く確定イベントを無視する。再入ガードは `finally` で解除する。通常の IME イベントに確定と変換の両方が含まれるときは、確定とキャレット移動を済ませてから残りの変換文字を現在の選択位置に置く。
 
@@ -163,6 +165,14 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/recordhex/core/HexSearchQu
 [GridColumnHeader](../src/main/java/jp/recordhex/ui/GridColumnHeader.java) は [GridMetrics](../src/main/java/jp/recordhex/ui/GridMetrics.java) の見出し高・フォント・ベースラインを使って描画し、全文ツールチップと「列名を編集」メニューから入力ダイアログへの委譲を担う。現在のレコード長の範囲内に名前付きの列が1つでもあれば、見出し全体を2行分の高さにする。上段には1始まりの列番号を表示し、名前付きの列だけ下段に名前を表示する。範囲内に名前がなければ見出しは列番号だけの1行になる。長い名前はセル幅を広げずに省略し、ツールチップに列番号と名前の全文を出す。
 
 [LayoutStore](../src/main/java/jp/recordhex/core/LayoutStore.java) は保存先と原子的な書き込みを受け持つ。[LayoutPropertiesReader](../src/main/java/jp/recordhex/core/LayoutPropertiesReader.java) が設定ファイルの読込、版と件数の検査、部分回復を行う。[LayoutEntryProperties](../src/main/java/jp/recordhex/core/LayoutEntryProperties.java) はレイアウト1件を復元し、[LayoutProperties](../src/main/java/jp/recordhex/core/LayoutProperties.java) が出力用のプロパティを組み立てる。[LayoutFieldProperties](../src/main/java/jp/recordhex/core/LayoutFieldProperties.java) は項目定義の読み書きを担う。
+
+保存したレイアウト1件は [SavedLayout](../src/main/java/jp/recordhex/core/SavedLayout.java) で、キー（ディレクトリを除いたファイル名）、レコード長、列位置ごとの列名、出力項目を持つ。レコード長は1〜16384で、キーにディレクトリ区切りは入れられない。出力項目1件は [LayoutField](../src/main/java/jp/recordhex/core/LayoutField.java) で、見出し、レコード内の0始まりの開始位置、バイト長、型（`TEXT`・`PACKED`・`HEX`）、パック十進数の桁数と小数桁数を持つ。`LayoutField.validate` は項目を開始位置順に並べ、レコードの範囲外、項目同士の重なり、見出し「レコード番号」を含む重複を拒否する。読込結果は [LayoutLoad](../src/main/java/jp/recordhex/core/LayoutLoad.java) で、復元できたレイアウトと、使えなかった項目やファイルの理由（日本語）を持つ。読込は例外を投げず、読めない設定では理由を返して、呼び出し側が既存の表示設定を使う。
+
+### レイアウト項目の TSV 出力
+
+[LayoutExport](../src/main/java/jp/recordhex/core/LayoutExport.java) は、保存済みレイアウトの出力項目に従って、編集後の論理バイト列を UTF-8 の TSV に書き出す。1行目は「レコード番号」と項目名の見出しで、各レコードは値の行と、同じ項目のバイトを大文字2桁の Hex で並べた行の2行になる。値の行では、`TEXT` を現在の文字コードで厳密に復号し、`PACKED` をパック十進数として復号する。復号できない値は `[INVALID_TEXT]` または `[INVALID_PACKED]`、レコードの末尾で項目が欠けるときは `[TRUNCATED]` を書き、それぞれの件数を結果として返す。`HEX` の値の行は空欄で、バイトは続く Hex の行に出る。復号は [FieldDecoder](../src/main/java/jp/recordhex/core/FieldDecoder.java) が行い、文字・数字・符号・パディングのどれかが不正なら失敗として扱う。タブ、改行、`\`、制御文字はエスケープする。
+
+書き出しは同じディレクトリの一時ファイルに行い、書き終えてから出力先を原子的に置き換える。出力先が既存の通常ファイルなら、その権限を引き継ぐ。開いているファイルやレイアウト設定ファイルと同じ出力先は拒否し、この確認は置き換えの直前にもう一度行う。失敗や中断のときは一時ファイルを消し、以前の出力先を保つ。
 
 設定ファイルは UTF-8 の Java Properties 形式で、Unicode 名を保持する。`version` が版を、`layout.count` がレイアウトの件数を示す。`layout.N.key` はディレクトリを除いた保存時のファイル名で、拡張子と大小文字を含めて完全一致で照合する。`layout.N.width` はレコード長（1〜16384 バイト）、`layout.N.name.<column>` は保存幅内の0始まりの列位置に対応する名前。ファイルの内容・絶対パス・文字コード・検索条件は含めない。
 
