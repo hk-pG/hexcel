@@ -4,7 +4,7 @@
 
 ## 1回のキー入力が履歴になるまで
 
-1. [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) がファイル、OSクリップボード、ウィンドウの接点を持つ。ファイルを開くと読み取り元とクリップボードを渡してセッションを生成する。テストではこの2つを差し替えられる。
+1. [ReviewApp](../src/main/java/jp/recordhex/ui/ReviewApp.java) がファイル、OSクリップボード、ウィンドウの接点を持つ。ファイルを開くと、`ReviewFiles` が読み取り元とクリップボードを渡してセッションを生成する。テストではこの2つを差し替えられる。
 2. [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) が選択を持ち、[GridInput](../src/main/java/jp/recordhex/ui/GridInput.java) に入力を委譲する。入力中の1桁は `GridInput` が持つ。`4_` の段階では描画だけを更新する。次に `1` を押すと論理バイト位置と `0x41` をセッションに渡す。この境界が、入力取消でUndo履歴が増えるのを防ぐ。
 3. [EditSession](../src/main/java/jp/recordhex/core/EditSession.java) が操作を検証し、変更を確定するときに [EditCommand](../src/main/java/jp/recordhex/core/EditCommand.java) を作る。[EditPayload](../src/main/java/jp/recordhex/core/EditPayload.java) が値変更・挿入・削除のペイロードのサイズ計算と符号化を担当する。コマンドは適用処理、Undo/Redo のカーソル位置、削除範囲の復元や保存済み挿入の再適用に必要な状態を持つ。[EditHistory](../src/main/java/jp/recordhex/core/EditHistory.java) が Undo/Redo と履歴予算を管理する。一時領域への退避を済ませてからコマンドを適用し、成功後に1件を Undo に積んで Redo を破棄する。セッションは読み取り元と論理バイト列を持ち、表示用の読み出しでは変更済みの値を優先する。それ以外の値は [ByteSource](../src/main/java/jp/recordhex/core/ByteSource.java) からブロック単位で読む。
 4. Undo 時は `GridEdits` がセッションにコマンドの逆適用を依頼する。セッションは対象のバイト位置を返し、グリッドはそこを再表示する。この流れは、GUIのキー操作からもヘッドレステストからも通る。
@@ -80,7 +80,7 @@ W を変更する際は、`HexGrid.rewrap` が旧 `WrapLayout` で選択中の�
 
 ## 保存
 
-[ReviewFileActions](../src/main/java/jp/recordhex/ui/ReviewFileActions.java) は保存先の選択と上書き確認を行い、`EditSession` に書き込みを依頼する。原子的に置き換えられなければ別名保存を提案する。書き込み前に未確定入力を取り消し、保存に成功したら文書名を更新する。書き込みを試みた後はグリッドを再描画し、`ReviewApp` が見出しと選択中の文書のタイトル・操作の有効状態を更新する。
+[ReviewFileActions](../src/main/java/jp/recordhex/ui/ReviewFileActions.java) は保存先の選択と上書き確認を行い、`EditSession` に書き込みを依頼する。原子的に置き換えられなければ別名保存を提案する。書き込み前に未確定入力を取り消し、保存に成功したら文書名を更新する。書き込みを試みた後はグリッドを再描画し、`ReviewWindowDisplay` が見出しを更新し、対象が選択中の文書ならタイトル・状態欄・操作の有効状態も更新する。
 
 [SessionSave](../src/main/java/jp/recordhex/core/SessionSave.java) は保存ごとに作られる。保存先がシンボリックリンクなら、その実体と同じディレクトリに一時ファイルを作る。[SaveIo](../src/main/java/jp/recordhex/core/SaveIo.java) が論理バイト列を書き切り、権限を設定してから実体を原子的に置き換える。リンクは残る。開いている同じファイルへの置換がI/Oエラーで失敗した場合は、古い読み取り元を閉じて1回再試行する。原子的な置換ができない場合は `AtomicReplaceException` を返し、非原子の上書きには切り替えない。未保存のままなので、画面で別名保存を提案する。
 
@@ -130,11 +130,11 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/recordhex/core/HexSearchQu
 
 [#9](https://github.com/hk-pG/record-hex-editor/issues/9) のタブは、表示順の1枚が1つの [EditSession](../src/main/java/jp/recordhex/core/EditSession.java)、[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java)、スクロールペインである。切り替えは部品を作り直さない。カーソル、矩形、縦横のスクロール、検索、Undo はそのタブに残る。W と文字コードは表示設定で、バイト列も履歴も変えない。ファイルを開く最初のタブは 80 と MS932、その次のタブは開いた時点のタブの W と文字コードを引き継ぐ。引数なしで起動すると、タブのない空のウィンドウになる。
 
-[ReviewTabs](../src/main/java/jp/recordhex/ui/ReviewTabs.java) は `JTabbedPane`、表示順、選択中の文書、見出しと閉じるボタンを管理する。[ReviewDocument](../src/main/java/jp/recordhex/ui/ReviewDocument.java) はセッション、グリッド、スクロールペイン、名前とレイアウトの項目を保持する。`ReviewTabs` はタブペインに選択リスナーを登録し、挿入・除去中の選択イベントを抑える。選択が別の文書に移ると、離脱するグリッドの未確定の Hex 1桁と変換中の文字を取り消してから、新しい選択を `ReviewApp` に通知する。`ReviewApp` は `ReviewControls` に操作欄の反映を依頼し、タイトル、操作の有効状態を順に更新してから、`ReviewControls` を通じて表示位置の復元を予約し、グリッドにフォーカスを要求する。復元の実行と表示範囲が未確定な場合の保留は `GridViewState` が受け持つ。
+[ReviewTabs](../src/main/java/jp/recordhex/ui/ReviewTabs.java) は `JTabbedPane`、表示順、選択中の文書、見出しと閉じるボタンを管理する。[ReviewDocument](../src/main/java/jp/recordhex/ui/ReviewDocument.java) はセッション、グリッド、スクロールペイン、名前とレイアウトの項目を保持する。`ReviewTabs` はタブペインに選択リスナーを登録し、挿入・除去中の選択イベントを抑える。選択が別の文書に移ると、離脱するグリッドの未確定の Hex 1桁と変換中の文字を取り消してから、新しい選択を `ReviewApp` に通知する。[ReviewWindowDisplay](../src/main/java/jp/recordhex/ui/ReviewWindowDisplay.java) は `ReviewApp` 経由で選択通知を受け、`ReviewControls` に操作欄の反映を依頼する。ウィンドウタイトル、カーソル位置の状態欄、プレビューとメニューの有効状態を順に更新してから、`ReviewControls` を通じて表示位置の復元を予約し、グリッドにフォーカスを要求する。編集・Undo や保存試行後は、通知されたセッションに対応するタブの見出しとツールチップを `ReviewTabs` 経由で更新する。対象が選択中のときはタイトル・状態欄・操作の有効状態も同期する。復元の実行と表示範囲が未確定な場合の保留は `GridViewState` が受け持つ。
 
 [ReviewControls](../src/main/java/jp/recordhex/ui/ReviewControls.java) はウィンドウのレコード長、文字コード、プレビュー、検索欄・モード・ラベルを持ち、各部品の操作と検索欄の入力変更をリスナーで受け取る。操作や同期のたびに `ReviewApp` から渡されたコールバックで現在のグリッドを取得する。選択反映中は `syncing` で文字コードと検索条件の書き戻し、検索モード変更時のフォーカス移動を抑える。レコード長の同期では欄の表示だけを更新し、折り返しは Enter で確定する。
 
-[ReviewFiles](../src/main/java/jp/recordhex/ui/ReviewFiles.java) は開く要求を新規タブまたは既存タブの再選択に結び付ける。正規化した絶対パスを、表示順に各セッションの現在の `EditSession.file()` と照合する。最初に一致したタブを選ぶので、別名保存後は新しいパスが照合対象になる。一致しなければ新しいセッションを作り、`ReviewApp` がグリッド、スクロール、表示設定を組み立てる。
+[ReviewFiles](../src/main/java/jp/recordhex/ui/ReviewFiles.java) は開く要求を新規タブまたは既存タブの再選択に結び付ける。正規化した絶対パスを、表示順に各セッションの現在の `EditSession.file()` と照合する。最初に一致したタブを選ぶので、別名保存後は新しいパスが照合対象になる。一致しなければ新しいセッションを作り、[ReviewDocumentFactory](../src/main/java/jp/recordhex/ui/ReviewDocumentFactory.java) に文書の生成を依頼する。ファクトリーはグリッドを生成し、Ctrl+Tab の予約、グリッドと行見出しのドロップ登録、貼り付け通知、列名入力を結線する。その時点のフォントと表示設定を順に適用し、行と列の選択リスナーを付けてから、スクロールペインに行見出しを付けて現在のテーマで着色する。編集通知と選択リスナーは `ReviewWindowDisplay` の更新処理を呼び出す。
 
 [ReviewMenus](../src/main/java/jp/recordhex/ui/ReviewMenus.java) はメニューバーと項目を組み立て、アクセラレーターと有効状態を設定する。`ReviewApp` が登録した操作を呼び出し、現在のタブとグリッドへの接続は `ReviewApp` が受け持つ。タブ・セルの選択変更時や編集メニューを開くときに現在の選択を反映し、タブがないときは文書操作を、論理セルの選択がないときはレコード削除を無効にする。
 
@@ -160,9 +160,9 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/recordhex/core/HexSearchQu
 
 [LayoutDialogs](../src/main/java/jp/recordhex/ui/LayoutDialogs.java) が列名入力、保存済みの同名キーへの上書き確認、検索付き候補の選択を受け持つ。[ReviewSavedLayouts](../src/main/java/jp/recordhex/ui/ReviewSavedLayouts.java) が保存時のスナップショットと上書き判断、読込時の警告、手動選択と自動照合を受け持つ。メニューからの保存と手動適用には `ReviewApp` が操作開始時の文書を渡す。
 
-新規タブを開くときは、`ReviewFiles` が `ReviewTabs.add` を呼ぶ。選択通知を受けた `ReviewApp` が新規タブの操作欄・タイトル・操作の有効状態を更新し、グリッドにフォーカスを要求する。その後、`ReviewFiles` は `ReviewSavedLayouts` に自動適用を依頼する。
+新規タブを開くときは、`ReviewFiles` が `ReviewTabs.add` を呼ぶ。選択通知を受けた `ReviewWindowDisplay` が新規タブの操作欄・タイトル・状態欄・操作の有効状態を更新し、グリッドにフォーカスを要求する。その後、`ReviewFiles` は `ReviewSavedLayouts` に自動適用を依頼する。
 
-適用時は [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) がレコード長を検証し、`GridColumnNames` で列名の置換候補を作ってから、置換と `rewrap` を順に実行する。続いて `ReviewSavedLayouts` が文書の出力項目を更新し、`ReviewApp` に操作の有効状態と操作欄の同期を依頼してから、適用先のグリッドにフォーカスを要求する。折り返しは既存の `WrapLayout` の経路を使い、可能なら選択中の論理バイト位置を保持する。
+適用時は [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) がレコード長を検証し、`GridColumnNames` で列名の置換候補を作ってから、置換と `rewrap` を順に実行する。続いて `ReviewSavedLayouts` が文書の出力項目を更新し、`ReviewWindowDisplay` に状態欄と操作の有効状態、操作欄の順に同期を依頼してから、適用先のグリッドにフォーカスを要求する。折り返しは既存の `WrapLayout` の経路を使い、可能なら選択中の論理バイト位置を保持する。
 
 ## ドラッグ＆ドロップで開く
 

@@ -3,7 +3,6 @@ package jp.recordhex.ui;
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.EditSession;
 import jp.recordhex.core.LayoutStore;
-import jp.recordhex.core.PasteResult;
 import jp.recordhex.ui.ReviewFileActions.SaveFile;
 
 import java.awt.*;
@@ -11,7 +10,6 @@ import java.awt.datatransfer.Clipboard;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
-import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -23,11 +21,8 @@ import javax.swing.*;
  * switch does not rebuild the caret, the rectangle, the scroll, the search, or the undo stack.
  */
 public final class ReviewApp {
-    private static final String APP = "Hexcel";
-
     private final Container host;
     private final ReviewDialogs dialogs;
-    private final LayoutDialogs layoutDialogs;
     private final GridDisplayDialogs gridDisplayDialogs;
     private final ReviewFiles files;
     private final ReviewDrop drop;
@@ -35,12 +30,10 @@ public final class ReviewApp {
 
     private final ReviewMenus menus;
     private final ReviewControls controls;
-    private final JLabel status = new JLabel("カーソル —");
+    private final ReviewWindowDisplay windowDisplay;
     private final ReviewTabs tabs;
     private final ReviewTheme theme;
     private final ReviewSettings settings;
-
-    private String titleText = APP;
 
     public static void main(String[] args) {
         ThemeStore themeStore = ThemeStore.preferences();
@@ -98,24 +91,27 @@ public final class ReviewApp {
         this.theme = theme;
         this.host = Objects.requireNonNull(host);
         this.dialogs = Objects.requireNonNull(dialogs);
-        this.layoutDialogs = Objects.requireNonNull(layoutDialogs);
+        Objects.requireNonNull(layoutDialogs);
         this.gridDisplayDialogs = Objects.requireNonNull(gridDisplayDialogs);
         Objects.requireNonNull(clipboard);
-        ReviewSavedLayouts savedLayouts = new ReviewSavedLayouts(layouts, this.layoutDialogs, this.dialogs,
-                this::reflectSavedLayout);
         settings = new ReviewSettings((title, message) -> this.dialogs.notice(title, message, true));
         tabs = new ReviewTabs(this::applySelection, this::closeDocument);
-        fileActions = new ReviewFileActions(tabs, this.dialogs, saveFile, this::refresh);
-        files = new ReviewFiles(tabs, clipboard, this::createDocument, savedLayouts::applyOpeningLayout);
-        drop = new ReviewDrop(files, this.dialogs);
         controls = new ReviewControls(this::grid, this::updateActions, this.dialogs::error);
         menus = new ReviewMenus();
+        windowDisplay = new ReviewWindowDisplay(this.host, tabs, controls, menus);
+        ReviewSavedLayouts savedLayouts = new ReviewSavedLayouts(layouts, layoutDialogs, this.dialogs,
+                windowDisplay::reflectSavedLayout);
+        fileActions = new ReviewFileActions(tabs, this.dialogs, saveFile, windowDisplay::refresh);
+        ReviewDocumentFactory factory = new ReviewDocumentFactory(settings, theme, layoutDialogs, this.dialogs,
+                this::openDropped, windowDisplay::refresh, windowDisplay::updateActions);
+        files = new ReviewFiles(tabs, clipboard, factory::create, savedLayouts::applyOpeningLayout);
+        drop = new ReviewDrop(files, this.dialogs);
         menus.addFileMenu(this::open, fileActions::save, fileActions::saveAs, fileActions::closeActive);
         menus.addEditMenu(tabs.getPane(), onGrid(grid -> grid.edits().history(false)),
                 onGrid(grid -> grid.edits().history(true)),
                 onGrid(grid -> grid.edits().copy()), onGrid(grid -> grid.edits().paste()), controls::focusSearch,
                 onGrid(grid -> grid.edits().insertRecord()), onGrid(grid -> grid.edits().deleteRecord()),
-                this::updateActions);
+                windowDisplay::updateActions);
         menus.addLayoutMenu(() -> savedLayouts.saveLayout(tabs.getCurrent()),
                 () -> savedLayouts.chooseAndApply(tabs.getCurrent()));
         menus.addViewMenu(this::switchTheme, this::openGridDisplay);
@@ -125,8 +121,7 @@ public final class ReviewApp {
         host.setLayout(new BorderLayout());
         host.add(controls.getPanel(), BorderLayout.NORTH);
         host.add(tabs.getPane(), BorderLayout.CENTER);
-        status.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
-        host.add(status, BorderLayout.SOUTH);
+        windowDisplay.addStatus();
         if (host instanceof JFrame frame) {
             frame.setJMenuBar(menus.getBar());
             frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -140,8 +135,7 @@ public final class ReviewApp {
         }
         FileDrop.install(host, this::openDropped);
         FileDrop.install(tabs.getPane(), this::openDropped);
-        title();
-        updateActions();
+        windowDisplay.refreshWindow();
     }
 
     void start(String[] args) throws IOException {
@@ -226,75 +220,15 @@ public final class ReviewApp {
 
     void openSource(ByteSource source, Path path, String label) { files.openSource(source, path, label); }
 
-    private ReviewDocument createDocument(EditSession session, String label, int width, Charset charset) {
-        HexGrid grid = new HexGrid(session, width, charset, () -> refresh(session));
-        // JTable keeps Ctrl+Tab as its own traversal keys and would consume them before tab order.
-        ReviewWindowKeys.reserveCtrlTab(grid);
-        FileDrop.install(grid, this::openDropped);
-        FileDrop.install(grid.rowHeader(), this::openDropped);
-        grid.edits().setNotice(this::showPasteNotice);
-        grid.setColumnNamePrompter((column, currentName) -> layoutDialogs.editColumnName(column + 1, currentName));
-        grid.setFonts(settings.fonts());
-        grid.applyDisplay(settings.display());
-        grid.getSelectionModel().addListSelectionListener(e -> updateActions());
-        grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions());
-        JScrollPane scroll = new JScrollPane(grid);
-        scroll.setRowHeaderView(grid.rowHeader());
-        theme.colorTab(grid, scroll);
-        return new ReviewDocument(session, grid, scroll, label);
-    }
-
-    private void reflectSavedLayout() {
-        updateActions();
-        controls.reflect();
-    }
-
     void cycle(int direction) { tabs.cycle(direction); }
 
-    private void applySelection() {
-        controls.reflect();
-        title();
-        updateActions();
-        controls.focusGrid();
-    }
+    private void applySelection() { windowDisplay.applySelection(); }
+
+    private void updateActions() { windowDisplay.updateActions(); }
 
     boolean closeAll() { return fileActions.closeAll(); }
 
     private void closeDocument(ReviewDocument doc) { fileActions.closeDocument(doc); }
-
-    private void showPasteNotice(PasteResult result) {
-        String message = result.message();
-        if (message == null) return;
-        dialogs.notice("貼り付け", message, result.kind() == PasteResult.Kind.APPLIED);
-    }
-
-    private void refresh(EditSession session) {
-        List<ReviewDocument> documents = tabs.documents();
-        for (int index = 0; index < documents.size(); index++) {
-            ReviewDocument doc = documents.get(index);
-            if (doc.session != session) continue;
-            tabs.refresh(index);
-            if (doc == tabs.getCurrent()) {
-                title();
-                updateActions();
-            }
-            return;
-        }
-    }
-
-    private void title() {
-        ReviewDocument current = tabs.getCurrent();
-        titleText = current == null ? APP : current.caption() + " — " + APP;
-        if (host instanceof Frame frame) frame.setTitle(titleText);
-    }
-
-    private void updateActions() {
-        HexGrid grid = grid();
-        boolean enabled = grid != null;
-        status.setText(enabled ? grid.positionSummary() : "カーソル —");
-        controls.setPreviewEnabled(enabled);
-        menus.updateActions(enabled, enabled && grid.hasLogicalSelection());
-    }
 
     int tabCount() { return tabs.documents().size(); }
 
@@ -320,7 +254,7 @@ public final class ReviewApp {
 
     String tabTitle(int index) { return tabs.getTabTitle(index); }
 
-    String titleText() { return titleText; }
+    String titleText() { return windowDisplay.titleText(); }
 
     String searchText() { return controls.getSearchText(); }
 
