@@ -23,10 +23,10 @@ class SearchFocusTest {
             file.setLength(30_000_000);
         }
         var frame = new JFrame();
-        var holder = new ReviewApp[1];
+        var holder = new ReviewWindowFixture[1];
         try {
             SwingUtilities.invokeAndWait(() -> {
-                var app = new ReviewApp(frame, new SwingReviewDialogs(frame), new SwingLayoutDialogs(frame),
+                var app = new ReviewWindowFixture(frame, new SwingReviewDialogs(frame), new SwingLayoutDialogs(frame),
                         new SwingGridDisplayDialogs(frame), new Clipboard("test"),
                         jp.recordhex.core.LayoutStore.inMemory());
                 holder[0] = app;

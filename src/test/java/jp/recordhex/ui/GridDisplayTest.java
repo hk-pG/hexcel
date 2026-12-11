@@ -210,10 +210,11 @@ class GridDisplayTest {
                 writes.add(value);
             }
         };
-        ReviewApp[] apps = new ReviewApp[1];
+        ReviewWindowFixture[] apps = new ReviewWindowFixture[1];
         try {
             SwingUtilities.invokeAndWait(() -> {
-                ReviewApp app = new ReviewApp(new JPanel(), dialogs, LayoutDialogs.NONE, dialogs, new Clipboard("d"),
+                ReviewWindowFixture app = new ReviewWindowFixture(new JPanel(), dialogs, LayoutDialogs.NONE, dialogs,
+                        new Clipboard("d"),
                         LayoutStore.inMemory());
                 apps[0] = app;
                 app.configureDisplay(store);

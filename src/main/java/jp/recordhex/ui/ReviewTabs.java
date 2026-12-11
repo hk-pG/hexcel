@@ -31,6 +31,15 @@ final class ReviewTabs {
 
     List<ReviewDocument> documents() { return documentView; }
 
+    HexGrid getGrid() { return current == null ? null : current.grid; }
+
+    Runnable onGrid(Consumer<HexGrid> action) {
+        return () -> {
+            HexGrid grid = getGrid();
+            if (grid != null) action.accept(grid);
+        };
+    }
+
     ReviewDocument getCurrent() { return current; }
 
     int getSelectedIndex() { return pane.getSelectedIndex(); }
