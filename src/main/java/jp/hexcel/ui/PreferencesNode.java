@@ -24,7 +24,7 @@ final class PreferencesNode {
 
         Preferences current = root.node(CURRENT);
         try {
-            values.forEach(current::put);
+            copyMissing(current, values);
             current.flush();
             return current;
         } catch (BackingStoreException | RuntimeException failure) {
@@ -36,5 +36,11 @@ final class PreferencesNode {
             }
             throw failure;
         }
+    }
+
+    static void copyMissing(Preferences current, Map<String, String> values) {
+        values.forEach((key, value) -> {
+            if (current.get(key, null) == null) current.put(key, value);
+        });
     }
 }

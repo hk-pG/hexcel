@@ -1,5 +1,6 @@
 package jp.hexcel.ui;
 
+import java.util.Map;
 import java.util.UUID;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
@@ -55,6 +56,19 @@ class PreferencesNodeTest {
         assertEquals("dark", legacy.get("theme", null));
         assertEquals("height=manual:32", legacy.get("gridDisplay", null));
         assertEquals("legacy", legacy.get("extra", null));
+    }
+
+    @Test
+    void keepsValuesWrittenAfterTheInitialNodeCheck() throws BackingStoreException {
+        assertFalse(root.nodeExists("jp/hexcel/ui"));
+        Map<String, String> legacyValues = Map.of("theme", "dark", "gridDisplay", "height=manual:32");
+        Preferences current = root.node("jp/hexcel/ui");
+        current.put("theme", "light");
+
+        PreferencesNode.copyMissing(current, legacyValues);
+
+        assertEquals("light", current.get("theme", null));
+        assertEquals("height=manual:32", current.get("gridDisplay", null));
     }
 
     @Test
