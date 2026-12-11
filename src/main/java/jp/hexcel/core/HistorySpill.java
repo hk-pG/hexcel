@@ -22,7 +22,7 @@ final class HistorySpill implements AutoCloseable {
     long store(byte[] payload) throws IOException {
         if (directory == null) {
             directory = preferred == null
-                    ? Files.createTempDirectory("record-hex-history-")
+                    ? Files.createTempDirectory("hexcel-history-")
                     : Files.createDirectories(preferred);
         }
         long id = nextId + 1;

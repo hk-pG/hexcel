@@ -1,5 +1,7 @@
 package jp.hexcel.ui;
 
+import java.util.function.Supplier;
+import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 
 /** Per-user grid display setting; injected in tests and independent of saved file layouts. */
@@ -9,10 +11,16 @@ interface GridDisplayStore {
     void write(String value) throws Exception;
 
     static GridDisplayStore preferences() {
-        return new GridDisplayStore() {
-            private Preferences node() { return Preferences.userRoot().node("/jp/recordhex/ui"); }
+        return preferences(Preferences::userRoot);
+    }
 
-            public String read() { return node().get("gridDisplay", null); }
+    static GridDisplayStore preferences(Supplier<Preferences> root) {
+        return new GridDisplayStore() {
+            private Preferences node() throws BackingStoreException {
+                return PreferencesNode.open(root.get());
+            }
+
+            public String read() throws BackingStoreException { return node().get("gridDisplay", null); }
 
             public void write(String value) throws Exception {
                 SettingsPersistence.write(node(), "gridDisplay", value);

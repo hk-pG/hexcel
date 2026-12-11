@@ -18,6 +18,63 @@ class LayoutStoreTest {
 
     private Path settings() { return dir.resolve("layouts.properties"); }
 
+    @Test
+    void migratesLegacyLayoutsAndNestedFiles() throws IOException {
+        Path legacy = Files.createDirectory(dir.resolve(".record-hex-editor"));
+        Path oldSettings = legacy.resolve("layouts.properties");
+        String contents = """
+                #record-hex-editor layouts; format version 1
+                version=1
+                layout.count=1
+                layout.0.key=legacy.bin
+                layout.0.width=8
+                layout.0.name.0=旧列名
+                """;
+        Files.writeString(oldSettings, contents);
+        Path nested = Files.createDirectories(legacy.resolve("profiles/archive"));
+        Path oldProfile = Files.writeString(nested.resolve("profile"), "saved profile");
+
+        LayoutStore store = LayoutSettingsMigration.open(dir);
+
+        assertEquals(dir.resolve(".hexcel/layouts.properties"), store.file());
+        assertEquals(contents, Files.readString(store.file()));
+        assertEquals(contents, Files.readString(oldSettings));
+        assertEquals("saved profile", Files.readString(dir.resolve(".hexcel/profiles/archive/profile")));
+        assertEquals("saved profile", Files.readString(oldProfile));
+        assertTrue(store.load().problems().isEmpty());
+        assertEquals("旧列名", store.find("legacy.bin").orElseThrow().name(0));
+    }
+
+    @Test
+    void leavesExistingSettingsDirectoriesUntouched() throws IOException {
+        Path current = Files.createDirectory(dir.resolve(".hexcel"));
+        Path legacy = Files.createDirectory(dir.resolve(".record-hex-editor"));
+        Path newSettings = Files.writeString(current.resolve("layouts.properties"), "current");
+        Path oldSettings = Files.writeString(legacy.resolve("layouts.properties"), "legacy");
+        Files.writeString(legacy.resolve("legacy-only"), "legacy");
+
+        assertEquals(newSettings, LayoutSettingsMigration.open(dir).file());
+        assertEquals("current", Files.readString(newSettings));
+        assertEquals("legacy", Files.readString(oldSettings));
+        assertEquals("legacy", Files.readString(legacy.resolve("legacy-only")));
+        assertFalse(Files.exists(current.resolve("legacy-only")));
+    }
+
+    @Test
+    void createsSettingsDirectoryOnlyOnFirstSave() throws IOException {
+        LayoutStore store = LayoutSettingsMigration.open(dir);
+
+        assertEquals(dir.resolve(".hexcel/layouts.properties"), store.file());
+        assertTrue(store.load().layouts().isEmpty());
+        assertTrue(store.load().problems().isEmpty());
+        try (var entries = Files.list(dir)) {
+            assertEquals(0, entries.count());
+        }
+
+        store.saveLayout(new SavedLayout("new.bin", 8, new TreeMap<>()));
+        assertTrue(Files.readString(store.file()).startsWith("#hexcel layouts; format version 2"));
+    }
+
     // ---- round trip ----
 
     @Test
