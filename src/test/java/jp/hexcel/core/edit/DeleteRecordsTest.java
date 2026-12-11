@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import jp.hexcel.core.AtomicReplaceException;
+import jp.hexcel.core.WrapLayout;
 import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

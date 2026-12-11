@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 /**
  * The bytes the user currently sees.

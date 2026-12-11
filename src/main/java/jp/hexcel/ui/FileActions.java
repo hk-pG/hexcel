@@ -1,7 +1,7 @@
 package jp.hexcel.ui;
 
 import jp.hexcel.core.AtomicReplaceException;
-import jp.hexcel.core.EditSession;
+import jp.hexcel.core.edit.EditSession;
 import jp.hexcel.ui.AppDialogs.CloseChoice;
 
 import java.io.IOException;

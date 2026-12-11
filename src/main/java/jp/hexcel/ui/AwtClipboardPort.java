@@ -1,6 +1,6 @@
 package jp.hexcel.ui;
 
-import jp.hexcel.core.ClipboardPort;
+import jp.hexcel.core.edit.ClipboardPort;
 import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;

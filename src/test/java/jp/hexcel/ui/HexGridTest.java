@@ -18,6 +18,7 @@ import java.util.HexFormat;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.*;
 import jp.hexcel.core.*;
+import jp.hexcel.core.edit.*;
 import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;

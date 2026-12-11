@@ -1,6 +1,6 @@
 package jp.hexcel.ui;
 
-import jp.hexcel.core.EditSession;
+import jp.hexcel.core.edit.EditSession;
 import jp.hexcel.ui.GridCellRenderer.CellState;
 import jp.hexcel.ui.GridSearch.PaintHit;
 

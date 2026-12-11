@@ -1,10 +1,11 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import jp.hexcel.core.AtomicFiles;
 
 /**
  * Writes a finished temp file, then replaces the target in one step.

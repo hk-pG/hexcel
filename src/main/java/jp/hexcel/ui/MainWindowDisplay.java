@@ -1,6 +1,6 @@
 package jp.hexcel.ui;
 
-import jp.hexcel.core.EditSession;
+import jp.hexcel.core.edit.EditSession;
 
 import java.awt.BorderLayout;
 import java.awt.Container;

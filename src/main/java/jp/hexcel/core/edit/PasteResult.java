@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 /**
  * Outcome of one TSV paste. {@code row} and {@code column} are 1-based coordinates in the pasted text.

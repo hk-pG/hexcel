@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 /** Provides text clipboard access for an editing session. */
 public interface ClipboardPort {

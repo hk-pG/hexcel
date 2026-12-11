@@ -5,7 +5,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.concurrent.CancellationException;
-import jp.hexcel.core.ByteSource;
+import jp.hexcel.core.edit.ByteSource;
 import jp.hexcel.core.layout.LayoutExport;
 import jp.hexcel.core.layout.LayoutField;
 import jp.hexcel.core.layout.SavedLayout;

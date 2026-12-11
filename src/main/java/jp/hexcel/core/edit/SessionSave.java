@@ -1,9 +1,10 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
+import jp.hexcel.core.AtomicReplaceException;
 
 /** Coordinates one atomic save and the channels it uses. The session installs the new baseline. */
 final class SessionSave {

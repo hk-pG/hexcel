@@ -1,10 +1,12 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Objects;
+import jp.hexcel.core.AtomicReplaceException;
+import jp.hexcel.core.WrapLayout;
 
 /**
  * The UI issues editing intents here and never receives writable storage.
