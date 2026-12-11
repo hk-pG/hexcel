@@ -129,7 +129,7 @@ class GridFontTest {
             var metal = javax.swing.plaf.metal.MetalLookAndFeel.getCurrentTheme();
             FontDialogs dialogs = new FontDialogs();
             MemoryThemeStore themeStore = new MemoryThemeStore();
-            ReviewApp app = new ReviewApp(new JPanel(), dialogs, new Clipboard("font"),
+            ReviewWindowFixture app = new ReviewWindowFixture(new JPanel(), dialogs, new Clipboard("font"),
                     LayoutStore.inMemory());
             app.configureFonts(new FakeFonts());
             app.configureTheme(themeStore, AppTheme::install);

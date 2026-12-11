@@ -211,7 +211,7 @@ class ThemeTest {
             var laf = UIManager.getLookAndFeel();
             var metal = MetalLookAndFeel.getCurrentTheme();
             Dialogs dialogs = new Dialogs();
-            ReviewApp app = new ReviewApp(new JPanel(), dialogs, new Clipboard("theme-test"));
+            ReviewWindowFixture app = new ReviewWindowFixture(new JPanel(), dialogs, new Clipboard("theme-test"));
             MemoryStore store = new MemoryStore();
             app.configureTheme(store, AppTheme::install);
             try {
@@ -309,7 +309,7 @@ class ThemeTest {
         SwingUtilities.invokeAndWait(() -> {
             var oldFont = UIManager.put("Table.font", new java.awt.Font("Dialog", java.awt.Font.PLAIN, 12));
             var oldHeader = UIManager.put("TableHeader.font", new java.awt.Font("Dialog", java.awt.Font.PLAIN, 12));
-            var app = new ReviewApp(new JPanel(), new Dialogs(), new Clipboard("theme-position"));
+            var app = new ReviewWindowFixture(new JPanel(), new Dialogs(), new Clipboard("theme-position"));
             app.configureTheme(null, theme -> {
                 int size = theme == AppTheme.DARK ? 44 : 12;
                 UIManager.put("Table.font", new java.awt.Font("Dialog", java.awt.Font.PLAIN, size));
@@ -379,7 +379,7 @@ class ThemeTest {
     void failedApplicationRollsBackAndFailedSaveKeepsRunningTheme() throws Exception {
         Dialogs dialogs = new Dialogs();
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = new ReviewApp(new JPanel(), dialogs, new Clipboard("failure"));
+            ReviewWindowFixture app = new ReviewWindowFixture(new JPanel(), dialogs, new Clipboard("failure"));
             MemoryStore store = new MemoryStore();
             List<AppTheme> installed = new ArrayList<>();
             app.configureTheme(store, theme -> {
