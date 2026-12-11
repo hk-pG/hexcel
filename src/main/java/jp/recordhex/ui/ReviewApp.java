@@ -2,10 +2,8 @@ package jp.recordhex.ui;
 
 import jp.recordhex.core.ByteSource;
 import jp.recordhex.core.EditSession;
-import jp.recordhex.core.LayoutLoad;
 import jp.recordhex.core.LayoutStore;
 import jp.recordhex.core.PasteResult;
-import jp.recordhex.core.SavedLayout;
 import jp.recordhex.ui.ReviewFileActions.SaveFile;
 
 import java.awt.*;
@@ -39,8 +37,6 @@ public final class ReviewApp {
     private final ReviewControls controls;
     private final JLabel status = new JLabel("カーソル —");
     private final ReviewTabs tabs;
-    /** Per-user saved layouts; storage is injectable. View-only, independent of data save. */
-    private final LayoutStore layouts;
     private final ReviewTheme theme;
     private final ReviewSettings settings;
 
@@ -105,11 +101,12 @@ public final class ReviewApp {
         this.layoutDialogs = Objects.requireNonNull(layoutDialogs);
         this.gridDisplayDialogs = Objects.requireNonNull(gridDisplayDialogs);
         Objects.requireNonNull(clipboard);
-        this.layouts = Objects.requireNonNull(layouts);
+        ReviewSavedLayouts savedLayouts = new ReviewSavedLayouts(layouts, this.layoutDialogs, this.dialogs,
+                this::reflectSavedLayout);
         settings = new ReviewSettings((title, message) -> this.dialogs.notice(title, message, true));
         tabs = new ReviewTabs(this::applySelection, this::closeDocument);
         fileActions = new ReviewFileActions(tabs, this.dialogs, saveFile, this::refresh);
-        files = new ReviewFiles(tabs, clipboard, this::createDocument, this::applyOpeningLayout);
+        files = new ReviewFiles(tabs, clipboard, this::createDocument, savedLayouts::applyOpeningLayout);
         drop = new ReviewDrop(files, this.dialogs);
         controls = new ReviewControls(this::grid, this::updateActions, this.dialogs::error);
         menus = new ReviewMenus();
@@ -119,7 +116,8 @@ public final class ReviewApp {
                 onGrid(grid -> grid.edits().copy()), onGrid(grid -> grid.edits().paste()), controls::focusSearch,
                 onGrid(grid -> grid.edits().insertRecord()), onGrid(grid -> grid.edits().deleteRecord()),
                 this::updateActions);
-        menus.addLayoutMenu(this::saveLayout, this::applySavedLayout);
+        menus.addLayoutMenu(() -> savedLayouts.saveLayout(tabs.getCurrent()),
+                () -> savedLayouts.chooseAndApply(tabs.getCurrent()));
         menus.addViewMenu(this::switchTheme, this::openGridDisplay);
         ReviewWindowKeys.bindWindowKeys(tabs.getPane(), this::cycle, onGrid(HexGrid::findNext),
                 onGrid(HexGrid::findPrevious),
@@ -246,72 +244,9 @@ public final class ReviewApp {
         return new ReviewDocument(session, grid, scroll, label);
     }
 
-    private void applyOpeningLayout(ReviewDocument doc, Path path) {
-        SavedLayout saved = savedLayoutFor(path);
-        if (saved != null) applySavedLayout(doc, saved);
-    }
-
-    /** Matching saved layout for a newly opened file, or null. Reports store problems. */
-    private SavedLayout savedLayoutFor(Path path) {
-        if (path == null) return null;
-        Path name = path.getFileName();
-        if (name == null || name.toString().isEmpty()) return null;
-        LayoutLoad load = layouts.load();
-        notifyLayoutProblems(load);
-        String key = name.toString();
-        for (SavedLayout layout : load.layouts()) {
-            if (layout.key().equals(key)) return layout;
-        }
-        return null;
-    }
-
-    private void notifyLayoutProblems(LayoutLoad load) {
-        if (load == null || load.problems().isEmpty()) return;
-        dialogs.notice("レイアウト設定", String.join("\n", load.problems()), true);
-    }
-
-    // ---- saved layouts (view-only; never changes data, unsaved state, history, or bindings) ----
-
-    private void saveLayout() {
-        ReviewDocument doc = tabs.getCurrent();
-        if (doc == null) return;
-        Path file = doc.session.file();
-        Path name = file == null ? null : file.getFileName();
-        if (name == null || name.toString().isEmpty()) {
-            dialogs.error("レイアウトを保存", "ファイル名が決まってから保存できます。先にファイルを保存してください。");
-            return;
-        }
-        String key = name.toString();
-        try {
-            SavedLayout layout = new SavedLayout(key, doc.grid.getColumnCount(),
-                    doc.grid.columnNamesSnapshot(), doc.fields);
-            LayoutLoad load = layouts.load();
-            notifyLayoutProblems(load);
-            boolean exists = load.layouts().stream().anyMatch(l -> l.key().equals(key));
-            if (exists && !layoutDialogs.confirmLayoutOverwrite(key)) return; // cancelled overwrite keeps old layout
-            layouts.saveLayout(layout);
-        } catch (java.io.IOException | RuntimeException ex) {
-            dialogs.error("レイアウトを保存", ex.toString());
-        }
-    }
-
-    private void applySavedLayout() {
-        ReviewDocument doc = tabs.getCurrent();
-        if (doc == null) return;
-        LayoutLoad load = layouts.load();
-        notifyLayoutProblems(load);
-        SavedLayout chosen = layoutDialogs.chooseSavedLayout(load.layouts());
-        if (chosen == null) return; // cancelled; saved settings untouched
-        applySavedLayout(doc, chosen);
-    }
-
-    /** Applies a saved layout to {@code doc}: record length, column names, and export fields together. Does not save. */
-    private void applySavedLayout(ReviewDocument doc, SavedLayout saved) {
-        doc.grid.applyLayout(saved.width(), saved.names());
-        doc.fields = saved.fields();
+    private void reflectSavedLayout() {
         updateActions();
-        controls.reflect(); // sync the width field and other controls to the applied layout
-        doc.grid.requestFocusInWindow();
+        controls.reflect();
     }
 
     void cycle(int direction) { tabs.cycle(direction); }
