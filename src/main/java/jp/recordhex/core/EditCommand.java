@@ -15,9 +15,9 @@ final class EditCommand {
     private final boolean insertion;
     /** True when this insert's bytes are in the saved baseline and undo removes that source range. */
     private boolean baked;
-    private LogicalBytes.SourceGap sourceGap;
+    private ByteSplices.SourceGap sourceGap;
     /** Range removed by a delete, captured on apply; used to restore on undo. */
-    private LogicalBytes.RemovedRange removed;
+    private ByteSplices.RemovedRange removed;
     /** Where redo places the caret; defaults to {@link #anchor}. Null means unset. */
     private final Long redoAnchor;
 
@@ -80,10 +80,12 @@ final class EditCommand {
      */
     private final class Step {
         private final LogicalBytes bytes;
+        private final ByteSplices splices;
         private final boolean forward;
 
         private Step(LogicalBytes bytes, boolean forward) {
             this.bytes = bytes;
+            this.splices = bytes.splices();
             this.forward = forward;
         }
 
@@ -102,10 +104,10 @@ final class EditCommand {
             long at = buf.getLong();
             long count = buf.getLong();
             if (forward) {
-                removed = bytes.removeRange(at, count);
+                removed = splices.removeRange(at, count, bytes);
             } else {
                 if (removed == null) throw new IllegalStateException("削除の取り消し情報がありません");
-                bytes.restoreRemoved(at, removed);
+                splices.restoreRemoved(at, removed, bytes);
             }
         }
 
@@ -118,29 +120,29 @@ final class EditCommand {
             else if (forward)
                 redoUnsavedInsert(at, count);
             else
-                bytes.removeGap(at, count);
+                splices.removeGap(at, count);
         }
 
         /** A saved insert removes or restores a baseline range. Moved bytes keep their source offsets. */
         private void moveSavedInsert(long at, int count) {
             if (forward) {
                 if (sourceGap == null) throw new IllegalStateException("保存済みの挿入を復元する情報がありません");
-                bytes.restoreSourceGap(at, sourceGap);
+                splices.restoreSourceGap(at, sourceGap);
             } else {
-                sourceGap = bytes.dropSourceGap(at, count);
+                sourceGap = splices.dropSourceGap(at, count);
             }
         }
 
         /** Redo of an insert that was not in the saved file. A hole of the same 0x20 bytes is the baseline. */
         private void redoUnsavedInsert(long at, int count) {
-            LogicalBytes.SourceGap hole = bytes.matchingBaselineHole(at, count);
+            ByteSplices.SourceGap hole = splices.matchingBaselineHole(at, count, bytes.source());
             if (hole != null) {
-                bytes.restoreSourceGap(at, hole);
+                splices.restoreSourceGap(at, hole);
                 baked = true;
                 sourceGap = hole;
                 return;
             }
-            bytes.insertGap(at, count);
+            splices.insertGap(at, count);
         }
 
         private void applyValues(ByteBuffer buf, int count) {
