@@ -23,10 +23,10 @@ import org.junit.jupiter.api.Test;
 
 /** Runs only with {@code -Pmetrics}. The class name is outside Surefire's default patterns. */
 class ArchitectureMetricsCheck {
-    private static final String ROOT = "jp.recordhex";
+    private static final String ROOT = "jp.hexcel";
 
     @Test
-    void slicesUnderJpRecordhexAreFreeOfCycles() {
+    void slicesUnderJpHexcelAreFreeOfCycles() {
         JavaClasses classes = productionClasses();
         assertFalse(classes.isEmpty(), "imported no production classes");
         SlicesRuleDefinition.slices()

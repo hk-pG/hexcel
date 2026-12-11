@@ -10,7 +10,7 @@
       <change afterPath="$PROJECT_DIR$/.idea/jarRepositories.xml" afterDir="false" />
       <change afterPath="$PROJECT_DIR$/.idea/misc.xml" afterDir="false" />
       <change afterPath="$PROJECT_DIR$/.idea/vcs.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/test/java/jp/recordhex/ui/HexGridInputFrameTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/test/java/jp/recordhex/ui/HexGridInputFrameTest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/test/java/jp/hexcel/ui/HexGridInputFrameTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/test/java/jp/hexcel/ui/HexGridInputFrameTest.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -101,7 +101,7 @@
     &quot;JUnit.HexGridInputFrameTest.executor&quot;: &quot;Run&quot;,
     &quot;JUnit.HexGridInputFrameTest.previewFitsDifferentFontsAndKeepsTextInBothInputBands.executor&quot;: &quot;Run&quot;,
     &quot;JUnit.java (record-hex-editor 内).executor&quot;: &quot;Run&quot;,
-    &quot;JUnit.recordhex (record-hex-editor 内).executor&quot;: &quot;Run&quot;,
+    &quot;JUnit.hexcel (hexcel 内).executor&quot;: &quot;Run&quot;,
     &quot;Maven.record-hex-editor [install].executor&quot;: &quot;Run&quot;,
     &quot;Maven.record-hex-editor [test].executor&quot;: &quot;Run&quot;,
     &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
@@ -130,12 +130,12 @@
       <module name="record-hex-editor" />
       <extension name="coverage">
         <pattern>
-          <option name="PATTERN" value="jp.recordhex.ui.*" />
+          <option name="PATTERN" value="jp.hexcel.ui.*" />
           <option name="ENABLED" value="true" />
         </pattern>
       </extension>
-      <option name="PACKAGE_NAME" value="jp.recordhex.ui" />
-      <option name="MAIN_CLASS_NAME" value="jp.recordhex.ui.HexGridInputFrameTest" />
+      <option name="PACKAGE_NAME" value="jp.hexcel.ui" />
+      <option name="MAIN_CLASS_NAME" value="jp.hexcel.ui.HexGridInputFrameTest" />
       <option name="METHOD_NAME" value="previewFitsDifferentFontsAndKeepsTextInBothInputBands" />
       <option name="TEST_OBJECT" value="method" />
       <method v="2">
@@ -150,12 +150,12 @@
         <option name="Make" enabled="true" />
       </method>
     </configuration>
-    <configuration name="recordhex (record-hex-editor 内)" type="JUnit" factoryName="JUnit" temporary="true" nameIsGenerated="true">
+    <configuration name="hexcel (hexcel 内)" type="JUnit" factoryName="JUnit" temporary="true" nameIsGenerated="true">
       <module name="record-hex-editor" />
       <option name="MAIN_CLASS_NAME" value="" />
       <option name="METHOD_NAME" value="" />
       <option name="TEST_OBJECT" value="directory" />
-      <dir value="$PROJECT_DIR$/src/test/java/jp/recordhex" />
+      <dir value="$PROJECT_DIR$/src/test/java/jp/hexcel" />
       <method v="2">
         <option name="Make" enabled="true" />
       </method>
@@ -169,13 +169,13 @@
     <list>
       <item itemvalue="JUnit.java (record-hex-editor 内)" />
       <item itemvalue="JUnit.HexGridInputFrameTest.previewFitsDifferentFontsAndKeepsTextInBothInputBands" />
-      <item itemvalue="JUnit.recordhex (record-hex-editor 内)" />
+      <item itemvalue="JUnit.hexcel (hexcel 内)" />
     </list>
     <recent_temporary>
       <list>
         <item itemvalue="JUnit.java (record-hex-editor 内)" />
         <item itemvalue="JUnit.HexGridInputFrameTest.previewFitsDifferentFontsAndKeepsTextInBothInputBands" />
-        <item itemvalue="JUnit.recordhex (record-hex-editor 内)" />
+        <item itemvalue="JUnit.hexcel (hexcel 内)" />
       </list>
     </recent_temporary>
   </component>

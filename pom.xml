@@ -1,7 +1,7 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>jp.recordhex</groupId>
-  <artifactId>record-hex-editor</artifactId>
+  <groupId>jp.hexcel</groupId>
+  <artifactId>hexcel</artifactId>
   <version>0.2.0</version>
   <name>Hexcel</name>
   <properties>
@@ -44,7 +44,7 @@
         <artifactId>maven-jar-plugin</artifactId>
         <version>3.4.2</version>
         <configuration>
-          <archive><manifest><mainClass>jp.recordhex.ui.ReviewApp</mainClass></manifest></archive>
+          <archive><manifest><mainClass>jp.hexcel.ui.ReviewApp</mainClass></manifest></archive>
         </configuration>
       </plugin>
     </plugins>
@@ -190,7 +190,7 @@
               </systemPropertyVariables>
               <!-- Check class names do not match *Test, so mvn -o test ignores them even without clean. -->
               <includes>
-                <include>jp/recordhex/nonfunctional/*Check.java</include>
+                <include>jp/hexcel/nonfunctional/*Check.java</include>
               </includes>
             </configuration>
           </plugin>
