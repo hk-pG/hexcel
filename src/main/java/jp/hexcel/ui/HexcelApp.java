@@ -26,7 +26,7 @@ public final class HexcelApp {
             JFrame frame = new JFrame();
             Clipboard board = Toolkit.getDefaultToolkit().getSystemClipboard();
             MainWindow window = new MainWindow(frame, new SwingAppDialogs(frame), new SwingLayoutDialogs(frame),
-                    new SwingGridDisplayDialogs(frame), board, EditSession::save, LayoutStore.defaultLocation(), theme);
+                    GridDisplayDialogs.swing(frame), board, EditSession::save, LayoutStore.defaultLocation(), theme);
             window.getViewActions().initializeSettings(themeStore, displayStore, display);
             window.start(args);
             frame.setVisible(true);

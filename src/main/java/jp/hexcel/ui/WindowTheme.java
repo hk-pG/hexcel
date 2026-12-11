@@ -63,7 +63,7 @@ final class WindowTheme {
         installer.install(next);
         current = next;
         for (Tab tab : tabs)
-            tab.grid().viewState().beginThemeUpdate();
+            tab.grid().controls().beginThemeUpdate();
         for (Window window : Window.getWindows())
             SwingUtilities.updateComponentTreeUI(window);
         SwingUtilities.updateComponentTreeUI(host);
@@ -71,7 +71,7 @@ final class WindowTheme {
         host.validate();
         for (Tab tab : tabs) {
             colorTab(tab.grid(), tab.scroll());
-            tab.grid().finishThemeUpdate();
+            tab.grid().controls().finishThemeUpdate();
         }
         host.revalidate();
         host.repaint();
