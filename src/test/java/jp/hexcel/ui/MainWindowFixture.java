@@ -20,11 +20,11 @@ final class MainWindowFixture {
     private final AppMenus menus;
 
     MainWindowFixture(Container host, AppDialogs dialogs, Clipboard clipboard) {
-        this(host, dialogs, clipboard, EditSession::save, LayoutStore.defaultLocation());
+        this(host, dialogs, clipboard, EditSession::save, LayoutStore.inMemory());
     }
 
     MainWindowFixture(Container host, AppDialogs dialogs, Clipboard clipboard, SaveFile saveFile) {
-        this(host, dialogs, clipboard, saveFile, LayoutStore.defaultLocation());
+        this(host, dialogs, clipboard, saveFile, LayoutStore.inMemory());
     }
 
     MainWindowFixture(Container host, AppDialogs dialogs, Clipboard clipboard, LayoutStore layouts) {

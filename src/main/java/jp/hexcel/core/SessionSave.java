@@ -27,7 +27,7 @@ final class SessionSave {
         Path replaced = Files.isSymbolicLink(userPath) ? userPath.toRealPath() : userPath;
         Path dir = replaced.getParent();
         if (dir == null) throw new IOException("保存先のディレクトリがありません");
-        Path temp = Files.createTempFile(dir, ".record-hex-", ".tmp");
+        Path temp = Files.createTempFile(dir, ".hexcel-", ".tmp");
         try {
             io.write(temp, bytes);
             io.preservePermissions(temp, replaced, boundPath);

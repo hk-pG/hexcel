@@ -36,20 +36,28 @@ public class LayoutStore {
     public static final int FORMAT_VERSION = 2;
 
     /** Default per-user settings location. */
-    public static final String SETTINGS_DIRECTORY = ".record-hex-editor";
+    public static final String SETTINGS_DIRECTORY = ".hexcel";
+    static final String LEGACY_SETTINGS_DIRECTORY = ".record-hex-editor";
     public static final String SETTINGS_FILE = "layouts.properties";
 
     private final Path file;
+    private final String migrationProblem;
     private final List<SavedLayout> memory;
 
     /** File-backed store at {@code file}. */
     public LayoutStore(Path file) {
+        this(file, null);
+    }
+
+    LayoutStore(Path file, String migrationProblem) {
         this.file = Objects.requireNonNull(file, "file");
+        this.migrationProblem = migrationProblem;
         this.memory = null;
     }
 
     private LayoutStore() {
         this.file = null;
+        this.migrationProblem = null;
         this.memory = new ArrayList<>();
     }
 
@@ -61,10 +69,7 @@ public class LayoutStore {
     /** Per-user settings file under {@code user.home}. */
     public static LayoutStore defaultLocation() {
         String home = System.getProperty("user.home");
-        Path base = (home == null || home.isBlank())
-                ? Path.of(SETTINGS_DIRECTORY)
-                : Path.of(home, SETTINGS_DIRECTORY);
-        return new LayoutStore(base.resolve(SETTINGS_FILE));
+        return LayoutSettingsMigration.open(Path.of(home == null || home.isBlank() ? "." : home));
     }
 
     /** Settings file path, or null for an in-memory store. */
@@ -72,6 +77,7 @@ public class LayoutStore {
 
     /** Reads everything currently stored; never throws. */
     public synchronized LayoutLoad load() {
+        if (migrationProblem != null) return new LayoutLoad(List.of(), List.of(migrationProblem));
         if (memory != null) return new LayoutLoad(List.copyOf(memory), List.of());
         try {
             return LayoutPropertiesReader.read(file);
@@ -150,7 +156,7 @@ public class LayoutStore {
         Properties props = LayoutProperties.write(layouts);
         // store(Writer) with UTF-8: real UTF-8 file, Unicode names round-trip, separators escaped.
         java.io.StringWriter text = new java.io.StringWriter();
-        props.store(text, "record-hex-editor layouts; format version " + FORMAT_VERSION);
+        props.store(text, "hexcel layouts; format version " + FORMAT_VERSION);
         byte[] data = text.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         try (FileChannel channel = FileChannel.open(temp,
                 StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
