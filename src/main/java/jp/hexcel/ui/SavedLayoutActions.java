@@ -1,8 +1,8 @@
 package jp.hexcel.ui;
 
-import jp.hexcel.core.LayoutLoad;
-import jp.hexcel.core.LayoutStore;
-import jp.hexcel.core.SavedLayout;
+import jp.hexcel.core.layout.LayoutLoad;
+import jp.hexcel.core.layout.LayoutStore;
+import jp.hexcel.core.layout.SavedLayout;
 
 import java.io.IOException;
 import java.nio.file.Path;

@@ -6,9 +6,9 @@ import java.util.List;
 import java.util.TreeMap;
 import java.util.concurrent.CancellationException;
 import jp.hexcel.core.ByteSource;
-import jp.hexcel.core.LayoutExport;
-import jp.hexcel.core.LayoutField;
-import jp.hexcel.core.SavedLayout;
+import jp.hexcel.core.layout.LayoutExport;
+import jp.hexcel.core.layout.LayoutField;
+import jp.hexcel.core.layout.SavedLayout;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**

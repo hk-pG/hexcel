@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.layout;
 
 import java.util.List;
 import java.util.Properties;

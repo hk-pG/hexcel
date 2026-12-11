@@ -13,7 +13,7 @@ import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
-import jp.hexcel.core.LayoutStore;
+import jp.hexcel.core.layout.LayoutStore;
 import jp.hexcel.ui.AppDialogs.CloseChoice;
 import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;

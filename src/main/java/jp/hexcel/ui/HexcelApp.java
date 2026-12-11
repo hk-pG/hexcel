@@ -1,7 +1,7 @@
 package jp.hexcel.ui;
 
 import jp.hexcel.core.EditSession;
-import jp.hexcel.core.LayoutStore;
+import jp.hexcel.core.layout.LayoutStore;
 
 import java.awt.Toolkit;
 import java.awt.datatransfer.Clipboard;

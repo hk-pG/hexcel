@@ -1,10 +1,11 @@
-package jp.hexcel.core;
+package jp.hexcel.core.layout;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import jp.hexcel.core.WrapLayout;
 
 /**
  * One saved per-file layout: a record length, per-column names, and export fields.

@@ -1,7 +1,7 @@
-package jp.hexcel.core;
+package jp.hexcel.core.layout;
 
-import static jp.hexcel.core.LayoutProperties.COUNT_KEY;
-import static jp.hexcel.core.LayoutProperties.VERSION_KEY;
+import static jp.hexcel.core.layout.LayoutProperties.COUNT_KEY;
+import static jp.hexcel.core.layout.LayoutProperties.VERSION_KEY;
 
 import java.io.IOException;
 import java.io.Reader;

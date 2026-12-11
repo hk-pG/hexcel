@@ -153,7 +153,7 @@ class HexcelAppTest {
         MainWindowFixture[] holder = new MainWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
             MainWindowFixture app = new MainWindowFixture(host, dialogs, new Clipboard("tabs"),
-                    jp.hexcel.core.LayoutStore.inMemory());
+                    jp.hexcel.core.layout.LayoutStore.inMemory());
             holder[0] = app;
             try {
                 for (Path file : files)
@@ -1131,7 +1131,7 @@ class HexcelAppTest {
 
     private static MainWindowFixture app(ScriptDialogs dialogs) {
         return new MainWindowFixture(new JPanel(), dialogs, new Clipboard("tabs"),
-                jp.hexcel.core.LayoutStore.inMemory());
+                jp.hexcel.core.layout.LayoutStore.inMemory());
     }
 
     private static byte[] bytesOf(jp.hexcel.core.EditSession session) {
