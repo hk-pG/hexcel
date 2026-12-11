@@ -11,13 +11,11 @@ import jp.recordhex.ui.GridViewState.Selection;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.FocusEvent;
 import java.awt.event.InputMethodEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
-import java.awt.im.InputContext;
 import java.awt.im.InputMethodRequests;
 import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
@@ -40,70 +38,8 @@ final class HexGrid extends JTable {
     private final GridInput input;
     private final GridEdits edits;
     private GridMetrics metrics;
-    private final GridScrolling scrolling = new GridScrolling(new GridScrolling.Host() {
-        @Override
-        public RowWindow window() { return window; }
-
-        @Override
-        public JViewport viewport() { return enclosingViewport(); }
-
-        @Override
-        public JScrollPane scrollPane() { return enclosingScrollPane(); }
-
-        @Override
-        public int rowHeight() { return getRowHeight(); }
-
-        @Override
-        public int height() { return getHeight(); }
-
-        @Override
-        public int preferredHeight() { return getPreferredSize().height; }
-
-        @Override
-        public boolean updatingTheme() { return viewState.isUpdatingTheme(); }
-
-        @Override
-        public void slide(long rows) { HexGrid.this.slide(rows); }
-    });
-    private final GridViewState viewState = new GridViewState(new GridViewState.Host() {
-        @Override
-        public RowWindow window() { return window; }
-
-        @Override
-        public ListSelectionModel getRowSelection() { return getSelectionModel(); }
-
-        @Override
-        public ListSelectionModel getColumnSelection() { return getColumnModel().getSelectionModel(); }
-
-        @Override
-        public JViewport viewport() { return enclosingViewport(); }
-
-        @Override
-        public JScrollPane scrollPane() { return enclosingScrollPane(); }
-
-        @Override
-        public Dimension getPreferredSize() { return HexGrid.this.getPreferredSize(); }
-
-        @Override
-        public int getRowHeight() { return HexGrid.this.getRowHeight(); }
-
-        @Override
-        public int getColumnCount() { return HexGrid.this.getColumnCount(); }
-
-        @Override
-        public int rowAt(Point point) { return rowAtPoint(point); }
-
-        @Override
-        public int columnAt(Point point) { return columnAtPoint(point); }
-
-        @Override
-        public Rectangle cellBounds(int row, int column) { return getCellRect(row, column, true); }
-
-        @Override
-        public void scrollWindowForRestore(long rows) {
-            if (window.scrollBy(rows) != 0) ((AbstractTableModel) getModel()).fireTableDataChanged();
-        }
-    }, scrolling);
+    private final GridScrolling scrolling = new GridScrolling(new GridScrollingHost(this));
+    private final GridViewState viewState = new GridViewState(new GridViewStateHost(this), scrolling);
     private final GridSearch search;
     private final GridColumnNames columnNames = new GridColumnNames();
     private final GridColumnHeader defaultColumnHeader;
@@ -117,6 +53,10 @@ final class HexGrid extends JTable {
     GridDisplay display() { return display; }
 
     GridMetrics metrics() { return metrics; }
+
+    WrapLayout wrapLayout() { return layout; }
+
+    RowWindow rowWindow() { return window; }
 
     /** Font catalog used to resolve the configured family; injected in tests. */
     void setFonts(GridFonts fonts) {
@@ -140,6 +80,8 @@ final class HexGrid extends JTable {
     private static void requireEdt() {
         if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Grid requires EDT");
     }
+
+    boolean isUpdatingTheme() { return viewState.isUpdatingTheme(); }
 
     void beginThemeUpdate() { viewState.beginThemeUpdate(); }
 
@@ -257,76 +199,8 @@ final class HexGrid extends JTable {
         preview = new GridPreview(session);
         search = new GridSearch(session, () -> layout == null ? 0 : layout.width(), this::reveal, this::repaint);
         this.charset = Objects.requireNonNull(charset);
-        input = new GridInput(session, new GridInput.Host() {
-            @Override
-            public long selectedIndex() { return HexGrid.this.selectedIndex(); }
-
-            @Override
-            public int recordWidth() { return layout.width(); }
-
-            @Override
-            public Charset charset() { return HexGrid.this.charset(); }
-
-            @Override
-            public GridInput.CaretGeometry caretGeometry(long index) {
-                int row = window.view(layout.row(index));
-                if (row < 0) return null;
-                Rectangle cell = getCellRect(row, layout.column(index), false);
-                return new GridInput.CaretGeometry(metrics, metrics.previewBand(cell, true));
-            }
-
-            @Override
-            public Point screenOrigin() { return isShowing() ? getLocationOnScreen() : null; }
-
-            @Override
-            public void endComposition() {
-                InputContext context = getInputContext();
-                if (context != null) context.endComposition();
-            }
-
-            @Override
-            public void reveal(long index) { HexGrid.this.reveal(index); }
-
-            @Override
-            public void repaint() { HexGrid.this.repaint(); }
-
-            @Override
-            public void invalidatePreview() { preview.invalidate(); }
-
-            @Override
-            public void dataChanged() { onChange.run(); }
-        });
-        edits = new GridEdits(session, new GridEdits.Host() {
-            @Override
-            public Selection selection() { return HexGrid.this.selection(); }
-
-            @Override
-            public int recordWidth() { return layout.width(); }
-
-            @Override
-            public void cancelInput() { HexGrid.this.cancelInput(); }
-
-            @Override
-            public void invalidatePreview() { preview.invalidate(); }
-
-            @Override
-            public void resetSearchMatches() { search.resetMatches(); }
-
-            @Override
-            public void adoptSize() { HexGrid.this.adoptSize(); }
-
-            @Override
-            public void clearLogicalSelection() {
-                viewState.getSelectionState().clearOffscreenCaret();
-                HexGrid.this.clearSelection();
-            }
-
-            @Override
-            public void reveal(long index) { HexGrid.this.reveal(index); }
-
-            @Override
-            public void repaint() { HexGrid.this.repaint(); }
-        }, onChange);
+        input = new GridInput(session, new GridInputHost(this, preview, onChange));
+        edits = new GridEdits(session, new GridEditsHost(this, preview, search), onChange);
         enableInputMethods(true);
         enableEvents(java.awt.AWTEvent.INPUT_METHOD_EVENT_MASK);
         setAutoResizeMode(AUTO_RESIZE_OFF);
@@ -597,7 +471,7 @@ final class HexGrid extends JTable {
         return position + "   |   " + selectionSummary(size, cursor) + String.format("   |   ファイル %,d バイト", size);
     }
 
-    private Selection selection() { return viewState.getSelectionState().capture(); }
+    Selection selection() { return viewState.getSelectionState().capture(); }
 
     private String selectionSummary(long size, long cursor) {
         Selection selected = selection();
@@ -653,7 +527,7 @@ final class HexGrid extends JTable {
     }
 
     /** Keeps the caret on the same logical byte while the display range moves by {@code rows}. */
-    private void slide(long rows) {
+    void slide(long rows) {
         Selection selected = selection();
         long logicalRow = selected.rows().first();
         int column = (int) Math.max(0, selected.columns().first());
@@ -683,12 +557,12 @@ final class HexGrid extends JTable {
         changeSelection(row, column, false, false);
     }
 
-    private JScrollPane enclosingScrollPane() {
+    JScrollPane enclosingScrollPane() {
         Container parent = SwingUtilities.getAncestorOfClass(JScrollPane.class, this);
         return parent instanceof JScrollPane pane ? pane : null;
     }
 
-    private JViewport enclosingViewport() {
+    JViewport enclosingViewport() {
         Container parent = getParent();
         return parent instanceof JViewport viewport ? viewport : null;
     }
@@ -705,6 +579,11 @@ final class HexGrid extends JTable {
             return Math.max(1, getRowHeight());
         }
         return increment;
+    }
+
+    void clearLogicalSelection() {
+        viewState.getSelectionState().clearOffscreenCaret();
+        clearSelection();
     }
 
     void cancelInput() { input.cancelInput(); }
@@ -732,7 +611,7 @@ final class HexGrid extends JTable {
     }
 
     /** Rebuilds the row window after a splice. Byte positions stay with WrapLayout. */
-    private void adoptSize() {
+    void adoptSize() {
         if (session.size() == laidOutBytes) return;
         window = new RowWindow(recordCount(), metrics.rowHeight());
         // Clear JTable's per-row size cache after changes to the model's row count.
