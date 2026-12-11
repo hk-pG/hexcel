@@ -13,10 +13,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Point;
 import java.awt.Rectangle;
-import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
-import java.awt.event.HierarchyEvent;
-import java.awt.event.InputEvent;
 import java.awt.event.InputMethodEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
@@ -342,40 +339,12 @@ final class HexGrid extends JTable {
         setDefaultRenderer(Object.class, new GridCellRenderer(this::cellState));
         defaultColumnHeader.installMenu();
         rewrap(width);
-        addPropertyChangeListener("font", event -> refreshMetrics(getFont(), metrics.headingFont()));
-        getTableHeader().addPropertyChangeListener("font",
-                event -> refreshMetrics(metrics.dataFont(), getTableHeader().getFont()));
-        getSelectionModel().addListSelectionListener(e -> selectionChanged());
-        getColumnModel().getSelectionModel().addListSelectionListener(e -> selectionChanged());
-        addFocusListener(new FocusAdapter() {
-            public void focusGained(FocusEvent e) { input.focusChanged(true); }
-
-            public void focusLost(FocusEvent e) { input.focusChanged(false); }
-        });
-        for (char digit : "0123456789abcdefABCDEF".toCharArray()) {
-            bind(KeyStroke.getKeyStroke(digit), "hex-" + digit, () -> input(Character.digit(digit, 16)));
-        }
-        bind(KeyStroke.getKeyStroke("ESCAPE"), "cancel-hex", this::escape);
-        bind(KeyStroke.getKeyStroke("ENTER"), "find-next-enter", this::findNext);
-        bind(KeyStroke.getKeyStroke("F3"), "find-next", this::findNext);
-        bind(KeyStroke.getKeyStroke("shift F3"), "find-previous", this::findPrevious);
-        bind(KeyStroke.getKeyStroke("DOWN"), "next-record", () -> moveRow(1));
-        bind(KeyStroke.getKeyStroke("UP"), "previous-record", () -> moveRow(-1));
-        bind(KeyStroke.getKeyStroke("PAGE_DOWN"), "page-next", () -> moveRow(scrolling.pageRows()));
-        bind(KeyStroke.getKeyStroke("PAGE_UP"), "page-previous", () -> moveRow(-scrolling.pageRows()));
-        bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK), "copy-region", edits::copy);
-        bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.CTRL_DOWN_MASK), "paste-region", edits::paste);
-        bind(KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.META_DOWN_MASK), "copy-region-meta", edits::copy);
-        bind(KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.META_DOWN_MASK), "paste-region-meta", edits::paste);
-        // These listeners live with the table. GridViewState detaches its listener on viewport changes.
-        addMouseWheelListener(scrolling::scrollWheel);
-        addHierarchyListener(event -> {
-            if ((event.getChangeFlags() & HierarchyEvent.PARENT_CHANGED) != 0) {
-                viewState.trackViewport();
-                scrolling.installBoundaryScroll();
-            }
-            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) queueViewRestore();
-        });
+        GridEventWiring.registerTableListeners(this, () -> refreshMetrics(getFont(), metrics.headingFont()),
+                () -> refreshMetrics(metrics.dataFont(), getTableHeader().getFont()),
+                this::selectionChanged, input::focusChanged);
+        GridEventWiring.bindKeys(this, this::input, this::escape, this::findNext, this::findPrevious,
+                this::moveRow, scrolling, edits);
+        GridEventWiring.registerScrollListeners(this, scrolling, viewState::trackViewport, this::queueViewRestore);
     }
 
     boolean previewVisible() { return previewVisible; }
@@ -489,13 +458,6 @@ final class HexGrid extends JTable {
             input.getCharacterInput().applyInputMethodText(event);
         event.consume();
         super.processInputMethodEvent(event);
-    }
-
-    private void bind(KeyStroke key, String name, Runnable action) {
-        getInputMap().put(key, name);
-        getActionMap().put(name, new AbstractAction() {
-            public void actionPerformed(java.awt.event.ActionEvent e) { action.run(); }
-        });
     }
 
     void rewrap(int width) {
