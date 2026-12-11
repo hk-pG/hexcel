@@ -1,6 +1,5 @@
 package jp.hexcel.core;
 
-import java.awt.datatransfer.Clipboard;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
@@ -11,6 +10,7 @@ import java.util.List;
 import java.util.TreeMap;
 import java.util.concurrent.CancellationException;
 import jp.hexcel.testing.TestFileLinks;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -145,7 +145,7 @@ class LayoutExportTest {
         Path alias = Files.createLink(dir.resolve("hard-link.tsv"), source);
         Path settings = dir.resolve("layouts.properties");
         var layout = layout(1, text("文字", 0, 1));
-        try (var session = new EditSession(ByteSource.open(source), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.open(source), new MemoryClipboard())) {
             session.bind(source);
             for (Path target : List.of(dir.resolve("./input.bin"), alias, settings)) {
                 assertThrows(IOException.class, () -> LayoutExport.writeSession(session, layout, UTF_8, target,
@@ -171,7 +171,7 @@ class LayoutExportTest {
     @Test
     void sessionExportIncludesEditsAndPreservesUndoAndRedo() throws IOException {
         Path source = Files.writeString(dir.resolve("input.bin"), "A");
-        try (var session = new EditSession(ByteSource.open(source), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.open(source), new MemoryClipboard())) {
             session.bind(source);
             session.overwrite(0, (byte) 'B');
             session.overwrite(0, (byte) 'C');

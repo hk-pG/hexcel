@@ -1,5 +1,6 @@
 package metrics;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -34,6 +35,23 @@ class ArchitectureMetricsCheck {
                 .should()
                 .beFreeOfCycles()
                 .check(classes);
+    }
+
+    @Test
+    void fullPackageNamesAreFreeOfCycles() {
+        SlicesRuleDefinition.slices()
+                .matching(ROOT + ".(**)")
+                .should()
+                .beFreeOfCycles()
+                .check(productionClasses());
+    }
+
+    @Test
+    void coreDoesNotDependOnAwtSwingOrUi() {
+        noClasses()
+                .that().resideInAPackage(ROOT + ".core..")
+                .should().dependOnClassesThat().resideInAnyPackage("java.awt..", "javax.swing..", ROOT + ".ui..")
+                .check(productionClasses());
     }
 
     @Test

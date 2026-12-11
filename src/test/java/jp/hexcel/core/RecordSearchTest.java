@@ -1,9 +1,9 @@
 package jp.hexcel.core;
 
-import java.awt.datatransfer.Clipboard;
 import java.nio.charset.Charset;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -153,7 +153,7 @@ class RecordSearchTest {
                 if (index == at - 1 || index == at || index == at + 1) return 0x2A;
                 return 0;
             }
-        }, new Clipboard("test"))) {
+        }, new MemoryClipboard())) {
             byte[] needle = { 0x2A, 0x2A };
             assertEquals(at, locate(session, 100, needle, 0, session.size(), 10_000, true));
             assertEquals(at, locate(session, 100, needle, at - 1, session.size(), 1, true));
@@ -175,7 +175,7 @@ class RecordSearchTest {
                 reads.incrementAndGet();
                 return index == size - 1 ? (byte) 0x5A : 0;
             }
-        }, new Clipboard("test"))) {
+        }, new MemoryClipboard())) {
             AtomicBoolean stop = new AtomicBoolean();
             var step = RecordSearch.forward(session, 64, new byte[] { 0x5A }, 0, size, 1_000_000,
                     null, () -> {
@@ -203,7 +203,7 @@ class RecordSearchTest {
             public long size() { return size; }
 
             public byte get(long index) { return 0x11; }
-        }, new Clipboard("test"))) {
+        }, new MemoryClipboard())) {
             byte[] needle = { 0x11 };
             assertEquals(0, locate(session, width, needle, 0, size, 3, true));
             assertEquals(1, locate(session, width, needle, 1, size, 3, true));
@@ -237,6 +237,6 @@ class RecordSearchTest {
     }
 
     private static EditSession session(byte[] data) {
-        return new EditSession(ByteSource.of(data), new Clipboard("test"));
+        return new EditSession(ByteSource.of(data), new MemoryClipboard());
     }
 }

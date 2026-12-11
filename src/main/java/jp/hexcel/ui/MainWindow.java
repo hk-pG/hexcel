@@ -40,7 +40,8 @@ final class MainWindow {
         windowDisplay = new MainWindowDisplay(host, tabs, controls, menus);
         SavedLayoutActions savedLayouts = new SavedLayoutActions(layouts, layoutDialogs, dialogs,
                 windowDisplay::reflectSavedLayout);
-        files = new MainWindowFiles(tabs, dialogs, clipboard, saveFile, layoutDialogs, savedLayouts, settings, theme,
+        files = new MainWindowFiles(tabs, dialogs, new AwtClipboardPort(clipboard), saveFile, layoutDialogs,
+                savedLayouts, settings, theme,
                 windowDisplay);
         bindActions(savedLayouts);
         windowHost.install(controls, tabs, menus, windowDisplay, files::closeAll, files::openDropped);

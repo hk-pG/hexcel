@@ -1,6 +1,5 @@
 package jp.hexcel.core;
 
-import java.awt.datatransfer.Clipboard;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
@@ -33,12 +32,12 @@ public final class EditSession implements AutoCloseable {
     private final EditHistory history;
     private long revision;
 
-    public EditSession(ByteSource source, Clipboard clipboard) {
+    public EditSession(ByteSource source, ClipboardPort clipboard) {
         this(source, clipboard, EditHistory.MEMORY_BUDGET, EditHistory.INLINE_LIMIT, null);
     }
 
     /** @param spillDirectory temp history location; null creates one on the first spill. */
-    EditSession(ByteSource source, Clipboard clipboard, long memoryBudget, int inlineLimit, Path spillDirectory) {
+    EditSession(ByteSource source, ClipboardPort clipboard, long memoryBudget, int inlineLimit, Path spillDirectory) {
         this.source = Objects.requireNonNull(source);
         this.clipboard = new SessionClipboard(clipboard, this::size, this::get, this::edit);
         this.bytes = new LogicalBytes(source);

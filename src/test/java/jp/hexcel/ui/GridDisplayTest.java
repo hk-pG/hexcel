@@ -15,6 +15,7 @@ import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
 import jp.hexcel.core.LayoutStore;
 import jp.hexcel.ui.AppDialogs.CloseChoice;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 
 /** Grid display settings: band height, square hex cells, shared column width, persistence. */
@@ -80,7 +81,7 @@ class GridDisplayTest {
     void manualHeightStacksTwoBandsAndKeepsHexCellsSquare() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             try {
-                try (EditSession session = new EditSession(ByteSource.of(new byte[64]), new Clipboard("d"))) {
+                try (EditSession session = new EditSession(ByteSource.of(new byte[64]), new MemoryClipboard())) {
                     HexGrid grid = new HexGrid(session, 8, () -> {
                     });
                     int autoBand = grid.geometry().getMetrics().bandHeight();
@@ -117,7 +118,7 @@ class GridDisplayTest {
     void manualHeightBelowMinimumAppliesTheMinimum() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             try {
-                try (EditSession session = new EditSession(ByteSource.of(new byte[16]), new Clipboard("d"))) {
+                try (EditSession session = new EditSession(ByteSource.of(new byte[16]), new MemoryClipboard())) {
                     HexGrid grid = new HexGrid(session, 4, () -> {
                     });
                     int floor = grid.geometry().getMetrics().minBandHeight();
@@ -139,7 +140,7 @@ class GridDisplayTest {
             for (int i = 0; i < data.length; i++)
                 data[i] = (byte) i;
             try {
-                try (EditSession session = new EditSession(ByteSource.of(data), new Clipboard("d"))) {
+                try (EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard())) {
                     HexGrid grid = new HexGrid(session, 16, () -> {
                     });
                     JScrollPane scroll = new JScrollPane(grid);
@@ -270,7 +271,7 @@ class GridDisplayTest {
                 public long size() { return length; }
 
                 public byte get(long index) { return 0; }
-            }, new Clipboard("long"))) {
+            }, new MemoryClipboard())) {
                 HexGrid grid = new HexGrid(session, 1, () -> {
                 });
                 JScrollPane pane = new JScrollPane(grid);
@@ -373,7 +374,7 @@ class GridDisplayTest {
         SwingUtilities.invokeAndWait(() -> {
             int width = 16;
             int length = width * 100 + 3;
-            try (EditSession session = new EditSession(ByteSource.of(new byte[length]), new Clipboard("tail"))) {
+            try (EditSession session = new EditSession(ByteSource.of(new byte[length]), new MemoryClipboard())) {
                 HexGrid grid = new HexGrid(session, width, () -> {
                 });
                 JScrollPane pane = new JScrollPane(grid);

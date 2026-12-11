@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.Random;
 import java.util.stream.Stream;
 import jp.hexcel.testing.TestFileLinks;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -38,7 +39,7 @@ class SaveTest {
         Path loose = Files.createFile(dir.resolve("loose"));
         Files.setPosixFilePermissions(loose, destinationMode);
         try (var session = new EditSession(ByteSource.of(new byte[] { 1 }),
-                new java.awt.datatransfer.Clipboard("test"))) {
+                new MemoryClipboard())) {
             session.overwrite(0, (byte) 2);
             session.save(loose);
         }
@@ -368,7 +369,7 @@ class SaveTest {
     void spilledHistorySurvivesSave(@TempDir Path temp) throws Exception {
         Path spill = temp.resolve("history");
         Path path = Files.write(temp.resolve("a.bin"), new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
-        try (var session = new EditSession(ByteSource.open(path), new java.awt.datatransfer.Clipboard("test"),
+        try (var session = new EditSession(ByteSource.open(path), new MemoryClipboard(),
                 0, Integer.MAX_VALUE, spill)) {
             session.bind(path);
             session.overwrite(6, (byte) 0x2a);
@@ -443,7 +444,7 @@ class SaveTest {
 
             public void close() throws IOException { throw new IOException("close"); }
         };
-        try (var session = new EditSession(closing, new java.awt.datatransfer.Clipboard("test"))) {
+        try (var session = new EditSession(closing, new MemoryClipboard())) {
             session.bind(source);
             session.overwrite(0, (byte) 9);
             session.save(other);
@@ -789,7 +790,7 @@ class SaveTest {
     }
 
     private static EditSession open(Path path) throws IOException {
-        var session = new EditSession(ByteSource.open(path), new java.awt.datatransfer.Clipboard("test"));
+        var session = new EditSession(ByteSource.open(path), new MemoryClipboard());
         session.bind(path);
         return session;
     }

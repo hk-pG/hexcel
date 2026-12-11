@@ -82,7 +82,9 @@ W を変更する際は、`GridGeometry.rewrap` が旧 `WrapLayout` で選択中
 
 [SessionClipboard](../src/main/java/jp/hexcel/core/SessionClipboard.java) が単一バイトの大文字2桁コピー、矩形TSVのコピーと貼り付け、文字の確定を担当する。矩形コピーは `TsvCopy` で空きセルを空欄にし、行を LF で区切って末尾改行を付けずにクリップボードへ渡す。貼り付けは文字列を取得してから `TsvPaste` で検証する。クリップボードが利用できない場合はテキストなしを返す。貼り付けの結果は [PasteResult](../src/main/java/jp/hexcel/core/PasteResult.java) が、適用・不正なセル・文字列なしの区別と、不正なセルの1始まりの行・列、右端と末尾の切り捨ての有無で返す。画面に出す日本語の文言も `PasteResult` が作り、通知が不要なときは `null` を返す。
 
-`EditSession` は公開入口と論理バイト列・履歴・リビジョンを持つ。`SessionClipboard` には注入されたクリップボードと、サイズ取得・1バイト読み取り・一括編集のコールバックを渡す。読み取りは操作時の論理バイト列を参照するため、保存で読み取り元が切り替わった後も現在値を使う。確定する変更は `EditSession.edit` が適用し、その成功後にリビジョンを進める。
+`EditSession` は公開入口と論理バイト列・履歴・リビジョンを持つ。`SessionClipboard` には注入された [ClipboardPort](../src/main/java/jp/hexcel/core/ClipboardPort.java) と、サイズ取得・1バイト読み取り・一括編集のコールバックを渡す。読み取りは操作時の論理バイト列を参照するため、保存で読み取り元が切り替わった後も現在値を使う。確定する変更は `EditSession.edit` が適用し、その成功後にリビジョンを進める。
+
+`HexcelApp` が取得した OS のクリップボードを、`MainWindow` がウィンドウごとに一度 [AwtClipboardPort](../src/main/java/jp/hexcel/ui/AwtClipboardPort.java) で包む。`MainWindowFiles` を経由して `FileTabs` に渡し、すべてのタブのセッションで同じポートを共有する。文字列を読めない場合は `null` を返し、空文字列はそのまま貼り付けの検証に渡す。core と非機能試験では [MemoryClipboard](../src/test/java/jp/hexcel/testing/MemoryClipboard.java) を注入する。
 
 [#3](https://github.com/hk-pG/hexcel/issues/3) の前提は、[#2](https://github.com/hk-pG/hexcel/issues/2) で複数箇所を1回で確定・Undoできるようにすること。GUIは選択の左上（論理行と列）とレコード長を渡し、[EditSession.paste](../src/main/java/jp/hexcel/core/EditSession.java) から `SessionClipboard` に渡す。空欄は書き換えず、右端やファイル末尾からはみ出す欄も含めてTSV全体を検証する。行・列からバイト位置への変換は WrapLayout に任せる。たとえば残り2セルに `41・42・GG` を貼ると、貼り付け元の3列目のエラーを返し、先頭2セルも履歴も元のままになる。`41・42・43` なら入る2セルを1回の `edit` で反映し、超えた分の切り捨てを通知する。セルごとの `overwrite` を繰り返すと、操作1回と履歴1件の対応が崩れる。
 

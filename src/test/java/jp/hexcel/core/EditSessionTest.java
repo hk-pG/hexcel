@@ -1,14 +1,12 @@
 package jp.hexcel.core;
 
-import java.awt.datatransfer.Clipboard;
-import java.awt.datatransfer.DataFlavor;
-import java.awt.datatransfer.StringSelection;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -21,7 +19,7 @@ class EditSessionTest {
         snapshots.add(initial);
         int step = 0;
         Random rng = new Random(202512);
-        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(initial), new MemoryClipboard())) {
             for (int i = 0; i < 2000; i++) {
                 switch (rng.nextInt(4)) {
                 case 0 -> {
@@ -58,11 +56,11 @@ class EditSessionTest {
         byte[] bytes = new byte[65537];
         bytes[65535] = (byte) 0xff;
         Path path = Files.write(temp.resolve("sample.bin"), bytes);
-        Clipboard clipboard = new Clipboard("test");
+        MemoryClipboard clipboard = new MemoryClipboard();
         try (var session = new EditSession(ByteSource.open(path), clipboard)) {
             session.overwrite(65536, (byte) 0x4a);
             session.copyByte(65536);
-            assertEquals("4A", clipboard.getData(DataFlavor.stringFlavor));
+            assertEquals("4A", clipboard.text());
             assertEquals((byte) 0xff, session.get(65535));
             assertEquals(65536L, session.undo());
             assertFalse(session.dirty());
@@ -79,7 +77,7 @@ class EditSessionTest {
         snapshots.add(initial);
         int step = 0;
         Random rng = new Random(202612);
-        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(initial), new MemoryClipboard())) {
             for (int i = 0; i < 1000; i++) {
                 switch (rng.nextInt(4)) {
                 case 0 -> {
@@ -131,7 +129,7 @@ class EditSessionTest {
 
     @Test
     void multiByteEditIsOneUndoStep() throws Exception {
-        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new MemoryClipboard())) {
             session.edit(new long[] { 0, 1, 2 }, new byte[] { 0, 5, 6 });
             assertFalse(session.changed(0));
             assertTrue(session.changed(1));
@@ -164,7 +162,7 @@ class EditSessionTest {
 
     @Test
     void rejectedEditKeepsRedo() throws Exception {
-        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new MemoryClipboard())) {
             session.edit(new long[] { 0, 3 }, new byte[] { 4, 5 });
             assertEquals(0L, session.undo());
             session.edit(new long[0], new byte[0]);
@@ -186,7 +184,7 @@ class EditSessionTest {
         Path blocker = Files.write(temp.resolve("not-dir"), new byte[] { 1 });
         Path spill = blocker.resolve("history");
         int one = EditPayload.encodedSize(1);
-        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new Clipboard("test"),
+        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new MemoryClipboard(),
                 one, Integer.MAX_VALUE, spill)) {
             session.overwrite(0, (byte) 4);
             UncheckedIOException older = assertThrows(UncheckedIOException.class,
@@ -217,7 +215,7 @@ class EditSessionTest {
         byte[] initial = { 0, 1, 2, 3, 4, 5, 6, 7 };
         byte[] expected = initial.clone();
         Path spill = temp.resolve("history");
-        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"),
+        try (var session = new EditSession(ByteSource.of(initial), new MemoryClipboard(),
                 EditPayload.encodedSize(1), Integer.MAX_VALUE, spill)) {
             for (int i = 0; i < 40; i++) {
                 expected[i % initial.length] = (byte) (10 + i);
@@ -243,7 +241,7 @@ class EditSessionTest {
     @Test
     void commandOverInlineLimitSpillsUntilClose(@TempDir Path temp) throws Exception {
         Path spill = temp.resolve("history");
-        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new Clipboard("test"),
+        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new MemoryClipboard(),
                 Integer.MAX_VALUE, EditPayload.encodedSize(1) - 1, spill)) {
             session.edit(new long[] { 0, 1 }, new byte[] { 8, 9 });
             try (var files = Files.list(spill)) {
@@ -260,11 +258,11 @@ class EditSessionTest {
     @Test
     void rectangularTsvRoundTripSkipsBlanksAndKeepsZeros() throws Exception {
         byte[] initial = { 0x01, 0x00, (byte) 0xFF, 0x10, 0x20, 0x30 };
-        Clipboard clipboard = new Clipboard("test");
+        MemoryClipboard clipboard = new MemoryClipboard();
         try (var session = new EditSession(ByteSource.of(initial), clipboard)) {
             session.copyRegion(0, 0, 2, 4, 4);
-            assertEquals("01\t00\tFF\t10\n20\t30\t\t", text(clipboard));
-            clipboard.setContents(new StringSelection("4a\t\t0b\r\nff\t"), null);
+            assertEquals("01\t00\tFF\t10\n20\t30\t\t", clipboard.text());
+            clipboard.setText("4a\t\t0b\r\nff\t");
             PasteResult pasted = session.paste(0, 0, 4);
             assertNull(pasted.message());
             assertArrayEquals(new byte[] { 0x4a, 0x00, 0x0b, 0x10, (byte) 0xff, 0x30 }, bytes(session));
@@ -274,7 +272,7 @@ class EditSessionTest {
             assertEquals(-1L, session.undo());
             assertFalse(session.dirty());
 
-            clipboard.setContents(new StringSelection("ab\r\n"), null);
+            clipboard.setText("ab\r\n");
             assertNull(session.paste(1, 0, 4).message());
             assertEquals((byte) 0xab, session.get(4));
             session.undo();
@@ -282,14 +280,36 @@ class EditSessionTest {
     }
 
     @Test
+    void pasteDistinguishesAbsentTextFromEmptyText() throws IOException {
+        MemoryClipboard clipboard = new MemoryClipboard();
+        try (var session = new EditSession(ByteSource.of(new byte[] { 1 }), clipboard)) {
+            assertEquals(PasteResult.Kind.NO_TEXT, session.paste(0, 0, 1).kind());
+            clipboard.setText("");
+            assertEquals(PasteResult.Kind.APPLIED, session.paste(0, 0, 1).kind());
+            assertFalse(session.dirty());
+        }
+    }
+
+    @Test
+    void pasteReturnsNoTextWhenApplyingTheEditThrowsIllegalStateException() {
+        MemoryClipboard clipboard = new MemoryClipboard();
+        clipboard.setText("AB");
+        SessionClipboard sessionClipboard = new SessionClipboard(clipboard, () -> 1, index -> (byte) 0,
+                (indexes, values) -> {
+                    throw new IllegalStateException("edit unavailable");
+                });
+        assertEquals(PasteResult.Kind.NO_TEXT, sessionClipboard.paste(0, 0, 1).kind());
+    }
+
+    @Test
     void invalidPasteReportsTheSourceCellAndKeepsRedo() throws Exception {
-        Clipboard clipboard = new Clipboard("test");
+        MemoryClipboard clipboard = new MemoryClipboard();
         try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), clipboard)) {
             assertEquals("クリップボードに貼り付けられる文字列がありません。", session.paste(0, 0, 4).message());
             session.overwrite(0, (byte) 9);
             assertEquals(0L, session.undo());
 
-            clipboard.setContents(new StringSelection("41\t42\tGG"), null);
+            clipboard.setText("41\t42\tGG");
             PasteResult rejected = session.paste(0, 2, 4);
             assertEquals(PasteResult.Kind.INVALID_CELL, rejected.kind());
             assertEquals("1行3列の値が不正です: GG", rejected.message());
@@ -299,18 +319,18 @@ class EditSessionTest {
             assertArrayEquals(new byte[] { 9, 1, 2, 3 }, bytes(session));
             session.undo();
 
-            clipboard.setContents(new StringSelection("00"), null);
+            clipboard.setText("00");
             assertNull(session.paste(0, 0, 4).message());
             assertFalse(session.dirty());
             assertEquals(0L, session.redo());
             assertEquals(9, session.get(0));
             session.undo();
 
-            clipboard.setContents(new StringSelection("4\t4A "), null);
+            clipboard.setText("4\t4A ");
             assertEquals("1行1列の値が不正です: 4", session.paste(0, 0, 4).message());
-            clipboard.setContents(new StringSelection("41\t4A "), null);
+            clipboard.setText("41\t4A ");
             assertEquals("1行2列の値が不正です: 4A ", session.paste(0, 0, 4).message());
-            clipboard.setContents(new StringSelection("41\t42\nGG"), null);
+            clipboard.setText("41\t42\nGG");
             assertEquals("2行1列の値が不正です: GG", session.paste(0, 0, 2).message());
             assertArrayEquals(new byte[] { 0, 1, 2, 3 }, bytes(session));
             assertEquals(0L, session.redo());
@@ -320,15 +340,15 @@ class EditSessionTest {
 
     @Test
     void overflowIsValidatedBeforeTrimAndUndoneOnce() throws Exception {
-        Clipboard clipboard = new Clipboard("test");
+        MemoryClipboard clipboard = new MemoryClipboard();
         try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3, 4, 5 }), clipboard)) {
-            clipboard.setContents(new StringSelection("41\t42\tGG"), null);
+            clipboard.setText("41\t42\tGG");
             PasteResult hidden = session.paste(0, 2, 4);
             assertEquals("1行3列の値が不正です: GG", hidden.message());
             assertArrayEquals(new byte[] { 0, 1, 2, 3, 4, 5 }, bytes(session));
             assertEquals(-1L, session.undo());
 
-            clipboard.setContents(new StringSelection("41\t42\t43"), null);
+            clipboard.setText("41\t42\t43");
             PasteResult right = session.paste(0, 2, 4);
             assertEquals("レコードの右端を超えた部分を切り捨てました。", right.message());
             assertTrue(right.trimmedRight());
@@ -338,7 +358,7 @@ class EditSessionTest {
             assertArrayEquals(new byte[] { 0, 1, 2, 3, 4, 5 }, bytes(session));
             assertEquals(-1L, session.undo());
 
-            clipboard.setContents(new StringSelection("11\t22\t33\t44"), null);
+            clipboard.setText("11\t22\t33\t44");
             PasteResult end = session.paste(1, 0, 4);
             assertEquals("ファイルの末尾を超えた部分を切り捨てました。", end.message());
             assertTrue(end.trimmedEnd());
@@ -346,7 +366,7 @@ class EditSessionTest {
             assertArrayEquals(new byte[] { 0, 1, 2, 3, 0x11, 0x22 }, bytes(session));
             session.undo();
 
-            clipboard.setContents(new StringSelection("7A\t"), null);
+            clipboard.setText("7A\t");
             PasteResult trailingTab = session.paste(0, 3, 4);
             assertEquals("レコードの右端を超えた部分を切り捨てました。", trailingTab.message());
             assertEquals((byte) 0x7a, session.get(3));
@@ -356,7 +376,7 @@ class EditSessionTest {
             assertEquals(-1L, session.undo());
         }
         try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3, 4, 5, 6, 7 }), clipboard)) {
-            clipboard.setContents(new StringSelection("11\t22\n33\t44"), null);
+            clipboard.setText("11\t22\n33\t44");
             PasteResult both = session.paste(1, 3, 4);
             assertEquals("レコードの右端とファイルの末尾を超えた部分を切り捨てました。", both.message());
             assertTrue(both.trimmedRight() && both.trimmedEnd());
@@ -370,14 +390,14 @@ class EditSessionTest {
 
     @Test
     void invalidCellPastTheFileKeepsRedoAndCrBreaksApply() throws Exception {
-        Clipboard clipboard = new Clipboard("test");
+        MemoryClipboard clipboard = new MemoryClipboard();
         byte[] six = { 0, 1, 2, 3, 4, 5 };
         try (var session = new EditSession(ByteSource.of(six), clipboard)) {
             session.overwrite(0, (byte) 9);
             assertEquals(0L, session.undo());
 
             // Last row has two cells. The third field is past the file, and the fourth is also invalid.
-            clipboard.setContents(new StringSelection("11\t22\tGG\tZZ"), null);
+            clipboard.setText("11\t22\tGG\tZZ");
             PasteResult pastEnd = session.paste(1, 0, 4);
             assertEquals(PasteResult.Kind.INVALID_CELL, pastEnd.kind());
             assertEquals(1, pastEnd.row());
@@ -392,7 +412,7 @@ class EditSessionTest {
             session.undo();
 
             // The second row of the paste does not exist in the file.
-            clipboard.setContents(new StringSelection("41\nGG"), null);
+            clipboard.setText("41\nGG");
             assertEquals("2行1列の値が不正です: GG", session.paste(1, 0, 4).message());
             assertArrayEquals(six, bytes(session));
             assertFalse(session.dirty());
@@ -401,7 +421,7 @@ class EditSessionTest {
             assertEquals(9, session.get(0));
             session.undo();
 
-            clipboard.setContents(new StringSelection("\t"), null);
+            clipboard.setText("\t");
             assertNull(session.paste(0, 0, 4).message());
             assertArrayEquals(six, bytes(session));
             assertFalse(session.dirty());
@@ -411,7 +431,7 @@ class EditSessionTest {
         }
         byte[] eight = { 0, 1, 2, 3, 4, 5, 6, 7 };
         try (var session = new EditSession(ByteSource.of(eight), clipboard)) {
-            clipboard.setContents(new StringSelection("aA\rBb\r"), null);
+            clipboard.setText("aA\rBb\r");
             PasteResult cr = session.paste(0, 0, 4);
             assertNull(cr.message());
             assertFalse(cr.trimmedRight());
@@ -424,7 +444,7 @@ class EditSessionTest {
             assertEquals(0, session.get(0));
             assertEquals(4, session.get(4));
 
-            clipboard.setContents(new StringSelection("Cc\n5d\n"), null);
+            clipboard.setText("Cc\n5d\n");
             assertNull(session.paste(0, 1, 4).message());
             assertEquals((byte) 0xcc, session.get(1));
             assertEquals((byte) 0x5d, session.get(5));
@@ -433,7 +453,7 @@ class EditSessionTest {
             assertEquals(1, session.get(1));
             assertEquals(5, session.get(5));
 
-            clipboard.setContents(new StringSelection("dD\r\nEe\r\n"), null);
+            clipboard.setText("dD\r\nEe\r\n");
             PasteResult crlf = session.paste(0, 2, 4);
             assertNull(crlf.message());
             assertFalse(crlf.trimmedRight());
@@ -449,15 +469,11 @@ class EditSessionTest {
         }
     }
 
-    private static String text(Clipboard clipboard) throws Exception {
-        return (String) clipboard.getData(DataFlavor.stringFlavor);
-    }
-
     @Test
     void textCommitIsOneUndoAndRejectsTheWholeString() throws Exception {
         Charset ms932 = Charset.forName("MS932");
         byte[] initial = { 0, 1, 2, 3, 4, 5, 6, 7 };
-        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(initial), new MemoryClipboard())) {
             TextCommit written = session.commitText(0, 4, ms932, "あ");
             assertEquals(TextCommit.Status.APPLIED, written.status());
             assertEquals(2, written.byteLength());
@@ -503,7 +519,7 @@ class EditSessionTest {
     @Test
     void textCommitStopsAtEndOfFileAndAcceptsUtf8AsOneStep() throws Exception {
         Charset ms932 = Charset.forName("MS932");
-        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3, 4 }), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3, 4 }), new MemoryClipboard())) {
             assertEquals(TextCommit.Status.REJECTED, session.commitText(4, 8, ms932, "あ").status());
             assertArrayEquals(new byte[] { 0, 1, 2, 3, 4 }, bytes(session));
             assertEquals(TextCommit.Status.APPLIED, session.commitText(3, 8, ms932, "あ").status());
@@ -513,7 +529,7 @@ class EditSessionTest {
             assertArrayEquals(new byte[] { 0, 1, 2, 3, 4 }, bytes(session));
         }
         String ext = new String(Character.toChars(0x20BB7));
-        try (var session = new EditSession(ByteSource.of(new byte[8]), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(new byte[8]), new MemoryClipboard())) {
             assertEquals(TextCommit.Status.REJECTED, session.commitText(5, 8, StandardCharsets.UTF_8, ext).status());
             assertFalse(session.dirty());
             TextCommit written = session.commitText(4, 8, StandardCharsets.UTF_8, ext);
@@ -532,7 +548,7 @@ class EditSessionTest {
 
             public byte get(long index) { return 0; }
         };
-        try (var session = new EditSession(huge, new Clipboard("test"))) {
+        try (var session = new EditSession(huge, new MemoryClipboard())) {
             assertEquals(TextCommit.Status.REJECTED,
                     session.commitText(Long.MAX_VALUE - 1, 4, ms932, "あ").status());
             assertFalse(session.dirty());
@@ -548,7 +564,7 @@ class EditSessionTest {
     void partialLastRowAddsSixBytesAndOneUndoRestoresTheFile(@TempDir Path temp) throws Exception {
         byte[] initial = { 1, 2, 3, 4, 5, 6 };
         Path path = Files.write(temp.resolve("partial.bin"), initial);
-        try (var session = new EditSession(ByteSource.open(path), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.open(path), new MemoryClipboard())) {
             session.overwrite(0, (byte) 9);
             assertEquals(8L, session.insertRecord(1, 4));
             assertArrayEquals(new byte[] { 9, 2, 3, 4, 5, 6, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20 }, bytes(session));
@@ -575,7 +591,7 @@ class EditSessionTest {
     @Test
     void insertAtStartMiddleEndAndEmptyKeepsMovedBytesUnchanged() throws Exception {
         byte[] initial = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
-        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(initial), new MemoryClipboard())) {
             assertEquals(4L, session.insertRecord(0, 4));
             assertMovedTail(session, initial, 4, 4);
             session.undo();
@@ -595,7 +611,7 @@ class EditSessionTest {
             assertArrayEquals(initial, bytes(session));
             assertFalse(session.dirty());
         }
-        try (var session = new EditSession(ByteSource.of(new byte[0]), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(new byte[0]), new MemoryClipboard())) {
             assertEquals(0L, session.insertRecord(99, 4));
             assertEquals(4, session.size());
             for (int i = 0; i < 4; i++) {
@@ -613,7 +629,7 @@ class EditSessionTest {
     @Test
     void consecutiveInsertsAndARetypedMoveUndoIndependently() throws Exception {
         byte[] initial = { 1, 2, 3, 4, 5, 6, 7, 8 };
-        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(initial), new MemoryClipboard())) {
             session.overwrite(6, (byte) 0x2a);
             assertEquals(4L, session.insertRecord(0, 4));
             assertEquals(8L, session.insertRecord(1, 4));
@@ -648,7 +664,7 @@ class EditSessionTest {
     @Test
     void widthChangeBetweenInsertsRejoinsTheDividedSpan() throws Exception {
         byte[] initial = { 1, 2, 3, 4, 5, 6, 7, 8 };
-        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(initial), new MemoryClipboard())) {
             session.insertRecord(0, 4);
             assertEquals(6L, session.insertRecord(2, 2));
             assertArrayEquals(new byte[] {
@@ -671,7 +687,7 @@ class EditSessionTest {
     @Test
     void undoDeleteWithinCombinedInsertThenUndoEachInsertAcrossSave(@TempDir Path temp) throws Exception {
         byte[] initial = { 1, 2, 3, 4, 5, 6 };
-        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(initial), new MemoryClipboard())) {
             session.insertRecord(1, 4); // pads bytes 6–7 and adds bytes 8–11
             session.insertRecord(2, 4);
             session.deleteRecords(4, 4, 2); // cuts bytes 8–9 out of the first insertion
@@ -718,7 +734,7 @@ class EditSessionTest {
         snaps.add(Image.identity(source));
         int step = 0;
         Random rng = new Random(20261205);
-        try (var session = new EditSession(ByteSource.of(source), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(source), new MemoryClipboard())) {
             for (int i = 0; i < 500; i++) {
                 Image current = snaps.get(step);
                 switch (rng.nextInt(5)) {
@@ -763,7 +779,7 @@ class EditSessionTest {
 
     @Test
     void rejectedInsertKeepsRedoAndNearMaxLengthIsNotSpliced() throws Exception {
-        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new MemoryClipboard())) {
             session.overwrite(0, (byte) 9);
             assertEquals(0L, session.undo());
             assertThrows(IndexOutOfBoundsException.class, () -> session.insertRecord(-1, 4));
@@ -782,7 +798,7 @@ class EditSessionTest {
                 return 1;
             }
         };
-        try (var session = new EditSession(huge, new Clipboard("test"))) {
+        try (var session = new EditSession(huge, new MemoryClipboard())) {
             session.overwrite(0, (byte) 2);
             assertEquals(0L, session.undo());
             assertThrows(ArithmeticException.class, () -> session.insertRecord(0, 4));
@@ -798,7 +814,7 @@ class EditSessionTest {
     void spilledInsertRestoresMovedBytes(@TempDir Path temp) throws Exception {
         byte[] initial = { 1, 2, 3, 4, 5, 6, 7, 8 };
         Path spill = temp.resolve("history");
-        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"),
+        try (var session = new EditSession(ByteSource.of(initial), new MemoryClipboard(),
                 0, Integer.MAX_VALUE, spill)) {
             session.overwrite(6, (byte) 0x2a);
             session.insertRecord(0, 4);
@@ -826,7 +842,7 @@ class EditSessionTest {
         Path blocker = Files.write(temp.resolve("not-dir"), new byte[] { 1 });
         Path spill = blocker.resolve("history");
         int one = EditPayload.encodedSize(1);
-        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new Clipboard("test"),
+        try (var session = new EditSession(ByteSource.of(new byte[] { 0, 1, 2, 3 }), new MemoryClipboard(),
                 one, Integer.MAX_VALUE, spill)) {
             session.overwrite(0, (byte) 4);
             assertEquals(0L, session.undo());
@@ -843,7 +859,7 @@ class EditSessionTest {
     @Test
     void textAndPasteAfterInsertAreSeparateUndoSteps() throws Exception {
         byte[] initial = { 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48 };
-        Clipboard clipboard = new Clipboard("test");
+        MemoryClipboard clipboard = new MemoryClipboard();
         try (var session = new EditSession(ByteSource.of(initial), clipboard)) {
             session.insertRecord(0, 4);
             TextCommit written = session.commitText(8, 4, StandardCharsets.US_ASCII, "Z");
@@ -855,7 +871,7 @@ class EditSessionTest {
             assertEquals(0x45, session.get(8));
             assertFalse(session.changed(8));
 
-            clipboard.setContents(new StringSelection("61\t62"), null);
+            clipboard.setText("61\t62");
             assertNull(session.paste(1, 0, 4).message());
             assertEquals(0x61, session.get(4));
             assertEquals(0x62, session.get(5));

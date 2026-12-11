@@ -2,6 +2,7 @@ package jp.hexcel.ui;
 
 import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.*;
@@ -49,7 +50,7 @@ class ThemeTest {
         SwingUtilities.invokeAndWait(() -> {
             for (GridPalette p : List.of(GridPalette.LIGHT, GridPalette.DARK)) {
                 try (EditSession session = new EditSession(ByteSource.of(new byte[] { 0, -1, 1 }),
-                        new Clipboard("palette"))) {
+                        new MemoryClipboard())) {
                     HexGrid grid = new HexGrid(session, 4, () -> {
                     });
                     grid.applyPalette(p);
@@ -95,7 +96,7 @@ class ThemeTest {
         SwingUtilities.invokeAndWait(() -> {
             for (GridPalette palette : List.of(GridPalette.LIGHT, GridPalette.DARK)) {
                 try (EditSession session = new EditSession(ByteSource.of(new byte[] { 65, 66 }),
-                        new Clipboard("frame"))) {
+                        new MemoryClipboard())) {
                     HexGrid grid = new HexGrid(session, 2, () -> {
                     });
                     grid.applyPalette(palette);
@@ -150,7 +151,7 @@ class ThemeTest {
                 AppTheme.LIGHT.install();
                 JTable reference = new JTable();
                 try (EditSession session = new EditSession(ByteSource.of(new byte[] { 0, -1, 1 }),
-                        new Clipboard("legacy"))) {
+                        new MemoryClipboard())) {
                     HexGrid grid = new HexGrid(session, 4, () -> {
                     });
                     grid.clearSelection();

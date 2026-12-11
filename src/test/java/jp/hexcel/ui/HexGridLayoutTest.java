@@ -4,7 +4,6 @@ import java.awt.Component;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
-import java.awt.datatransfer.Clipboard;
 import java.util.Map;
 import java.util.TreeMap;
 import javax.swing.JLabel;
@@ -17,6 +16,7 @@ import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
 import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class HexGridLayoutTest {
 
     private static HexGrid grid(int width, byte[] bytes) {
-        var session = new EditSession(ByteSource.of(bytes), new Clipboard("test"));
+        var session = new EditSession(ByteSource.of(bytes), new MemoryClipboard());
         return new HexGrid(session, width, () -> {
         });
     }
@@ -220,7 +220,7 @@ class HexGridLayoutTest {
 
                 public byte get(long index) { return 0; }
             };
-            var grid = new HexGrid(new EditSession(source, new Clipboard("test")), 1, () -> {
+            var grid = new HexGrid(new EditSession(source, new MemoryClipboard()), 1, () -> {
             });
             grid.navigation().reveal(source.size() - 1);
             assertEquals(source.size(), grid.rowHeader().rowNumber(grid.getSelectedRow()));
@@ -235,7 +235,7 @@ class HexGridLayoutTest {
             byte[] bytes = new byte[200];
             for (int i = 0; i < bytes.length; i++)
                 bytes[i] = (byte) i;
-            var session = new EditSession(ByteSource.of(bytes), new Clipboard("test"));
+            var session = new EditSession(ByteSource.of(bytes), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 80, () -> {
             });
             // make an edit so dirty + history are non-trivial

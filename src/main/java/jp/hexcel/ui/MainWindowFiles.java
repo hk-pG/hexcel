@@ -1,8 +1,8 @@
 package jp.hexcel.ui;
 
+import jp.hexcel.core.ClipboardPort;
 import jp.hexcel.ui.FileActions.SaveFile;
 
-import java.awt.datatransfer.Clipboard;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -14,7 +14,7 @@ final class MainWindowFiles {
     private final DroppedFiles drop;
     private final FileActions fileActions;
 
-    MainWindowFiles(DocumentTabs tabs, AppDialogs dialogs, Clipboard clipboard, SaveFile saveFile,
+    MainWindowFiles(DocumentTabs tabs, AppDialogs dialogs, ClipboardPort clipboard, SaveFile saveFile,
             LayoutDialogs layoutDialogs, SavedLayoutActions savedLayouts, WindowSettings settings, WindowTheme theme,
             MainWindowDisplay display) {
         this.dialogs = dialogs;

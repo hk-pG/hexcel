@@ -24,6 +24,7 @@ import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
 import jp.hexcel.core.LayoutStore;
 import jp.hexcel.ui.AppDialogs.CloseChoice;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 
 /** Grid font selection: specified family+size, fallback, persistence, theme interplay. */
@@ -37,7 +38,7 @@ class GridFontTest {
         SwingUtilities.invokeAndWait(() -> {
             try {
                 try (EditSession session = new EditSession(ByteSource.of(new byte[64]),
-                        new Clipboard("d"))) {
+                        new MemoryClipboard())) {
                     HexGrid grid = new HexGrid(session, 8, () -> {
                     });
                     FakeFonts fake = new FakeFonts();
@@ -76,7 +77,7 @@ class GridFontTest {
         SwingUtilities.invokeAndWait(() -> {
             try {
                 try (EditSession session = new EditSession(ByteSource.of(new byte[16]),
-                        new Clipboard("d"))) {
+                        new MemoryClipboard())) {
                     HexGrid grid = new HexGrid(session, 4, () -> {
                     });
                     grid.geometry().setFonts(new FakeFonts());
@@ -111,7 +112,7 @@ class GridFontTest {
         SwingUtilities.invokeAndWait(() -> {
             try {
                 try (EditSession session = new EditSession(ByteSource.of(new byte[16]),
-                        new Clipboard("d"))) {
+                        new MemoryClipboard())) {
                     HexGrid grid = new HexGrid(session, 4, () -> {
                     });
                     grid.geometry().setFonts(new FakeFonts());
@@ -174,7 +175,7 @@ class GridFontTest {
             for (int i = 0; i < data.length; i++)
                 data[i] = (byte) i;
             try {
-                try (EditSession session = new EditSession(ByteSource.of(data), new Clipboard("d"))) {
+                try (EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard())) {
                     HexGrid grid = new HexGrid(session, 16, () -> {
                     });
                     grid.geometry().setFonts(new FakeFonts());
@@ -323,7 +324,7 @@ class GridFontTest {
 
                 public Font fallback(Font font) { return fallback; }
             };
-            try (EditSession session = new EditSession(ByteSource.of(new byte[] { 65, 0 }), new Clipboard("ime"))) {
+            try (EditSession session = new EditSession(ByteSource.of(new byte[] { 65, 0 }), new MemoryClipboard())) {
                 HexGrid grid = new HexGrid(session, 2, () -> {
                 });
                 grid.geometry().setFonts(fonts);
