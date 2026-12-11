@@ -30,6 +30,14 @@
 
 [GridPreview](../src/main/java/jp/recordhex/ui/GridPreview.java) は論理行番号をキーに [RecordText](../src/main/java/jp/recordhex/core/RecordText.java) の結果を1行分だけ保持する。読めないバイトを境に読める連続区間を復号し、読めない位置と文字の継続位置は空欄にする。別の論理行を表示するとキャッシュを入れ替える。文字コードや W の変更、バイト編集、貼り付け、履歴操作、行の挿入・削除で無効化する。貼り付け・履歴操作・行編集では `GridEdits` がグリッドに無効化を依頼する。
 
+### Swing イベントの登録
+
+[GridEventWiring](../src/main/java/jp/recordhex/ui/GridEventWiring.java) は、`HexGrid` が初回の折り返しと寸法の適用を終えた後に、表・列見出しのフォント、行・列の選択、フォーカス、キー、ホイール、階層変更の順に登録する。表と列見出しのフォント通知は、その時点のフォントを読んで `HexGrid` が寸法を再計算する。寸法適用中の選択通知は無視し、通常の通知は論理選択を更新してから、移動に伴う未確定入力の取消を行う。
+
+キー割り当ては Hex 入力、Esc、Enter／F3、Shift+F3、上下、Page Up／Down、Ctrl または Cmd と C／V を従来の操作に結び付ける。ページの行数はキー操作時に求める。ホイールは `GridScrolling` が処理する。親の変更ではビューポートの追跡を更新してから境界モデルを装着し、表示状態の変更では復元を予約する。両方の通知を一度に受けた場合もこの順で処理する。
+
+配線は表の構築時に行い、登録したリスナーは表・列見出し・選択モデルと同じ寿命を持つ。配線クラスはフィールドを持たず、表を Swing の登録先として受け取る。処理はコールバックと既存の担当部品へ委譲する。Swing が呼ぶマウス・キー・IME・スクロールペイン接続などのオーバーライドは `HexGrid` に置く。
+
 ### 寸法変更時の表示位置と選択
 
 [GridViewState](../src/main/java/jp/recordhex/ui/GridViewState.java) は、先頭可視セルの論理行・列とセル内のピクセルオフセット、両軸の選択範囲・anchor・lead、窓外の論理キャレットを持つ。表示設定やテーマによる寸法変更では、状態を退避し、`HexGrid` が `GridMetrics` と新しい仮想窓を適用してから復元する。表示位置の復元に窓の移動が必要なら、`HexGrid` が窓を動かして表モデルへ通知し、その後にビューポートと選択を復元する。オフセットと表示位置は新しいセル・表示範囲の端に収め、anchor と lead は次の Shift 選択に引き継ぐ。
@@ -54,7 +62,7 @@ W を変更する際は、`HexGrid.rewrap` が旧 `WrapLayout` で選択中の�
 
 ## グリッドの編集操作
 
-[GridEdits](../src/main/java/jp/recordhex/ui/GridEdits.java) はタブのコピー、貼り付け、Undo／Redo、行挿入・削除を受け持つ。JTable のキー割り当ては `HexGrid` にあり、メニューと同じ `GridEdits` を呼ぶ。各操作は同じタブの `EditSession` に一度だけ渡す。比較基準と履歴はセッションが管理し、保存後も同じ編集経路を使う。
+[GridEdits](../src/main/java/jp/recordhex/ui/GridEdits.java) はタブのコピー、貼り付け、Undo／Redo、行挿入・削除を受け持つ。`GridEventWiring` が登録する JTable のキー割り当ては、メニューと同じ `GridEdits` を呼ぶ。各操作は同じタブの `EditSession` に一度だけ渡す。比較基準と履歴はセッションが管理し、保存後も同じ編集経路を使う。
 
 `HexGrid` は `Host` を通じて現在のレコード長と論理選択を操作時に渡す。未確定入力の取消、プレビュー・検索の無効化、仮想行窓と寸法の反映、位置の表示、選択解除、再描画もグリッド経由で行う。貼り付けは選択の左上を取得してから未確定入力を取り消し、セッションへの適用後にプレビューと状態表示を更新して結果を通知する。Undo／Redo は入力取消とプレビューの無効化を先に行い、履歴適用後にサイズと対象位置を反映する。行挿入・削除は入力取消の後に対象行を取得し、操作後は検索、サイズ、キャレットの順に反映する。全バイトを削除したときは窓外のキャレットと表の選択も解除する。
 
@@ -106,7 +114,7 @@ POSIX ファイルシステムでは、[SaveIo.preservePermissions](../src/main/
 
 [#4](https://github.com/hk-pG/record-hex-editor/issues/4) の文字コードは表示設定で、MS932 と UTF-8 を切り替えてもバイト位置は動かない。JTable の 1 行はこれまでどおり 1 レコードで、セルの上段に文字、下段に Hex を描く。表示行を 2 倍にすると [RowWindow](../src/main/java/jp/recordhex/core/RowWindow.java) と論理行の対応が崩れるため、2 段はセルの中に置く。列幅は Hex 2 桁が収まる幅のままで、行高だけ文字と Hex の 2 行分にする。
 
-[GridInput](../src/main/java/jp/recordhex/ui/GridInput.java) は未確定の Hex 1 桁、変換文字列、入力段、フォーカス状態を持つ。[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) は Swing イベントとリスナーの結線を担当し、`GridInput.Host` を介して論理編集位置、W、文字コード、現在の寸法、対象セルの矩形と画面座標への変換、キャレット移動と描画更新に必要な操作を渡す。入力イベントと取消は EDT 上で処理する。
+[GridInput](../src/main/java/jp/recordhex/ui/GridInput.java) は未確定の Hex 1 桁、変換文字列、入力段、フォーカス状態を持つ。[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) は Swing の入力イベントを受け、`GridInput.Host` を介して論理編集位置、W、文字コード、現在の寸法、対象セルの矩形と画面座標への変換、キャレット移動と描画更新に必要な操作を渡す。入力イベントと取消は EDT 上で処理する。
 
 文字プレビューがオンでグリッドに入力フォーカスがあるとき、[GridCellRenderer](../src/main/java/jp/recordhex/ui/GridCellRenderer.java) は `GridInput` が返す入力段を、実際の編集対象セルだけに描く。上段クリックで文字、下段クリックで Hex に切り替わり、クリック判定と枠の境界は `GridMetrics` で揃える。レンダラーは文字の後に枠を描く。選択移動・スクロール・フォーカス・タブ切替で再描画し、空きセル、画面外の論理セル、未フォーカス、プレビュー無効では枠を出さない。
 
