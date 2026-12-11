@@ -321,9 +321,9 @@ class HexGridLayoutTest {
     void headerMenuOffersColumnNameEditing() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
-            assertNotNull(grid.columnNameMenu());
+            assertNotNull(grid.columnHeader().columnNameMenu());
             JMenuItem item = null;
-            for (Component c : grid.columnNameMenu().getComponents()) {
+            for (Component c : grid.columnHeader().columnNameMenu().getComponents()) {
                 if (c instanceof JMenuItem mi && "列名を編集".equals(mi.getText())) item = mi;
             }
             assertNotNull(item, "header menu has 列名を編集");
@@ -341,23 +341,23 @@ class HexGridLayoutTest {
                 seenCurrent[0] = current;
                 return "種別";
             });
-            grid.editColumnNameAt(4);
+            grid.columnHeader().editColumnNameAt(4);
             assertEquals(4, seenColumn[0]);
             assertEquals("", seenCurrent[0]);
             assertEquals("種別", grid.columnName(4));
             // cancel (null) leaves unchanged
             grid.setColumnNamePrompter((column, current) -> null);
-            grid.editColumnNameAt(4);
+            grid.columnHeader().editColumnNameAt(4);
             assertEquals("種別", grid.columnName(4));
             // empty string clears
             grid.setColumnNamePrompter((column, current) -> "");
-            grid.editColumnNameAt(4);
+            grid.columnHeader().editColumnNameAt(4);
             assertEquals("", grid.columnName(4));
             // out-of-range column is ignored
             grid.setColumnNamePrompter((column, current) -> {
                 throw new AssertionError();
             });
-            grid.editColumnNameAt(999);
+            grid.columnHeader().editColumnNameAt(999);
         });
     }
 
@@ -371,7 +371,7 @@ class HexGridLayoutTest {
                 return null;
             });
             // simulate the action wired to the menu item; column recorded by popup trigger in real use
-            grid.editColumnNameAt(7);
+            grid.columnHeader().editColumnNameAt(7);
             assertEquals(7, column[0]);
         });
     }

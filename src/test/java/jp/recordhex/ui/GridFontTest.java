@@ -42,21 +42,21 @@ class GridFontTest {
                     });
                     FakeFonts fake = new FakeFonts();
                     grid.setFonts(fake);
-                    int autoBefore = grid.bandHeight();
+                    int autoBefore = grid.metrics().bandHeight();
                     Font defaultFont = UIManager.getFont("Table.font");
 
                     grid.applyDisplay(font("Fake Serif", 20f));
                     assertEquals("Serif", grid.getFont().getFamily());
                     assertEquals(20f, grid.getFont().getSize2D(), 0.01);
-                    assertTrue(grid.bandHeight() > autoBefore,
+                    assertTrue(grid.metrics().bandHeight() > autoBefore,
                             "auto band height grows with the larger font");
-                    assertEquals(2 * grid.bandHeight() + grid.getRowMargin(), grid.getRowHeight());
+                    assertEquals(2 * grid.metrics().bandHeight() + grid.getRowMargin(), grid.getRowHeight());
 
                     // Manual height keeps the specified value but still clamps to the new minimum.
                     grid.applyDisplay(new GridDisplay(GridDisplay.HeightMode.MANUAL, 10, "Fake Serif", 20f));
-                    assertEquals(grid.minBandHeight(), grid.bandHeight());
+                    assertEquals(grid.metrics().minBandHeight(), grid.metrics().bandHeight());
                     grid.applyDisplay(new GridDisplay(GridDisplay.HeightMode.MANUAL, 100, "Fake Serif", 20f));
-                    assertEquals(100, grid.bandHeight());
+                    assertEquals(100, grid.metrics().bandHeight());
 
                     // Back to system default restores the theme table font.
                     grid.applyDisplay(GridDisplay.SYSTEM);
@@ -183,13 +183,13 @@ class GridFontTest {
                     grid.changeSelection(5, 2, false, false);
                     grid.changeSelection(6, 9, false, true);
                     long caret = grid.selectedIndex();
-                    long firstRow = grid.firstLogicalRow();
+                    long firstRow = grid.rowWindow().first();
                     scroll.getViewport().setViewPosition(new Point(120, 80));
 
                     grid.applyDisplay(font("Fake Mono", 30f));
 
                     assertEquals(caret, grid.selectedIndex());
-                    assertEquals(firstRow, grid.firstLogicalRow());
+                    assertEquals(firstRow, grid.rowWindow().first());
                     assertEquals(16, grid.getColumnCount());
                     assertEquals(0x55, session.get(3));
                     assertTrue(session.dirty());
@@ -343,7 +343,7 @@ class GridFontTest {
                 int advance = fallbackMetrics.charWidth('あ');
                 int origin = cell.x + Math.max(GridMetrics.PREVIEW_PADDING, (cell.width - advance) / 2);
                 var before = grid.getInputMethodRequests().getTextLocation(java.awt.font.TextHitInfo.leading(0));
-                var after = grid.characterCaret();
+                var after = ((GridInput.CharacterInput) grid.getInputMethodRequests()).characterCaret();
                 assertEquals(origin, before.x);
                 assertEquals(origin + advance, after.x);
                 assertEquals(cell.y, after.y);

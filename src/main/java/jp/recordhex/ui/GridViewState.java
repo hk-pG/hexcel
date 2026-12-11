@@ -79,18 +79,30 @@ final class GridViewState {
         }
     }
 
-    Selection saveForResize() {
+    void resize(Runnable update, Runnable repaint) {
         if (pendingView == null) pendingView = ViewPosition.capture(host);
-        return themeSelection == null ? selection.capture() : themeSelection;
+        Selection saved = themeSelection == null ? selection.capture() : themeSelection;
+        duringGeometryUpdate(() -> {
+            update.run();
+            applyPendingView();
+            selection.restore(saved);
+            repaint.run();
+        });
+        queueRestore();
     }
 
-    void restoreAfterResize(Selection saved) {
-        applyPendingView();
-        selection.restore(saved);
+    void rewrap(Runnable update, Runnable reveal, Runnable repaint) {
+        discardPendingView();
+        duringGeometryUpdate(() -> {
+            update.run();
+            reveal.run();
+            repaint.run();
+        });
+        queueRestore();
     }
 
     /** Ignore selection notifications during geometry updates. GridScrolling owns the nested boundary guard. */
-    void duringGeometryUpdate(Runnable update) {
+    private void duringGeometryUpdate(Runnable update) {
         rebuilding = true;
         try {
             scrolling.withoutBoundaryScroll(update);

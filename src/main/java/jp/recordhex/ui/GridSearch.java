@@ -99,6 +99,11 @@ final class GridSearch {
 
     PaintHit paintHit(long index, WrapLayout layout) { return paintMatches.paintHit(index, layout); }
 
+    /** The current hit is the only retained result. The paint cache covers one visible row. */
+    int getRetainedHitCount() {
+        return currentHit < 0 ? 0 : 1;
+    }
+
     int paintSpan() { return paintMatches.hitCovered.length; }
 
     void abortSearch() {
