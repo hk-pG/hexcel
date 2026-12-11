@@ -211,7 +211,7 @@ class ThemeTest {
             var laf = UIManager.getLookAndFeel();
             var metal = MetalLookAndFeel.getCurrentTheme();
             Dialogs dialogs = new Dialogs();
-            ReviewWindowFixture app = new ReviewWindowFixture(new JPanel(), dialogs, new Clipboard("theme-test"));
+            MainWindowFixture app = new MainWindowFixture(new JPanel(), dialogs, new Clipboard("theme-test"));
             MemoryStore store = new MemoryStore();
             app.configureTheme(store, AppTheme::install);
             try {
@@ -309,7 +309,7 @@ class ThemeTest {
         SwingUtilities.invokeAndWait(() -> {
             var oldFont = UIManager.put("Table.font", new java.awt.Font("Dialog", java.awt.Font.PLAIN, 12));
             var oldHeader = UIManager.put("TableHeader.font", new java.awt.Font("Dialog", java.awt.Font.PLAIN, 12));
-            var app = new ReviewWindowFixture(new JPanel(), new Dialogs(), new Clipboard("theme-position"));
+            var app = new MainWindowFixture(new JPanel(), new Dialogs(), new Clipboard("theme-position"));
             app.configureTheme(null, theme -> {
                 int size = theme == AppTheme.DARK ? 44 : 12;
                 UIManager.put("Table.font", new java.awt.Font("Dialog", java.awt.Font.PLAIN, size));
@@ -367,7 +367,7 @@ class ThemeTest {
 
             public void write(String value) { throw new AssertionError(); }
         };
-        SwingUtilities.invokeAndWait(() -> ReviewSettings.load(themes, displays, (theme, display) -> {
+        SwingUtilities.invokeAndWait(() -> WindowSettings.load(themes, displays, (theme, display) -> {
             assertTrue(SwingUtilities.isEventDispatchThread());
             settings.complete(List.of(theme, display));
         }));
@@ -379,7 +379,7 @@ class ThemeTest {
     void failedApplicationRollsBackAndFailedSaveKeepsRunningTheme() throws Exception {
         Dialogs dialogs = new Dialogs();
         SwingUtilities.invokeAndWait(() -> {
-            ReviewWindowFixture app = new ReviewWindowFixture(new JPanel(), dialogs, new Clipboard("failure"));
+            MainWindowFixture app = new MainWindowFixture(new JPanel(), dialogs, new Clipboard("failure"));
             MemoryStore store = new MemoryStore();
             List<AppTheme> installed = new ArrayList<>();
             app.configureTheme(store, theme -> {
@@ -432,7 +432,7 @@ class ThemeTest {
         }
     }
 
-    private static class Dialogs implements ReviewDialogs {
+    private static class Dialogs implements AppDialogs {
         int errors, notices;
         final CountDownLatch notice = new CountDownLatch(1);
 

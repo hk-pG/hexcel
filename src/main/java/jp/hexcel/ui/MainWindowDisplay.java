@@ -10,17 +10,17 @@ import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 
 /** Synchronizes the window and tab captions with the current selection and edits. */
-final class ReviewWindowDisplay {
+final class MainWindowDisplay {
     private static final String APP = "Hexcel";
 
     private final Container host;
-    private final ReviewTabs tabs;
-    private final ReviewControls controls;
-    private final ReviewMenus menus;
+    private final DocumentTabs tabs;
+    private final WindowControls controls;
+    private final AppMenus menus;
     private final JLabel status = new JLabel("カーソル —");
     private String titleText = APP;
 
-    ReviewWindowDisplay(Container host, ReviewTabs tabs, ReviewControls controls, ReviewMenus menus) {
+    MainWindowDisplay(Container host, DocumentTabs tabs, WindowControls controls, AppMenus menus) {
         this.host = host;
         this.tabs = tabs;
         this.controls = controls;
@@ -44,9 +44,9 @@ final class ReviewWindowDisplay {
     }
 
     void refresh(EditSession session) {
-        List<ReviewDocument> documents = tabs.documents();
+        List<OpenDocument> documents = tabs.documents();
         for (int index = 0; index < documents.size(); index++) {
-            ReviewDocument doc = documents.get(index);
+            OpenDocument doc = documents.get(index);
             if (doc.session != session) continue;
             tabs.refresh(index);
             if (doc == tabs.getCurrent()) refreshWindow();
@@ -60,13 +60,13 @@ final class ReviewWindowDisplay {
     }
 
     private void title() {
-        ReviewDocument current = tabs.getCurrent();
+        OpenDocument current = tabs.getCurrent();
         titleText = current == null ? APP : current.caption() + " — " + APP;
         if (host instanceof Frame frame) frame.setTitle(titleText);
     }
 
     void updateActions() {
-        ReviewDocument current = tabs.getCurrent();
+        OpenDocument current = tabs.getCurrent();
         HexGrid grid = current == null ? null : current.grid;
         boolean enabled = grid != null;
         status.setText(enabled ? grid.navigation().positionSummary() : "カーソル —");

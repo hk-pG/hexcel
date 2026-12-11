@@ -10,16 +10,16 @@ import java.util.function.Consumer;
 import javax.swing.*;
 
 /** Owns the pane, document order, tab headers, and selection transitions on the EDT. */
-final class ReviewTabs {
+final class DocumentTabs {
     private final JTabbedPane pane = new JTabbedPane();
-    private final List<ReviewDocument> documents = new ArrayList<>();
-    private final List<ReviewDocument> documentView = Collections.unmodifiableList(documents);
+    private final List<OpenDocument> documents = new ArrayList<>();
+    private final List<OpenDocument> documentView = Collections.unmodifiableList(documents);
     private final Runnable selectionChanged;
-    private final Consumer<ReviewDocument> closeRequested;
-    private ReviewDocument current;
+    private final Consumer<OpenDocument> closeRequested;
+    private OpenDocument current;
     private boolean adjusting;
 
-    ReviewTabs(Runnable selectionChanged, Consumer<ReviewDocument> closeRequested) {
+    DocumentTabs(Runnable selectionChanged, Consumer<OpenDocument> closeRequested) {
         this.selectionChanged = selectionChanged;
         this.closeRequested = closeRequested;
         pane.addChangeListener(e -> {
@@ -29,7 +29,7 @@ final class ReviewTabs {
 
     JTabbedPane getPane() { return pane; }
 
-    List<ReviewDocument> documents() { return documentView; }
+    List<OpenDocument> documents() { return documentView; }
 
     HexGrid getGrid() { return current == null ? null : current.grid; }
 
@@ -40,13 +40,13 @@ final class ReviewTabs {
         };
     }
 
-    ReviewDocument getCurrent() { return current; }
+    OpenDocument getCurrent() { return current; }
 
     int getSelectedIndex() { return pane.getSelectedIndex(); }
 
     void select(int index) { pane.setSelectedIndex(index); }
 
-    void add(ReviewDocument doc) {
+    void add(OpenDocument doc) {
         documents.add(doc);
         int index = documents.size() - 1;
         adjusting = true;
@@ -64,10 +64,10 @@ final class ReviewTabs {
     }
 
     /** Release the removed document after Swing detaches it and before publishing the next selection. */
-    void remove(ReviewDocument doc, Consumer<ReviewDocument> release) {
+    void remove(OpenDocument doc, Consumer<OpenDocument> release) {
         int index = documents.indexOf(doc);
         if (index < 0) return;
-        ReviewDocument stay = doc == current ? null : current;
+        OpenDocument stay = doc == current ? null : current;
         documents.remove(index);
         adjusting = true;
         try {
@@ -95,14 +95,14 @@ final class ReviewTabs {
 
     private void applySelection() {
         int index = getSelectedIndex();
-        ReviewDocument next = index < 0 || index >= documents.size() ? null : documents.get(index);
+        OpenDocument next = index < 0 || index >= documents.size() ? null : documents.get(index);
         if (current != null && current != next) current.grid.input().cancelInput();
         current = next;
         selectionChanged.run();
     }
 
     void refresh(int index) {
-        ReviewDocument doc = documents.get(index);
+        OpenDocument doc = documents.get(index);
         String caption = doc.caption();
         if (pane.getTabComponentAt(index) instanceof TabHeader header) header.label.setText(caption);
         pane.setTitleAt(index, caption);
@@ -117,7 +117,7 @@ final class ReviewTabs {
         return ((TabHeader) pane.getTabComponentAt(index)).close;
     }
 
-    private static String tooltip(ReviewDocument doc) {
+    private static String tooltip(OpenDocument doc) {
         Path path = doc.session.file();
         return path == null ? doc.name : path.toString();
     }

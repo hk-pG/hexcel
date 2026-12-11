@@ -8,14 +8,14 @@ import java.util.List;
 import javax.swing.JScrollPane;
 
 /** The state retained for an open file or sample, including while its tab is hidden. */
-final class ReviewDocument {
+final class OpenDocument {
     final EditSession session;
     final HexGrid grid;
     final JScrollPane scroll;
     List<LayoutField> fields = List.of();
     String name;
 
-    ReviewDocument(EditSession session, HexGrid grid, JScrollPane scroll, String name) {
+    OpenDocument(EditSession session, HexGrid grid, JScrollPane scroll, String name) {
         this.session = session;
         this.grid = grid;
         this.scroll = scroll;

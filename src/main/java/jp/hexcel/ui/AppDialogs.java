@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import javax.swing.JOptionPane;
 
 /** File prompts and general notices. */
-interface ReviewDialogs {
+interface AppDialogs {
     Path chooseOpen();
 
     /** Null when the user cancels. {@code suggested} is the current file, or null. */
@@ -29,10 +29,10 @@ interface ReviewDialogs {
 }
 
 /** OS file dialogs and option panes for the live window. */
-final class SwingReviewDialogs implements ReviewDialogs {
+final class SwingAppDialogs implements AppDialogs {
     private final Frame frame;
 
-    SwingReviewDialogs(Frame frame) {
+    SwingAppDialogs(Frame frame) {
         this.frame = frame;
     }
 

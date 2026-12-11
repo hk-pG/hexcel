@@ -9,13 +9,13 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /** Saves and applies per-user layouts for a given tab. */
-final class ReviewSavedLayouts {
+final class SavedLayoutActions {
     private final LayoutStore layouts;
     private final LayoutDialogs layoutDialogs;
-    private final ReviewDialogs dialogs;
+    private final AppDialogs dialogs;
     private final Runnable layoutApplied;
 
-    ReviewSavedLayouts(LayoutStore layouts, LayoutDialogs layoutDialogs, ReviewDialogs dialogs,
+    SavedLayoutActions(LayoutStore layouts, LayoutDialogs layoutDialogs, AppDialogs dialogs,
             Runnable layoutApplied) {
         this.layouts = Objects.requireNonNull(layouts);
         this.layoutDialogs = layoutDialogs;
@@ -23,7 +23,7 @@ final class ReviewSavedLayouts {
         this.layoutApplied = layoutApplied;
     }
 
-    void applyOpeningLayout(ReviewDocument doc, Path path) {
+    void applyOpeningLayout(OpenDocument doc, Path path) {
         SavedLayout saved = savedLayoutFor(path);
         if (saved != null) applySavedLayout(doc, saved);
     }
@@ -51,7 +51,7 @@ final class ReviewSavedLayouts {
 
     // ---- saved layouts (view-only; never changes data, unsaved state, history, or bindings) ----
 
-    void saveLayout(ReviewDocument doc) {
+    void saveLayout(OpenDocument doc) {
         if (doc == null) return;
         Path file = doc.session.file();
         Path name = file == null ? null : file.getFileName();
@@ -72,7 +72,7 @@ final class ReviewSavedLayouts {
         }
     }
 
-    void chooseAndApply(ReviewDocument doc) {
+    void chooseAndApply(OpenDocument doc) {
         if (doc == null) return;
         LayoutLoad load = loadAndNotify();
         SavedLayout chosen = layoutDialogs.chooseSavedLayout(load.layouts());
@@ -81,7 +81,7 @@ final class ReviewSavedLayouts {
     }
 
     /** Applies a saved layout to {@code doc}: record length, column names, and export fields together. Does not save. */
-    private void applySavedLayout(ReviewDocument doc, SavedLayout saved) {
+    private void applySavedLayout(OpenDocument doc, SavedLayout saved) {
         doc.grid.columnNames().applyLayout(saved.width(), saved.names());
         doc.fields = saved.fields();
         layoutApplied.run();

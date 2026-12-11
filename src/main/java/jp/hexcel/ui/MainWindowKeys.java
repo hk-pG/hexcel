@@ -8,8 +8,8 @@ import java.util.function.IntConsumer;
 import javax.swing.*;
 
 /** Registers window and tab shortcuts and gives text editors priority over row shortcuts. */
-final class ReviewWindowKeys {
-    private ReviewWindowKeys() {}
+final class MainWindowKeys {
+    private MainWindowKeys() {}
 
     /** Menu accelerators must defer to search, width and column-name text editors. */
     static final class RowShortcutMenuItem extends JMenuItem {

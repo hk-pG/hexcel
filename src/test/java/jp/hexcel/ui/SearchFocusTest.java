@@ -23,10 +23,10 @@ class SearchFocusTest {
             file.setLength(30_000_000);
         }
         var frame = new JFrame();
-        var holder = new ReviewWindowFixture[1];
+        var holder = new MainWindowFixture[1];
         try {
             SwingUtilities.invokeAndWait(() -> {
-                var app = new ReviewWindowFixture(frame, new SwingReviewDialogs(frame), new SwingLayoutDialogs(frame),
+                var app = new MainWindowFixture(frame, new SwingAppDialogs(frame), new SwingLayoutDialogs(frame),
                         new SwingGridDisplayDialogs(frame), new Clipboard("test"),
                         jp.hexcel.core.LayoutStore.inMemory());
                 holder[0] = app;
@@ -82,7 +82,7 @@ class SearchFocusTest {
             });
             robot.waitForIdle();
             awaitFocus(holder[0].grid());
-            int mod = ReviewWindowKeys.menuShortcutMask() == InputEvent.META_DOWN_MASK ? KeyEvent.VK_META
+            int mod = MainWindowKeys.menuShortcutMask() == InputEvent.META_DOWN_MASK ? KeyEvent.VK_META
                     : KeyEvent.VK_CONTROL;
             robot.keyPress(mod);
             robot.keyPress(KeyEvent.VK_F);
