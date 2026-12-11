@@ -37,7 +37,7 @@ class HexGridInputFrameTest {
             BufferedImage before = render(grid);
             assertEquals(0, framePixels(before, cell, Half.TOP) + framePixels(before, cell, Half.BOTTOM));
 
-            grid.gainedFocus();
+            grid.simulateFocus(true);
             // Default hex input: bottom half framed, top half not, no other cell framed.
             BufferedImage hex = render(grid);
             assertEquals(0, framePixels(hex, cell, Half.TOP), "hex mode must not frame the top half");
@@ -63,7 +63,7 @@ class HexGridInputFrameTest {
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.reveal(0);
-            grid.gainedFocus();
+            grid.simulateFocus(true);
             Rectangle cell = grid.getCellRect(0, 0, false);
 
             // Click top half -> character input + top frame.
@@ -98,7 +98,7 @@ class HexGridInputFrameTest {
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.reveal(0);
-            grid.gainedFocus();
+            grid.simulateFocus(true);
             Rectangle cell = grid.getCellRect(0, 0, false);
             Rectangle cellRect = grid.getCellRect(0, 0, true);
 
@@ -131,7 +131,7 @@ class HexGridInputFrameTest {
     void rectangularSelectionFramesOnlyTheSingleInputCell() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(ascii(32), 8);
-            grid.gainedFocus();
+            grid.simulateFocus(true);
             grid.changeSelection(0, 1, false, false);
             grid.changeSelection(1, 2, false, true);
             assertTrue(grid.getSelectedRows().length > 1 || grid.getSelectedColumns().length > 1);
@@ -159,7 +159,7 @@ class HexGridInputFrameTest {
     void keyMovementScrollFocusAndPreviewToggleKeepFrameOnActualTarget() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(ascii(64), 8);
-            grid.gainedFocus();
+            grid.simulateFocus(true);
             grid.reveal(0);
             assertTrue(framePixelsInCell(render(grid), grid.getCellRect(0, 0, true)) > 0);
 
@@ -176,9 +176,9 @@ class HexGridInputFrameTest {
             assertTrue(framePixelsInCell(down, grid.getCellRect(1, 1, true)) > 0);
 
             // Focus movement: no frame when grid lacks input focus; restored on focus.
-            grid.lostFocus();
+            grid.simulateFocus(false);
             assertEquals(0, totalFramePixels(render(grid)), "no frame without input focus");
-            grid.gainedFocus();
+            grid.simulateFocus(true);
             assertTrue(totalFramePixels(render(grid)) > 0, "frame returns with input focus");
 
             // Character preview off -> no half frame, plain square hex cell.
@@ -196,7 +196,7 @@ class HexGridInputFrameTest {
         SwingUtilities.invokeAndWait(() -> {
             // Width 4, size 3 -> trailing padding cell (0,3) at index -1.
             HexGrid grid = grid(new byte[] { 0x41, 0x42, 0x43 }, 4);
-            grid.gainedFocus();
+            grid.simulateFocus(true);
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.reveal(0);
@@ -211,7 +211,7 @@ class HexGridInputFrameTest {
 
             // Selected logical cell scrolled offscreen -> nothing rendered, no frame.
             HexGrid big = grid(ascii(256), 8);
-            big.gainedFocus();
+            big.simulateFocus(true);
             JComponent scroll = new javax.swing.JScrollPane(big);
             scroll.setSize(200, 60);
             scroll.doLayout();
@@ -239,7 +239,7 @@ class HexGridInputFrameTest {
             Rectangle cell = grid.getCellRect(0, 0, true);
 
             BufferedImage without = render(grid); // no focus -> no frame
-            grid.gainedFocus();
+            grid.simulateFocus(true);
             BufferedImage with = render(grid); // frame added
 
             // Frame is a separate layer: every non-frame pixel is byte-identical, so existing
@@ -282,7 +282,7 @@ class HexGridInputFrameTest {
             Rectangle cell = grid.getCellRect(0, 0, true);
 
             BufferedImage without = render(grid);
-            grid.gainedFocus();
+            grid.simulateFocus(true);
             BufferedImage with = render(grid);
 
             int ink = GridPalette.LIGHT.INK().getRGB() & 0xffffff;
@@ -308,7 +308,7 @@ class HexGridInputFrameTest {
     void previewFitsDifferentFontsAndKeepsTextInBothInputBands() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(new byte[] { 0x5F, 0x42 }, 2);
-            grid.gainedFocus();
+            grid.simulateFocus(true);
             for (Font font : new Font[] {
                     new Font(Font.DIALOG, Font.PLAIN, 12),
                     new Font(Font.SERIF, Font.BOLD, 30)
@@ -319,9 +319,9 @@ class HexGridInputFrameTest {
                 Rectangle cell = grid.getCellRect(0, 0, false);
                 assertTrue(cell.height / 2 >= grid.getFontMetrics(font).getHeight() + 6, font.toString());
 
-                grid.lostFocus();
+                grid.simulateFocus(false);
                 BufferedImage unfocused = render(grid);
-                grid.gainedFocus();
+                grid.simulateFocus(true);
                 for (Half half : Half.values()) {
                     click(grid, cell, half);
                     BufferedImage framed = render(grid);
@@ -382,14 +382,14 @@ class HexGridInputFrameTest {
     @Test
     void topHalfBoundaryIsSharedByClickAndFrame() throws Exception {
         // pure boundary: cell split at vertical middle, renderer-relative and table-relative agree
-        assertTrue(HexGrid.topHalf(new Rectangle(10, 20, 28, 38), 20 + 18));
-        assertFalse(HexGrid.topHalf(new Rectangle(10, 20, 28, 38), 20 + 19));
+        assertTrue(GridEventWiring.topHalf(new Rectangle(10, 20, 28, 38), 20 + 18));
+        assertFalse(GridEventWiring.topHalf(new Rectangle(10, 20, 28, 38), 20 + 19));
         assertEquals(19, GridMetrics.bandBoundary(38));
         assertEquals(18, GridMetrics.bandBoundary(37));
         // clicking exactly at boundary goes to bottom half (matches renderer bottom-half start)
         Rectangle cell = new Rectangle(0, 0, 28, 38);
-        assertTrue(HexGrid.topHalf(cell, GridMetrics.bandBoundary(cell.height) - 1));
-        assertFalse(HexGrid.topHalf(cell, GridMetrics.bandBoundary(cell.height)));
+        assertTrue(GridEventWiring.topHalf(cell, GridMetrics.bandBoundary(cell.height) - 1));
+        assertFalse(GridEventWiring.topHalf(cell, GridMetrics.bandBoundary(cell.height)));
     }
 
     @Test
@@ -403,7 +403,7 @@ class HexGridInputFrameTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.gainedFocus();
+            grid.simulateFocus(true);
             grid.reveal(1); // continuation byte cell, empty top half
             Rectangle cell = grid.getCellRect(0, 1, true);
             // top half frame in character mode

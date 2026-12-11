@@ -27,10 +27,10 @@ final class GridViewStateHost implements GridViewState.Host {
     public ListSelectionModel getColumnSelection() { return grid.getColumnModel().getSelectionModel(); }
 
     @Override
-    public JViewport viewport() { return grid.enclosingViewport(); }
+    public JViewport viewport() { return GridScrollingHost.enclosingViewport(grid); }
 
     @Override
-    public JScrollPane scrollPane() { return grid.enclosingScrollPane(); }
+    public JScrollPane scrollPane() { return GridScrollingHost.enclosingScrollPane(grid); }
 
     @Override
     public Dimension getPreferredSize() { return grid.getPreferredSize(); }

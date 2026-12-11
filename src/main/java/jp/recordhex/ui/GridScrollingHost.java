@@ -2,7 +2,10 @@ package jp.recordhex.ui;
 
 import jp.recordhex.core.RowWindow;
 
+import java.awt.Container;
 import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.SwingUtilities;
 import javax.swing.JViewport;
 
 final class GridScrollingHost implements GridScrolling.Host {
@@ -16,10 +19,10 @@ final class GridScrollingHost implements GridScrolling.Host {
     public RowWindow window() { return grid.rowWindow(); }
 
     @Override
-    public JViewport viewport() { return grid.enclosingViewport(); }
+    public JViewport viewport() { return enclosingViewport(grid); }
 
     @Override
-    public JScrollPane scrollPane() { return grid.enclosingScrollPane(); }
+    public JScrollPane scrollPane() { return enclosingScrollPane(grid); }
 
     @Override
     public int rowHeight() { return grid.getRowHeight(); }
@@ -35,4 +38,14 @@ final class GridScrollingHost implements GridScrolling.Host {
 
     @Override
     public void slide(long rows) { grid.slide(rows); }
+
+    static JScrollPane enclosingScrollPane(JTable table) {
+        Container parent = SwingUtilities.getAncestorOfClass(JScrollPane.class, table);
+        return parent instanceof JScrollPane pane ? pane : null;
+    }
+
+    static JViewport enclosingViewport(JTable table) {
+        Container parent = table.getParent();
+        return parent instanceof JViewport viewport ? viewport : null;
+    }
 }

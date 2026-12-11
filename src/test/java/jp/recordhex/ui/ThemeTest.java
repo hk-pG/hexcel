@@ -102,7 +102,7 @@ class ThemeTest {
                     grid.setSize(grid.getPreferredSize());
                     grid.doLayout();
                     grid.reveal(0);
-                    grid.gainedFocus();
+                    grid.simulateFocus(true);
                     var image = new java.awt.image.BufferedImage(grid.getWidth(), grid.getHeight(),
                             java.awt.image.BufferedImage.TYPE_INT_RGB);
                     var g = image.createGraphics();
