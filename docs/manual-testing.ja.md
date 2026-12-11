@@ -147,7 +147,7 @@ Finder やエクスプローラーから、開いているウィンドウの Hex
 
 macOS と業務用 Windows で、展開した [samples/review-data.zip](../samples/review-data.zip) を同じ順で使う。表計算は macOS では ONLYOFFICE 等、Windows では Excel を使う。日本語 IME は両環境で見る。保存ダイアログと、ほかのアプリがロックしているファイルへの上書き保存は Windows で見る。この節は手順の草案で、実機の結果は書いていない。見えたことと未確認は環境ごとに分けて残す。不具合があれば、セルと押したキー、実際の表示、期待した動きを書き、対応する回帰テストを添える。
 
-`java -jar target/record-hex-editor-0.2.0.jar` に `ms932-w3000.bin` を渡して起動し、レコード長を `3000` にして Enter で確定する。引数で開いた最初のファイルは 80・MS932 で、次に開くファイルはそのときのレコード長と文字コードを引き継ぐ。Eclipse 2025-12 では「Existing Maven Projects」から同じ POM を取り込む。取り込みができるかは、この草案では未確認である。
+`java -jar target/hexcel-0.2.0.jar` に `ms932-w3000.bin` を渡して起動し、レコード長を `3000` にして Enter で確定する。引数で開いた最初のファイルは 80・MS932 で、次に開くファイルはそのときのレコード長と文字コードを引き継ぐ。Eclipse 2025-12 では「Existing Maven Projects」から同じ POM を取り込む。取り込みができるかは、この草案では未確認である。
 
 | 操作 | 期待すること |
 |---|---|

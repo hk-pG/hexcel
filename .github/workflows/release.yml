@@ -34,7 +34,7 @@ jobs:
 
           New-Item -ItemType Directory -Path target/release-input, target/release-assets
           $jar = "Hexcel-$version.jar"
-          Copy-Item "target/record-hex-editor-$version.jar" "target/release-input/$jar"
+          Copy-Item "target/hexcel-$version.jar" "target/release-input/$jar"
           Copy-Item "target/release-input/$jar" target/release-assets
 
           jpackage --type app-image --name Hexcel --app-version "$version" `
