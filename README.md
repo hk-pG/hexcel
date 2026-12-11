@@ -153,6 +153,8 @@ Extract the [sample archive](samples/review-data.zip), open a file, and enter it
 
 ## Development
 
+The window and settings code lives in `jp.hexcel.ui`. The Swing grid and its unit tests live in `jp.hexcel.ui.grid`.
+
 - [Contribution guide](CONTRIBUTING.md) for branch names, how to split pull requests, and review and merge criteria
 - [Architecture](docs/architecture.md) and [editor behavior](docs/design.md)
 - [Manual testing and acceptance checklist (Japanese)](docs/manual-testing.ja.md)

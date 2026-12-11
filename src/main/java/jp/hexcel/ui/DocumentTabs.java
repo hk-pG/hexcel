@@ -1,5 +1,7 @@
 package jp.hexcel.ui;
 
+import jp.hexcel.ui.grid.HexGrid;
+
 import java.awt.FlowLayout;
 import java.awt.Insets;
 import java.nio.file.Path;

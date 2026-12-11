@@ -2,6 +2,8 @@ package jp.hexcel.ui;
 
 import jp.hexcel.core.edit.EditSession;
 import jp.hexcel.core.layout.LayoutStore;
+import jp.hexcel.ui.grid.GridDisplay;
+import jp.hexcel.ui.grid.GridDisplayDialogs;
 
 import java.awt.Toolkit;
 import java.awt.datatransfer.Clipboard;

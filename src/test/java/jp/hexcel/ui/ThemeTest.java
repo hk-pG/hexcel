@@ -3,6 +3,9 @@ package jp.hexcel.ui;
 import jp.hexcel.core.edit.ByteSource;
 import jp.hexcel.core.edit.EditSession;
 import jp.hexcel.testing.MemoryClipboard;
+import jp.hexcel.ui.grid.GridPalette;
+import jp.hexcel.ui.grid.GridTestAccess;
+import jp.hexcel.ui.grid.HexGrid;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.*;
@@ -19,117 +22,6 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ThemeTest {
-    @Test
-    void contrastAndEveryBackgroundPriorityInBothPalettes() {
-        for (GridPalette p : List.of(GridPalette.LIGHT, GridPalette.DARK)) {
-            Color[] backgrounds = { p.INPUT_BG(), p.SELECT_BG(), p.EMPTY_BG(), p.CURRENT_HIT_BG(),
-                    p.HIT_BG(), p.CHANGED_BG(), p.FF_BG(), p.BACKGROUND() };
-            for (Color bg : backgrounds) {
-                if (p == GridPalette.DARK) {
-                    assertTrue(contrast(p.INK(), bg) >= 4.5, "text on " + bg);
-                    assertTrue(contrast(p.ZERO_INK(), bg) >= 4.5, "00 on " + bg);
-                }
-                assertTrue(contrast(p.INPUT_FRAME(), bg) >= 3, "frame on " + bg);
-            }
-            assertTrue(contrast(p.HEADER_INK(), p.HEADER_BG()) >= 4.5);
-            for (int mask = 0; mask < 128; mask++) {
-                boolean[] flags = new boolean[7];
-                Color expected = p.BACKGROUND();
-                for (int i = 6; i >= 0; i--) {
-                    flags[i] = (mask & (1 << i)) != 0;
-                    if (flags[i]) expected = backgrounds[i];
-                }
-                assertEquals(expected, p.background(p.BACKGROUND(), flags[0], flags[1], flags[2],
-                        flags[3], flags[4], flags[5], flags[6]));
-            }
-        }
-    }
-
-    @Test
-    void actualGridPaintingAndHeaderUseBothPalettes() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            for (GridPalette p : List.of(GridPalette.LIGHT, GridPalette.DARK)) {
-                try (EditSession session = new EditSession(ByteSource.of(new byte[] { 0, -1, 1 }),
-                        new MemoryClipboard())) {
-                    HexGrid grid = new HexGrid(session, 4, () -> {
-                    });
-                    grid.applyPalette(p);
-                    grid.setSize(grid.getPreferredSize());
-                    grid.clearSelection();
-                    assertEquals(p.BACKGROUND(), cellColor(grid, 0));
-                    assertEquals(p.FF_BG(), cellColor(grid, 1));
-                    assertEquals(p.EMPTY_BG(), cellColor(grid, 3));
-                    session.overwrite(1, (byte) 2);
-                    assertEquals(p.CHANGED_BG(), cellColor(grid, 1));
-                    grid.setSearch("02", true);
-                    grid.findNext();
-                    drainEvents();
-                    grid.clearSelection();
-                    assertEquals(p.CURRENT_HIT_BG(), cellColor(grid, 1));
-                    grid.changeSelection(0, 1, false, false);
-                    assertEquals(p.SELECT_BG(), cellColor(grid, 1));
-                    var key = KeyStroke.getKeyStroke('4');
-                    grid.getActionMap().get(grid.getInputMap().get(key)).actionPerformed(
-                            new java.awt.event.ActionEvent(grid, 0, "hex"));
-                    assertEquals(p.INPUT_BG(), cellColor(grid, 1));
-                    grid.input().cancelInput();
-                    grid.clearSelection();
-                    grid.setSearch("", true);
-                    session.undo();
-                    assertEquals(p.FF_BG(), cellColor(grid, 1));
-                    var image = new java.awt.image.BufferedImage(grid.getWidth(), grid.getHeight(),
-                            java.awt.image.BufferedImage.TYPE_INT_RGB);
-                    var graphics = image.createGraphics();
-                    grid.paint(graphics);
-                    graphics.dispose();
-                    var rect = grid.getCellRect(0, 0, true);
-                    assertEquals(p.GRID().getRGB(), image.getRGB(rect.width - 1, rect.height - 1));
-                } catch (Exception ex) {
-                    throw new RuntimeException(ex);
-                }
-            }
-        });
-    }
-
-    @Test
-    void inputFrameStaysInTheReceivingHalfInBothThemes() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            for (GridPalette palette : List.of(GridPalette.LIGHT, GridPalette.DARK)) {
-                try (EditSession session = new EditSession(ByteSource.of(new byte[] { 65, 66 }),
-                        new MemoryClipboard())) {
-                    HexGrid grid = new HexGrid(session, 2, () -> {
-                    });
-                    grid.applyPalette(palette);
-                    grid.setSize(grid.getPreferredSize());
-                    grid.doLayout();
-                    grid.navigation().reveal(0);
-                    grid.simulateFocus(true);
-                    var image = new java.awt.image.BufferedImage(grid.getWidth(), grid.getHeight(),
-                            java.awt.image.BufferedImage.TYPE_INT_RGB);
-                    var g = image.createGraphics();
-                    grid.paint(g);
-                    g.dispose();
-                    var cell = grid.getCellRect(0, 0, false);
-                    int top = 0, bottom = 0;
-                    for (int y = 0; y < cell.height; y++) {
-                        for (int x = 0; x < cell.width; x++) {
-                            if (image.getRGB(cell.x + x, cell.y + y) == palette.INPUT_FRAME().getRGB()) {
-                                if (y < cell.height / 2)
-                                    top++;
-                                else
-                                    bottom++;
-                            }
-                        }
-                    }
-                    assertEquals(0, top);
-                    assertTrue(bottom > 0);
-                } catch (Exception ex) {
-                    throw new RuntimeException(ex);
-                }
-            }
-        });
-    }
-
     private static void drainEvents() {
         var loop = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
         SwingUtilities.invokeLater(loop::exit);
@@ -138,7 +30,8 @@ class ThemeTest {
 
     private static Color cellColor(HexGrid grid, int column) {
         var renderer = grid.prepareRenderer(grid.getCellRenderer(0, column), 0, column);
-        if (grid.palette() == GridPalette.DARK) assertEquals(grid.palette().INK(), renderer.getForeground());
+        if (GridTestAccess.palette(grid) == GridPalette.DARK)
+            assertEquals(GridTestAccess.palette(grid).INK(), renderer.getForeground());
         return renderer.getBackground();
     }
 
@@ -152,8 +45,7 @@ class ThemeTest {
                 JTable reference = new JTable();
                 try (EditSession session = new EditSession(ByteSource.of(new byte[] { 0, -1, 1 }),
                         new MemoryClipboard())) {
-                    HexGrid grid = new HexGrid(session, 4, () -> {
-                    });
+                    HexGrid grid = GridTestAccess.newGrid(session, 4);
                     grid.clearSelection();
                     Color plain = grid.getBackground();
                     Color foreground = grid.getForeground();
@@ -169,7 +61,7 @@ class ThemeTest {
                     assertEquals(reference.getTableHeader().getForeground(), grid.getTableHeader().getForeground());
                     assertEquals(plain, cellColor(grid, 0));
                     assertEquals(foreground, grid.prepareRenderer(grid.getCellRenderer(0, 0), 0, 0).getForeground());
-                    assertEquals(new Color(112, 118, 125), grid.palette().ZERO_INK());
+                    assertEquals(new Color(112, 118, 125), GridTestAccess.palette(grid).ZERO_INK());
                     assertEquals(new Color(246, 218, 231), cellColor(grid, 1));
                     assertEquals(new Color(230, 232, 235), cellColor(grid, 3));
                     assertEquals(new Color(139, 144, 150), grid.getGridColor());
@@ -224,11 +116,11 @@ class ThemeTest {
                 HexGrid first = app.gridAt(0);
                 EditSession session = app.sessionAt(0);
                 session.edit(new long[] { 0 }, new byte[] { 42 });
-                first.columnNames().updateHeader(0, "列名");
+                GridTestAccess.setColumnName(first, 0, "列名");
                 first.setSearch("2A", true);
                 first.findNext();
                 drainEvents();
-                long hit = first.search().getCurrentHit();
+                long hit = GridTestAccess.currentSearchHit(first);
                 first.changeSelection(3, 2, false, false);
                 first.changeSelection(4, 4, false, true);
                 app.scrollAt(0).setSize(300, 160);
@@ -260,14 +152,14 @@ class ThemeTest {
                 var resized = first.getCellRect(firstRow, firstColumn, true);
                 assertEquals(Math.min(position.x - cell.x, resized.width - 1), restored.x - resized.x);
                 assertEquals(Math.min(position.y - cell.y, resized.height - 1), restored.y - resized.y);
-                assertEquals("列名", first.columnNames().get(0));
-                assertEquals("2A", first.search().getQuery());
-                assertEquals(hit, first.search().getCurrentHit());
+                assertEquals("列名", GridTestAccess.columnName(first, 0));
+                assertEquals("2A", first.controls().getSearchQuery());
+                assertEquals(hit, GridTestAccess.currentSearchHit(first));
                 assertTrue(session.dirty());
                 assertEquals(42, session.get(0));
                 for (int i = 0; i < 2; i++) {
                     HexGrid grid = app.gridAt(i);
-                    assertSame(GridPalette.DARK, grid.palette());
+                    assertSame(GridPalette.DARK, GridTestAccess.palette(grid));
                     assertEquals(GridPalette.DARK.HEADER_BG(), grid.getTableHeader().getBackground());
                     var renderer = grid.getTableHeader().getDefaultRenderer().getTableCellRendererComponent(
                             grid, "1", false, false, -1, 0);
@@ -275,14 +167,14 @@ class ThemeTest {
                     assertEquals(GridPalette.DARK.BACKGROUND(), app.scrollAt(i).getViewport().getBackground());
                 }
                 app.select(0);
-                first.edits().history(false);
+                first.controls().undo();
                 assertEquals(0, session.get(0));
-                first.edits().history(true);
+                first.controls().redo();
                 assertEquals(42, session.get(0));
                 app.openSource(ByteSource.of(new byte[8]), null, "three");
-                assertSame(GridPalette.DARK, app.grid().palette());
+                assertSame(GridPalette.DARK, GridTestAccess.palette(app.grid()));
                 app.switchTheme(AppTheme.LIGHT);
-                assertSame(GridPalette.LIGHT, first.palette());
+                assertSame(GridPalette.LIGHT, GridTestAccess.palette(first));
                 for (int i = 0; i < app.tabCount(); i++) {
                     assertEquals(UIManager.getColor("Viewport.background"),
                             app.scrollAt(i).getViewport().getBackground());
@@ -321,7 +213,7 @@ class ThemeTest {
                 app.openSource(ByteSource.of(new byte[24_000]), null, "two");
                 for (int i = 0; i < 2; i++) {
                     HexGrid grid = app.gridAt(i);
-                    grid.geometry().rewrap(60 + i * 20);
+                    grid.controls().setRecordWidth(60 + i * 20);
                     var pane = app.scrollAt(i);
                     pane.setSize(330, 210);
                     pane.doLayout();
@@ -372,7 +264,7 @@ class ThemeTest {
             assertTrue(SwingUtilities.isEventDispatchThread());
             settings.complete(List.of(theme, display));
         }));
-        assertEquals(List.of(AppTheme.DARK, new GridDisplay(GridDisplay.HeightMode.MANUAL, 48, null, 0)),
+        assertEquals(List.of(AppTheme.DARK, GridTestAccess.manualDisplay(48, null, 0f)),
                 settings.get(10, TimeUnit.SECONDS));
     }
 
@@ -402,20 +294,6 @@ class ThemeTest {
         });
         assertTrue(dialogs.notice.await(10, TimeUnit.SECONDS));
         assertEquals(1, dialogs.notices);
-    }
-
-    private static double contrast(Color a, Color b) {
-        double x = luminance(a), y = luminance(b);
-        return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
-    }
-
-    private static double luminance(Color c) {
-        return .2126 * channel(c.getRed()) + .7152 * channel(c.getGreen()) + .0722 * channel(c.getBlue());
-    }
-
-    private static double channel(int value) {
-        double v = value / 255.0;
-        return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4);
     }
 
     private static class MemoryStore implements ThemeStore {

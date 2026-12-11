@@ -1,5 +1,7 @@
 package jp.hexcel.ui;
 
+import jp.hexcel.ui.grid.GridDisplay;
+
 import java.util.function.Supplier;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;

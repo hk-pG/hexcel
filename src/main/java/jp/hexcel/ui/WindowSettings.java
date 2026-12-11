@@ -1,5 +1,8 @@
 package jp.hexcel.ui;
 
+import jp.hexcel.ui.grid.GridDisplay;
+import jp.hexcel.ui.grid.GridFonts;
+
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;

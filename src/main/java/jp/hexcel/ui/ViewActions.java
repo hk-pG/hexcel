@@ -1,5 +1,8 @@
 package jp.hexcel.ui;
 
+import jp.hexcel.ui.grid.GridDisplay;
+import jp.hexcel.ui.grid.GridDisplayDialogs;
+
 import java.awt.Container;
 import javax.swing.SwingUtilities;
 
