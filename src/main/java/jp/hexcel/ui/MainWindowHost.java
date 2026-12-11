@@ -14,14 +14,14 @@ import javax.swing.JFrame;
 import javax.swing.WindowConstants;
 
 /** Installs the window's Swing components and connects the host's events. */
-final class ReviewWindowHost {
+final class MainWindowHost {
     private final Container host;
 
-    ReviewWindowHost(Container host) {
+    MainWindowHost(Container host) {
         this.host = host;
     }
 
-    void install(ReviewControls controls, ReviewTabs tabs, ReviewMenus menus, ReviewWindowDisplay display,
+    void install(WindowControls controls, DocumentTabs tabs, AppMenus menus, MainWindowDisplay display,
             BooleanSupplier closeAll, Consumer<List<Path>> openDropped) {
         host.setLayout(new BorderLayout());
         host.add(controls.getPanel(), BorderLayout.NORTH);
@@ -30,8 +30,8 @@ final class ReviewWindowHost {
         if (host instanceof JFrame frame) {
             frame.setJMenuBar(menus.getBar());
             frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-            ReviewWindowKeys.reserveCtrlTab(frame);
-            ReviewWindowKeys.reserveCtrlTab(frame.getRootPane());
+            MainWindowKeys.reserveCtrlTab(frame);
+            MainWindowKeys.reserveCtrlTab(frame.getRootPane());
             frame.addWindowListener(new WindowAdapter() {
                 public void windowClosing(WindowEvent e) {
                     if (closeAll.getAsBoolean()) frame.dispose();

@@ -6,7 +6,7 @@ import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 
 /** Window settings and write requests, with state and notifications owned by the EDT. */
-final class ReviewSettings {
+final class WindowSettings {
     private final BiConsumer<String, String> notice;
     private ThemeStore themeStore;
     private GridDisplayStore displayStore;
@@ -15,7 +15,7 @@ final class ReviewSettings {
     private long themeSave;
     private long displaySave;
 
-    ReviewSettings(BiConsumer<String, String> notice) {
+    WindowSettings(BiConsumer<String, String> notice) {
         this.notice = notice;
     }
 

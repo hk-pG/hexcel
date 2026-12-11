@@ -4,17 +4,17 @@ import java.awt.Container;
 import javax.swing.SwingUtilities;
 
 /** Applies changes from the View menu to the window and all of its documents. */
-final class ReviewViewActions {
+final class ViewActions {
     private final Container host;
-    private final ReviewDialogs dialogs;
+    private final AppDialogs dialogs;
     private final GridDisplayDialogs gridDisplayDialogs;
-    private final ReviewTabs tabs;
-    private final ReviewMenus menus;
-    private final ReviewTheme theme;
-    private final ReviewSettings settings;
+    private final DocumentTabs tabs;
+    private final AppMenus menus;
+    private final WindowTheme theme;
+    private final WindowSettings settings;
 
-    ReviewViewActions(Container host, ReviewDialogs dialogs, GridDisplayDialogs gridDisplayDialogs,
-            ReviewTabs tabs, ReviewMenus menus, ReviewTheme theme, ReviewSettings settings) {
+    ViewActions(Container host, AppDialogs dialogs, GridDisplayDialogs gridDisplayDialogs,
+            DocumentTabs tabs, AppMenus menus, WindowTheme theme, WindowSettings settings) {
         this.host = host;
         this.dialogs = dialogs;
         this.gridDisplayDialogs = gridDisplayDialogs;
@@ -31,7 +31,7 @@ final class ReviewViewActions {
         settings.setInitialDisplay(display);
     }
 
-    void configureTheme(ThemeStore store, ReviewTheme.Installer installer) {
+    void configureTheme(ThemeStore store, WindowTheme.Installer installer) {
         settings.configureTheme(store);
         theme.configureInstaller(installer);
     }
@@ -48,7 +48,7 @@ final class ReviewViewActions {
 
     void applyDisplay(GridDisplay next) {
         settings.applyDisplay(next, chosen -> {
-            for (ReviewDocument doc : tabs.documents())
+            for (OpenDocument doc : tabs.documents())
                 doc.grid.geometry().applyDisplay(chosen);
         });
     }
@@ -60,7 +60,7 @@ final class ReviewViewActions {
         boolean changed;
         try {
             changed = theme.switchTo(next, host, menus.getBar(),
-                    tabs.documents().stream().map(doc -> new ReviewTheme.Tab(doc.grid, doc.scroll)).toList());
+                    tabs.documents().stream().map(doc -> new WindowTheme.Tab(doc.grid, doc.scroll)).toList());
         } catch (Exception ex) {
             menus.selectTheme(theme.current());
             dialogs.error("テーマを変更できません", ex.toString());

@@ -14,7 +14,7 @@ import javax.swing.SwingUtilities;
 import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
 import jp.hexcel.core.LayoutStore;
-import jp.hexcel.ui.ReviewDialogs.CloseChoice;
+import jp.hexcel.ui.AppDialogs.CloseChoice;
 import org.junit.jupiter.api.Test;
 
 /** Grid display settings: band height, square hex cells, shared column width, persistence. */
@@ -213,10 +213,10 @@ class GridDisplayTest {
                 writes.add(value);
             }
         };
-        ReviewWindowFixture[] apps = new ReviewWindowFixture[1];
+        MainWindowFixture[] apps = new MainWindowFixture[1];
         try {
             SwingUtilities.invokeAndWait(() -> {
-                ReviewWindowFixture app = new ReviewWindowFixture(new JPanel(), dialogs, LayoutDialogs.NONE, dialogs,
+                MainWindowFixture app = new MainWindowFixture(new JPanel(), dialogs, LayoutDialogs.NONE, dialogs,
                         new Clipboard("d"),
                         LayoutStore.inMemory());
                 apps[0] = app;
@@ -417,7 +417,7 @@ class GridDisplayTest {
         }
     }
 
-    private static final class DisplayDialogs implements ReviewDialogs, GridDisplayDialogs {
+    private static final class DisplayDialogs implements AppDialogs, GridDisplayDialogs {
         GridDisplay next;
         int notices;
         final CountDownLatch notice = new CountDownLatch(1);

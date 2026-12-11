@@ -44,7 +44,7 @@
         <artifactId>maven-jar-plugin</artifactId>
         <version>3.4.2</version>
         <configuration>
-          <archive><manifest><mainClass>jp.hexcel.ui.ReviewApp</mainClass></manifest></archive>
+          <archive><manifest><mainClass>jp.hexcel.ui.HexcelApp</mainClass></manifest></archive>
         </configuration>
       </plugin>
     </plugins>

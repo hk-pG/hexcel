@@ -1,7 +1,7 @@
 package jp.hexcel.ui;
 
 import jp.hexcel.core.LayoutStore;
-import jp.hexcel.ui.ReviewFileActions.SaveFile;
+import jp.hexcel.ui.FileActions.SaveFile;
 
 import java.awt.Container;
 import java.awt.datatransfer.Clipboard;
@@ -13,40 +13,40 @@ import java.util.Objects;
  * One window, one tab per file. Each tab keeps its own session, grid, and scroll pane, so a
  * switch does not rebuild the caret, the rectangle, the scroll, the search, or the undo stack.
  */
-final class ReviewWindow {
-    private final ReviewWindowHost windowHost;
-    private final ReviewWindowFiles files;
+final class MainWindow {
+    private final MainWindowHost windowHost;
+    private final MainWindowFiles files;
 
-    private final ReviewMenus menus;
-    private final ReviewControls controls;
-    private final ReviewWindowDisplay windowDisplay;
-    private final ReviewTabs tabs;
-    private final ReviewViewActions viewActions;
-    private final ReviewSettings settings;
+    private final AppMenus menus;
+    private final WindowControls controls;
+    private final MainWindowDisplay windowDisplay;
+    private final DocumentTabs tabs;
+    private final ViewActions viewActions;
+    private final WindowSettings settings;
 
-    ReviewWindow(Container host, ReviewDialogs dialogs, LayoutDialogs layoutDialogs,
+    MainWindow(Container host, AppDialogs dialogs, LayoutDialogs layoutDialogs,
             GridDisplayDialogs gridDisplayDialogs, Clipboard clipboard, SaveFile saveFile, LayoutStore layouts,
-            ReviewTheme theme) {
-        windowHost = new ReviewWindowHost(Objects.requireNonNull(host));
+            WindowTheme theme) {
+        windowHost = new MainWindowHost(Objects.requireNonNull(host));
         Objects.requireNonNull(dialogs);
         Objects.requireNonNull(layoutDialogs);
         Objects.requireNonNull(gridDisplayDialogs);
         Objects.requireNonNull(clipboard);
-        settings = new ReviewSettings((title, message) -> dialogs.notice(title, message, true));
-        tabs = new ReviewTabs(this::applySelection, this::closeDocument);
-        controls = new ReviewControls(tabs::getGrid, this::updateActions, dialogs::error);
-        menus = new ReviewMenus();
-        viewActions = new ReviewViewActions(host, dialogs, gridDisplayDialogs, tabs, menus, theme, settings);
-        windowDisplay = new ReviewWindowDisplay(host, tabs, controls, menus);
-        ReviewSavedLayouts savedLayouts = new ReviewSavedLayouts(layouts, layoutDialogs, dialogs,
+        settings = new WindowSettings((title, message) -> dialogs.notice(title, message, true));
+        tabs = new DocumentTabs(this::applySelection, this::closeDocument);
+        controls = new WindowControls(tabs::getGrid, this::updateActions, dialogs::error);
+        menus = new AppMenus();
+        viewActions = new ViewActions(host, dialogs, gridDisplayDialogs, tabs, menus, theme, settings);
+        windowDisplay = new MainWindowDisplay(host, tabs, controls, menus);
+        SavedLayoutActions savedLayouts = new SavedLayoutActions(layouts, layoutDialogs, dialogs,
                 windowDisplay::reflectSavedLayout);
-        files = new ReviewWindowFiles(tabs, dialogs, clipboard, saveFile, layoutDialogs, savedLayouts, settings, theme,
+        files = new MainWindowFiles(tabs, dialogs, clipboard, saveFile, layoutDialogs, savedLayouts, settings, theme,
                 windowDisplay);
         bindActions(savedLayouts);
         windowHost.install(controls, tabs, menus, windowDisplay, files::closeAll, files::openDropped);
     }
 
-    private void bindActions(ReviewSavedLayouts savedLayouts) {
+    private void bindActions(SavedLayoutActions savedLayouts) {
         files.bindMenu(menus);
         menus.addEditMenu(tabs.getPane(), tabs.onGrid(grid -> grid.edits().history(false)),
                 tabs.onGrid(grid -> grid.edits().history(true)),
@@ -57,7 +57,7 @@ final class ReviewWindow {
         menus.addLayoutMenu(() -> savedLayouts.saveLayout(tabs.getCurrent()),
                 () -> savedLayouts.chooseAndApply(tabs.getCurrent()));
         menus.addViewMenu(viewActions::switchTheme, viewActions::openGridDisplay);
-        ReviewWindowKeys.bindWindowKeys(tabs.getPane(), tabs::cycle, tabs.onGrid(HexGrid::findNext),
+        MainWindowKeys.bindWindowKeys(tabs.getPane(), tabs::cycle, tabs.onGrid(HexGrid::findNext),
                 tabs.onGrid(HexGrid::findPrevious),
                 tabs.onGrid(HexGrid::escape));
     }
@@ -71,19 +71,19 @@ final class ReviewWindow {
 
     private void updateActions() { windowDisplay.updateActions(); }
 
-    private void closeDocument(ReviewDocument doc) { files.closeDocument(doc); }
+    private void closeDocument(OpenDocument doc) { files.closeDocument(doc); }
 
-    ReviewWindowFiles getFiles() { return files; }
+    MainWindowFiles getFiles() { return files; }
 
-    ReviewControls getControls() { return controls; }
+    WindowControls getControls() { return controls; }
 
-    ReviewTabs getTabs() { return tabs; }
+    DocumentTabs getTabs() { return tabs; }
 
-    ReviewMenus getMenus() { return menus; }
+    AppMenus getMenus() { return menus; }
 
-    ReviewWindowDisplay getWindowDisplay() { return windowDisplay; }
+    MainWindowDisplay getWindowDisplay() { return windowDisplay; }
 
-    ReviewViewActions getViewActions() { return viewActions; }
+    ViewActions getViewActions() { return viewActions; }
 
-    ReviewSettings getSettings() { return settings; }
+    WindowSettings getSettings() { return settings; }
 }

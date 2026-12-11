@@ -7,10 +7,10 @@ import java.util.function.Consumer;
 import javax.swing.*;
 
 /** Builds the menu bar and updates menu state. */
-final class ReviewMenus {
+final class AppMenus {
     private final JMenuBar bar = new JMenuBar();
     private final List<JMenuItem> documentActions = new ArrayList<>();
-    private final JMenuItem deleteRecordItem = new ReviewWindowKeys.RowShortcutMenuItem("レコードを削除");
+    private final JMenuItem deleteRecordItem = new MainWindowKeys.RowShortcutMenuItem("レコードを削除");
     private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
     private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
 
@@ -18,7 +18,7 @@ final class ReviewMenus {
 
     void addFileMenu(Runnable open, Runnable save, Runnable saveAs, Runnable close) {
         JMenu file = new JMenu("ファイル");
-        int shortcut = ReviewWindowKeys.menuShortcutMask();
+        int shortcut = MainWindowKeys.menuShortcutMask();
         action(file, "開く…", KeyEvent.VK_O, shortcut, open, false);
         action(file, "上書き保存", KeyEvent.VK_S, shortcut, save, true);
         action(file, "別名保存…", KeyEvent.VK_S, shortcut | InputEvent.SHIFT_DOWN_MASK, saveAs, true);
@@ -30,13 +30,13 @@ final class ReviewMenus {
     void addEditMenu(JTabbedPane tabs, Runnable undo, Runnable redo, Runnable copy, Runnable paste,
             Runnable focusSearch, Runnable insert, Runnable delete, Runnable refreshActions) {
         JMenu edit = new JMenu("編集");
-        int shortcut = ReviewWindowKeys.menuShortcutMask();
+        int shortcut = MainWindowKeys.menuShortcutMask();
         action(edit, "元に戻す", KeyEvent.VK_Z, shortcut, undo, true);
         action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, redo, true);
         action(edit, "コピー", KeyEvent.VK_C, shortcut, copy, true);
         action(edit, "貼り付け", KeyEvent.VK_V, shortcut, paste, true);
         action(edit, "検索欄へ移動", KeyEvent.VK_F, shortcut, focusSearch, true);
-        JMenuItem insertRow = edit.add(new ReviewWindowKeys.RowShortcutMenuItem("行を挿入"));
+        JMenuItem insertRow = edit.add(new MainWindowKeys.RowShortcutMenuItem("行を挿入"));
         insertRow.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, shortcut | InputEvent.SHIFT_DOWN_MASK));
         insertRow.addActionListener(e -> insert.run());
         documentActions.add(insertRow);
@@ -44,7 +44,7 @@ final class ReviewMenus {
         deleteRecordItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, shortcut));
         deleteRecordItem.addActionListener(e -> delete.run());
         documentActions.add(deleteRecordItem);
-        ReviewWindowKeys.bindRowShortcuts(tabs, insertRow, deleteRecordItem);
+        MainWindowKeys.bindRowShortcuts(tabs, insertRow, deleteRecordItem);
         // Re-evaluate enablement when the menu opens; selection may have changed
         edit.addMenuListener(new javax.swing.event.MenuListener() {
             public void menuSelected(javax.swing.event.MenuEvent e) { refreshActions.run(); }

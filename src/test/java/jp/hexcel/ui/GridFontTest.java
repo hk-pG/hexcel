@@ -23,7 +23,7 @@ import javax.swing.UIManager;
 import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
 import jp.hexcel.core.LayoutStore;
-import jp.hexcel.ui.ReviewDialogs.CloseChoice;
+import jp.hexcel.ui.AppDialogs.CloseChoice;
 import org.junit.jupiter.api.Test;
 
 /** Grid font selection: specified family+size, fallback, persistence, theme interplay. */
@@ -132,7 +132,7 @@ class GridFontTest {
             var metal = javax.swing.plaf.metal.MetalLookAndFeel.getCurrentTheme();
             FontDialogs dialogs = new FontDialogs();
             MemoryThemeStore themeStore = new MemoryThemeStore();
-            ReviewWindowFixture app = new ReviewWindowFixture(new JPanel(), dialogs, new Clipboard("font"),
+            MainWindowFixture app = new MainWindowFixture(new JPanel(), dialogs, new Clipboard("font"),
                     LayoutStore.inMemory());
             app.configureFonts(new FakeFonts());
             app.configureTheme(themeStore, AppTheme::install);
@@ -430,7 +430,7 @@ class GridFontTest {
         }
     }
 
-    private static final class FontDialogs implements ReviewDialogs {
+    private static final class FontDialogs implements AppDialogs {
         public Path chooseOpen() { return null; }
 
         public Path chooseSave(Path path) { return null; }

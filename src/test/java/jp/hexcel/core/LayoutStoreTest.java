@@ -490,7 +490,7 @@ class LayoutStoreTest {
     @Test
     void corruptStoreFileStillAllowsOpenAndIsReported() throws Exception {
         Files.writeString(settings(), "version=1\nlayout.count=999999999\n", StandardCharsets.UTF_8);
-        // simulate ReviewApp fallback contract at the store level: no throw, empty, problems
+        // simulate HexcelApp fallback contract at the store level: no throw, empty, problems
         LayoutLoad load = new LayoutStore(settings()).load();
         assertTrue(load.layouts().isEmpty());
         assertFalse(load.problems().isEmpty());

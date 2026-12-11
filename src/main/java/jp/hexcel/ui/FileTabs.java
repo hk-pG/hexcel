@@ -13,21 +13,21 @@ import java.util.Objects;
 import java.util.function.BiConsumer;
 
 /** Binds incoming paths to new or already open tabs. */
-final class ReviewFiles {
+final class FileTabs {
     private static final Charset MS932 = Charset.forName("MS932");
 
     @FunctionalInterface
     interface CreateDocument {
-        ReviewDocument create(EditSession session, String label, int width, Charset charset);
+        OpenDocument create(EditSession session, String label, int width, Charset charset);
     }
 
-    private final ReviewTabs tabs;
+    private final DocumentTabs tabs;
     private final Clipboard clipboard;
     private final CreateDocument createDocument;
-    private final BiConsumer<ReviewDocument, Path> applyOpeningLayout;
+    private final BiConsumer<OpenDocument, Path> applyOpeningLayout;
 
-    ReviewFiles(ReviewTabs tabs, Clipboard clipboard, CreateDocument createDocument,
-            BiConsumer<ReviewDocument, Path> applyOpeningLayout) {
+    FileTabs(DocumentTabs tabs, Clipboard clipboard, CreateDocument createDocument,
+            BiConsumer<OpenDocument, Path> applyOpeningLayout) {
         this.tabs = tabs;
         this.clipboard = clipboard;
         this.createDocument = createDocument;
@@ -67,7 +67,7 @@ final class ReviewFiles {
     }
 
     private int findPath(Path key) {
-        List<ReviewDocument> documents = tabs.documents();
+        List<OpenDocument> documents = tabs.documents();
         for (int i = 0; i < documents.size(); i++) {
             if (key.equals(documents.get(i).session.file())) return i;
         }
@@ -75,7 +75,7 @@ final class ReviewFiles {
     }
 
     private void add(ByteSource source, Path path, String label) {
-        ReviewDocument current = tabs.getCurrent();
+        OpenDocument current = tabs.getCurrent();
         int width = current == null ? 80 : current.grid.getColumnCount();
         Charset charset = current == null ? MS932 : current.grid.charset();
         add(source, path, label, width, charset);
@@ -84,7 +84,7 @@ final class ReviewFiles {
     private void add(ByteSource source, Path path, String label, int width, Charset charset) {
         EditSession session = new EditSession(source, clipboard);
         session.bind(path);
-        ReviewDocument doc = createDocument.create(session, label, width, charset);
+        OpenDocument doc = createDocument.create(session, label, width, charset);
         tabs.add(doc);
         // Adding the tab publishes its selection and synchronizes the controls first.
         applyOpeningLayout.accept(doc, path);

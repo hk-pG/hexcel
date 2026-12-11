@@ -18,8 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** End-to-end saved-layout behaviour through the production review window; storage is injected. */
-class LayoutReviewAppTest {
+/** End-to-end saved-layout behaviour through the production {@link MainWindow}; storage is injected. */
+class LayoutHexcelAppTest {
 
     @TempDir
     Path dir;
@@ -44,9 +44,9 @@ class LayoutReviewAppTest {
         }
     }
 
-    private static ReviewWindowFixture app(ScriptLayoutDialogs dialogs, LayoutStore store) {
+    private static MainWindowFixture app(ScriptLayoutDialogs dialogs, LayoutStore store) {
         Container host = new JPanel();
-        return new ReviewWindowFixture(host, dialogs, dialogs, GridDisplayDialogs.NONE, new Clipboard("test"), store);
+        return new MainWindowFixture(host, dialogs, dialogs, GridDisplayDialogs.NONE, new Clipboard("test"), store);
     }
 
     private Path file(String name) throws IOException {
@@ -70,7 +70,7 @@ class LayoutReviewAppTest {
         Files.write(ordersB, new byte[256]);
 
         LayoutStore store = new LayoutStore(storeFile);
-        ReviewWindowFixture[] app1 = new ReviewWindowFixture[1];
+        MainWindowFixture[] app1 = new MainWindowFixture[1];
         ScriptLayoutDialogs d1 = new ScriptLayoutDialogs();
         onEdt(() -> {
             app1[0] = app(d1, store);
@@ -88,7 +88,7 @@ class LayoutReviewAppTest {
         assertEquals("種別", saved.name(9));
 
         // restart: brand-new app + store on the same file, open same-name file in another folder
-        ReviewWindowFixture[] app2 = new ReviewWindowFixture[1];
+        MainWindowFixture[] app2 = new MainWindowFixture[1];
         onEdt(() -> {
             app2[0] = app(new ScriptLayoutDialogs(), new LayoutStore(storeFile));
             app2[0].openPath(ordersB); // same file name, different folder
@@ -127,7 +127,7 @@ class LayoutReviewAppTest {
 
     private void assertAutoApplied(Path storeFile, Path target, boolean expected) throws Exception {
         Files.write(target, new byte[64]);
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(new ScriptLayoutDialogs(), new LayoutStore(storeFile));
             app[0].openPath(target);
@@ -157,7 +157,7 @@ class LayoutReviewAppTest {
         Path current = file("completely-different-name.dat");
         Path other = file("other.dat");
         ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openPath(other);
@@ -213,7 +213,7 @@ class LayoutReviewAppTest {
         dialogs.chooseSavedLayout = layouts -> layouts.get(0);
         dialogs.confirmOverwriteLayout = true;
         onEdt(() -> {
-            ReviewWindowFixture app = app(dialogs, store);
+            MainWindowFixture app = app(dialogs, store);
             app.openPath(original);
             app.grid().columnNames().updateHeader(1, "更新した列名");
             app.menuItem("レイアウトを保存").doClick();
@@ -234,7 +234,7 @@ class LayoutReviewAppTest {
         LayoutStore store = new LayoutStore(storeFile);
         Path orders = file("orders.bin");
         ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openPath(orders);
@@ -277,7 +277,7 @@ class LayoutReviewAppTest {
 
         Path orders = file("orders.bin");
         Path other = file("other.bin");
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(orders);
@@ -306,7 +306,7 @@ class LayoutReviewAppTest {
         Files.writeString(storeFile, "this is not a valid layouts file\nversion=oops\n");
         Path orders = file("orders.bin");
         ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(dialogs, new LayoutStore(storeFile));
             app[0].openPath(orders); // must not throw
@@ -337,7 +337,7 @@ class LayoutReviewAppTest {
         };
         Path orders = file("orders.bin");
         ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(dialogs, failing);
             app[0].openPath(orders);
@@ -358,7 +358,7 @@ class LayoutReviewAppTest {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openSample(); // no file name
@@ -375,7 +375,7 @@ class LayoutReviewAppTest {
         LayoutStore store = new LayoutStore(storeFile);
         ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         Path target = dir.resolve("named.bin");
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openSample();
@@ -395,7 +395,7 @@ class LayoutReviewAppTest {
         LayoutStore store = new LayoutStore(storeFile);
         Path orders = file("orders.bin");
         ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openPath(orders);
@@ -421,7 +421,7 @@ class LayoutReviewAppTest {
         Path orders = file("orders.bin");
         byte[] original = Files.readAllBytes(orders);
         ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openPath(orders);
@@ -459,7 +459,7 @@ class LayoutReviewAppTest {
         Path storeFile = dir.resolve("layouts.properties");
         LayoutStore store = new LayoutStore(storeFile);
         Path orders = file("orders.bin");
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(orders);
@@ -490,7 +490,7 @@ class LayoutReviewAppTest {
         Path orders = folder.resolve("orders.bin");
         Files.write(orders, new byte[64]);
 
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         ScriptLayoutDialogs dialogs = new ScriptLayoutDialogs();
         onEdt(() -> app[0] = app(dialogs, store));
 
@@ -516,7 +516,7 @@ class LayoutReviewAppTest {
 
         Path existing = file("existing.bin");
         Path orders = file("orders.bin");
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(existing);
@@ -535,7 +535,7 @@ class LayoutReviewAppTest {
         store.saveLayout(SavedLayout.ofWidth("orders.bin", 16));
         Path orders = file("orders.bin");
         Path plain = file("plain.bin");
-        ReviewWindowFixture[] app = new ReviewWindowFixture[1];
+        MainWindowFixture[] app = new MainWindowFixture[1];
         onEdt(() -> {
             app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(orders); // applies saved 16
@@ -547,7 +547,7 @@ class LayoutReviewAppTest {
 
     // ---- dialogs stand-in ----
 
-    static final class ScriptLayoutDialogs implements ReviewDialogs, LayoutDialogs {
+    static final class ScriptLayoutDialogs implements AppDialogs, LayoutDialogs {
         final List<String> errors = new ArrayList<>();
         final List<String> notices = new ArrayList<>();
         int overwriteAsks;

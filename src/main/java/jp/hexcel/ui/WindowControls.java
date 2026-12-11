@@ -13,7 +13,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
 /** Owns the window's record display and search controls for the currently selected grid. */
-final class ReviewControls {
+final class WindowControls {
     private final Supplier<HexGrid> currentGrid;
     private final Runnable widthChanged;
     private final BiConsumer<String, String> showError;
@@ -27,7 +27,7 @@ final class ReviewControls {
 
     private boolean syncing;
 
-    ReviewControls(Supplier<HexGrid> currentGrid, Runnable widthChanged, BiConsumer<String, String> showError) {
+    WindowControls(Supplier<HexGrid> currentGrid, Runnable widthChanged, BiConsumer<String, String> showError) {
         this.currentGrid = currentGrid;
         this.widthChanged = widthChanged;
         this.showError = showError;

@@ -10,7 +10,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 /** The current look and feel and tab palette, applied on the EDT. */
-final class ReviewTheme {
+final class WindowTheme {
     @FunctionalInterface
     interface Installer {
         void install(AppTheme theme) throws Exception;
@@ -22,17 +22,17 @@ final class ReviewTheme {
     private AppTheme current;
     private Installer installer = AppTheme::install;
 
-    ReviewTheme(AppTheme current) {
+    WindowTheme(AppTheme current) {
         this.current = current;
     }
 
-    static ReviewTheme installInitial(AppTheme initial) throws Exception {
+    static WindowTheme installInitial(AppTheme initial) throws Exception {
         try {
             initial.install();
-            return new ReviewTheme(initial);
+            return new WindowTheme(initial);
         } catch (Exception ex) {
             AppTheme.LIGHT.install();
-            return new ReviewTheme(AppTheme.LIGHT);
+            return new WindowTheme(AppTheme.LIGHT);
         }
     }
 

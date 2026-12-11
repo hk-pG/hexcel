@@ -9,18 +9,18 @@ import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.JScrollPane;
 
-/** Builds and wires a tab's grid before ReviewFiles adds the document to the window. */
-final class ReviewDocumentFactory {
-    private final ReviewSettings settings;
-    private final ReviewTheme theme;
+/** Builds and wires a tab's grid before FileTabs adds the document to the window. */
+final class OpenDocumentFactory {
+    private final WindowSettings settings;
+    private final WindowTheme theme;
     private final LayoutDialogs layoutDialogs;
-    private final ReviewDialogs dialogs;
+    private final AppDialogs dialogs;
     private final Consumer<List<Path>> openDropped;
     private final Consumer<EditSession> refresh;
     private final Runnable updateActions;
 
-    ReviewDocumentFactory(ReviewSettings settings, ReviewTheme theme, LayoutDialogs layoutDialogs,
-            ReviewDialogs dialogs, Consumer<List<Path>> openDropped, Consumer<EditSession> refresh,
+    OpenDocumentFactory(WindowSettings settings, WindowTheme theme, LayoutDialogs layoutDialogs,
+            AppDialogs dialogs, Consumer<List<Path>> openDropped, Consumer<EditSession> refresh,
             Runnable updateActions) {
         this.settings = settings;
         this.theme = theme;
@@ -31,10 +31,10 @@ final class ReviewDocumentFactory {
         this.updateActions = updateActions;
     }
 
-    ReviewDocument create(EditSession session, String label, int width, Charset charset) {
+    OpenDocument create(EditSession session, String label, int width, Charset charset) {
         HexGrid grid = new HexGrid(session, width, charset, () -> refresh.accept(session));
         // JTable keeps Ctrl+Tab as its own traversal keys and would consume them before tab order.
-        ReviewWindowKeys.reserveCtrlTab(grid);
+        MainWindowKeys.reserveCtrlTab(grid);
         FileDrop.install(grid, openDropped);
         FileDrop.install(grid.rowHeader(), openDropped);
         grid.edits().setNotice(this::showPasteNotice);
@@ -47,7 +47,7 @@ final class ReviewDocumentFactory {
         JScrollPane scroll = new JScrollPane(grid);
         scroll.setRowHeaderView(grid.rowHeader());
         theme.colorTab(grid, scroll);
-        return new ReviewDocument(session, grid, scroll, label);
+        return new OpenDocument(session, grid, scroll, label);
     }
 
     private void showPasteNotice(PasteResult result) {

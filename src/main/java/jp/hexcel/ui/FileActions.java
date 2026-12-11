@@ -2,7 +2,7 @@ package jp.hexcel.ui;
 
 import jp.hexcel.core.AtomicReplaceException;
 import jp.hexcel.core.EditSession;
-import jp.hexcel.ui.ReviewDialogs.CloseChoice;
+import jp.hexcel.ui.AppDialogs.CloseChoice;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -11,18 +11,18 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /** Chooses where to save, and closes documents after saving or discarding their edits. */
-final class ReviewFileActions {
+final class FileActions {
     @FunctionalInterface
     interface SaveFile {
         void save(EditSession session, Path target) throws IOException;
     }
 
-    private final ReviewTabs tabs;
-    private final ReviewDialogs dialogs;
+    private final DocumentTabs tabs;
+    private final AppDialogs dialogs;
     private final SaveFile saveFile;
     private final Consumer<EditSession> refresh;
 
-    ReviewFileActions(ReviewTabs tabs, ReviewDialogs dialogs, SaveFile saveFile, Consumer<EditSession> refresh) {
+    FileActions(DocumentTabs tabs, AppDialogs dialogs, SaveFile saveFile, Consumer<EditSession> refresh) {
         this.tabs = tabs;
         this.dialogs = dialogs;
         this.saveFile = Objects.requireNonNull(saveFile);
@@ -30,22 +30,22 @@ final class ReviewFileActions {
     }
 
     void save() {
-        ReviewDocument doc = tabs.getCurrent();
+        OpenDocument doc = tabs.getCurrent();
         if (doc != null) save(doc);
     }
 
     void saveAs() {
-        ReviewDocument doc = tabs.getCurrent();
+        OpenDocument doc = tabs.getCurrent();
         if (doc != null) saveAs(doc);
     }
 
-    private boolean save(ReviewDocument doc) {
+    private boolean save(OpenDocument doc) {
         Path file = doc.session.file();
         if (file == null) return saveAs(doc);
         return writeTo(doc, file);
     }
 
-    private boolean saveAs(ReviewDocument doc) {
+    private boolean saveAs(OpenDocument doc) {
         Path target = dialogs.chooseSave(doc.session.file());
         if (target == null) return false;
         try {
@@ -57,7 +57,7 @@ final class ReviewFileActions {
         return writeTo(doc, target);
     }
 
-    private boolean writeTo(ReviewDocument doc, Path target) {
+    private boolean writeTo(OpenDocument doc, Path target) {
         doc.grid.input().cancelInput();
         boolean saved = false;
         try {
@@ -91,7 +91,7 @@ final class ReviewFileActions {
         return true;
     }
 
-    boolean closeDocument(ReviewDocument doc) {
+    boolean closeDocument(OpenDocument doc) {
         if (doc.session.dirty()) {
             CloseChoice choice = dialogs.confirmClose(doc.name);
             if (choice == CloseChoice.SAVE) {
@@ -104,7 +104,7 @@ final class ReviewFileActions {
         return true;
     }
 
-    private void release(ReviewDocument doc) {
+    private void release(OpenDocument doc) {
         doc.grid.escape();
         try {
             doc.session.close();

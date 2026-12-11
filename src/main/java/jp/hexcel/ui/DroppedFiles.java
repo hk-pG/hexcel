@@ -9,11 +9,11 @@ import java.util.Objects;
 import javax.swing.SwingUtilities;
 
 /** Opens an ordered list of dropped paths and reports failures together. */
-final class ReviewDrop {
-    private final ReviewFiles files;
-    private final ReviewDialogs dialogs;
+final class DroppedFiles {
+    private final FileTabs files;
+    private final AppDialogs dialogs;
 
-    ReviewDrop(ReviewFiles files, ReviewDialogs dialogs) {
+    DroppedFiles(FileTabs files, AppDialogs dialogs) {
         this.files = files;
         this.dialogs = dialogs;
     }
