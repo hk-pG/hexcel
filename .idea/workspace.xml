@@ -10,7 +10,7 @@
       <change afterPath="$PROJECT_DIR$/.idea/jarRepositories.xml" afterDir="false" />
       <change afterPath="$PROJECT_DIR$/.idea/misc.xml" afterDir="false" />
       <change afterPath="$PROJECT_DIR$/.idea/vcs.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/test/java/jp/hexcel/ui/HexGridInputFrameTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/test/java/jp/hexcel/ui/HexGridInputFrameTest.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/test/java/jp/hexcel/ui/grid/HexGridInputFrameTest.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/test/java/jp/hexcel/ui/grid/HexGridInputFrameTest.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -130,12 +130,12 @@
       <module name="record-hex-editor" />
       <extension name="coverage">
         <pattern>
-          <option name="PATTERN" value="jp.hexcel.ui.*" />
+          <option name="PATTERN" value="jp.hexcel.ui.grid.*" />
           <option name="ENABLED" value="true" />
         </pattern>
       </extension>
-      <option name="PACKAGE_NAME" value="jp.hexcel.ui" />
-      <option name="MAIN_CLASS_NAME" value="jp.hexcel.ui.HexGridInputFrameTest" />
+      <option name="PACKAGE_NAME" value="jp.hexcel.ui.grid" />
+      <option name="MAIN_CLASS_NAME" value="jp.hexcel.ui.grid.HexGridInputFrameTest" />
       <option name="METHOD_NAME" value="previewFitsDifferentFontsAndKeepsTextInBothInputBands" />
       <option name="TEST_OBJECT" value="method" />
       <method v="2">

@@ -2,6 +2,8 @@ package jp.hexcel.ui;
 
 import jp.hexcel.core.edit.EditSession;
 import jp.hexcel.core.edit.PasteResult;
+import jp.hexcel.ui.grid.GridControls;
+import jp.hexcel.ui.grid.HexGrid;
 
 import java.nio.charset.Charset;
 import java.nio.file.Path;

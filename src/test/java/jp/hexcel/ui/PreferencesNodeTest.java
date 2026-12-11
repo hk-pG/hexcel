@@ -1,5 +1,7 @@
 package jp.hexcel.ui;
 
+import jp.hexcel.ui.grid.GridDisplay;
+import jp.hexcel.ui.grid.GridTestAccess;
 import java.util.Map;
 import java.util.UUID;
 import java.util.prefs.BackingStoreException;
@@ -27,7 +29,7 @@ class PreferencesNodeTest {
         legacy.put("gridDisplay", "height=manual:32");
         legacy.put("extra", "preserved");
 
-        assertEquals(32, GridDisplayStore.load(display).heightPx);
+        assertEquals(32, GridTestAccess.displayHeight(GridDisplayStore.load(display)));
         assertEquals(AppTheme.DARK, ThemeStore.load(theme));
         assertTrue(root.nodeExists("jp/hexcel/ui"));
         Preferences current = root.node("jp/hexcel/ui");
@@ -51,7 +53,7 @@ class PreferencesNodeTest {
         current.put("gridDisplay", "height=manual:24");
 
         assertEquals(AppTheme.LIGHT, ThemeStore.load(theme));
-        assertEquals(24, GridDisplayStore.load(display).heightPx);
+        assertEquals(24, GridTestAccess.displayHeight(GridDisplayStore.load(display)));
         assertNull(current.get("extra", null));
         assertEquals("dark", legacy.get("theme", null));
         assertEquals("height=manual:32", legacy.get("gridDisplay", null));

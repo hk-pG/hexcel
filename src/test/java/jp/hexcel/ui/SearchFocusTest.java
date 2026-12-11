@@ -1,5 +1,6 @@
 package jp.hexcel.ui;
 
+import jp.hexcel.ui.grid.GridDisplayDialogs;
 import java.awt.*;
 import java.awt.datatransfer.Clipboard;
 import java.awt.event.InputEvent;
@@ -27,7 +28,7 @@ class SearchFocusTest {
         try {
             SwingUtilities.invokeAndWait(() -> {
                 var app = new MainWindowFixture(frame, new SwingAppDialogs(frame), new SwingLayoutDialogs(frame),
-                        new SwingGridDisplayDialogs(frame), new Clipboard("test"),
+                        GridDisplayDialogs.swing(frame), new Clipboard("test"),
                         jp.hexcel.core.layout.LayoutStore.inMemory());
                 holder[0] = app;
                 try {

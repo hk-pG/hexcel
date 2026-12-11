@@ -1,6 +1,9 @@
 package jp.hexcel.ui;
 
 import jp.hexcel.core.layout.LayoutStore;
+import jp.hexcel.ui.grid.GridDisplayDialogs;
+import jp.hexcel.ui.grid.HexGrid;
+
 import jp.hexcel.ui.FileActions.SaveFile;
 
 import java.awt.Container;

@@ -4,6 +4,10 @@ import jp.hexcel.core.edit.ByteSource;
 import jp.hexcel.core.edit.EditSession;
 import jp.hexcel.core.layout.LayoutStore;
 import jp.hexcel.ui.FileActions.SaveFile;
+import jp.hexcel.ui.grid.GridDisplay;
+import jp.hexcel.ui.grid.GridDisplayDialogs;
+import jp.hexcel.ui.grid.GridFonts;
+import jp.hexcel.ui.grid.HexGrid;
 
 import java.awt.Container;
 import java.awt.datatransfer.Clipboard;

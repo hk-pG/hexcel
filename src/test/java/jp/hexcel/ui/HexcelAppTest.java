@@ -25,6 +25,9 @@ import jp.hexcel.core.edit.ByteSource;
 import jp.hexcel.core.RecordText;
 import jp.hexcel.testing.TestFileLinks;
 import jp.hexcel.ui.AppDialogs.CloseChoice;
+import jp.hexcel.ui.grid.GridPalette;
+import jp.hexcel.ui.grid.GridTestAccess;
+import jp.hexcel.ui.grid.HexGrid;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -130,7 +133,7 @@ class HexcelAppTest {
                 throw new UncheckedIOException(e);
             }
             HexGrid grid = app.grid();
-            grid.navigation().reveal(0);
+            GridTestAccess.reveal(grid, 0);
             press(grid, KeyStroke.getKeyStroke('4'));
             assertEquals("4_", grid.getValueAt(0, 0));
             fire(app, "next-tab");
@@ -171,7 +174,7 @@ class HexcelAppTest {
             assertFalse(grid.getFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS)
                     .contains(AWTKeyStroke.getAWTKeyStroke(KeyEvent.VK_TAB,
                             InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK)));
-            grid.navigation().reveal(0);
+            GridTestAccess.reveal(grid, 0);
             press(grid, KeyStroke.getKeyStroke('4'));
             assertEquals("4_", grid.getValueAt(0, 0));
             dispatchCtrlTab(grid, false);
@@ -224,11 +227,11 @@ class HexcelAppTest {
         SwingUtilities.invokeAndWait(() -> {
             MainWindowFixture app = holder[0];
             HexGrid grid = grids[0];
-            assertEquals(20, grid.search().getCurrentHit());
+            assertEquals(20, GridTestAccess.currentSearchHit(grid));
             var pane = app.scrollAt(0);
             pane.setSize(100, grid.getRowHeight() * 2 + 24);
             pane.doLayout();
-            grid.navigation().reveal(16L * 4 + 2);
+            GridTestAccess.reveal(grid, 16L * 4 + 2);
             row[0] = grid.getSelectedRow();
             col[0] = grid.getSelectedColumn();
             int otherRow = Math.min(row[0] + 1, grid.getRowCount() - 1);
@@ -239,9 +242,9 @@ class HexcelAppTest {
             pane.getHorizontalScrollBar().setValue(requested);
             horizontal[0] = pane.getHorizontalScrollBar().getValue();
             view[0] = new Point(pane.getViewport().getViewPosition());
-            origin[0] = grid.navigation().indexAt(0, 0);
-            selected[0] = grid.navigation().getSelectedIndex();
-            hit[0] = grid.search().getCurrentHit();
+            origin[0] = GridTestAccess.byteIndexAt(grid, 0, 0);
+            selected[0] = GridTestAccess.selectedByteIndex(grid);
+            hit[0] = GridTestAccess.currentSearchHit(grid);
             leadRow[0] = grid.getSelectedRow();
             leadCol[0] = grid.getSelectedColumn();
             assertTrue(horizontal[0] > 0, "horizontal scrollbar did not move");
@@ -265,18 +268,18 @@ class HexcelAppTest {
             HexGrid grid = grids[0];
             int otherRow = Math.min(row[0] + 1, grid.getRowCount() - 1);
             int otherCol = Math.min(col[0] + 2, 15);
-            assertEquals(20, grid.search().getCurrentHit());
+            assertEquals(20, GridTestAccess.currentSearchHit(grid));
             app.select(0);
             assertNotEquals("4_", grid.getValueAt(leadRow[0], leadCol[0]));
             assertEquals(0, app.session().get(selected[0]));
             assertFalse(app.session().dirty());
-            assertEquals(selected[0], grid.navigation().getSelectedIndex());
-            assertEquals(origin[0], grid.navigation().indexAt(0, 0));
+            assertEquals(selected[0], GridTestAccess.selectedByteIndex(grid));
+            assertEquals(origin[0], GridTestAccess.byteIndexAt(grid, 0, 0));
             assertEquals(view[0], app.scrollAt(0).getViewport().getViewPosition());
             assertEquals(horizontal[0], app.scrollAt(0).getHorizontalScrollBar().getValue());
-            assertEquals(hit[0], grid.search().getCurrentHit());
-            assertTrue(grid.search().isHex());
-            assertEquals("11", grid.search().getQuery());
+            assertEquals(hit[0], GridTestAccess.currentSearchHit(grid));
+            assertTrue(grid.controls().isSearchHex());
+            assertEquals("11", grid.controls().getSearchQuery());
             assertEquals("11", app.searchText());
             assertEquals("Hex", app.searchModeItem());
             assertEquals(16, grid.getColumnCount());
@@ -311,15 +314,15 @@ class HexcelAppTest {
             grid.setRowHeight(stride);
             assertEquals(cap, grid.getRowCount());
             long last = length - 1;
-            grid.navigation().reveal(last);
-            long origin = grid.navigation().indexAt(0, 0);
+            GridTestAccess.reveal(grid, last);
+            long origin = GridTestAccess.byteIndexAt(grid, 0, 0);
             assertTrue(origin > 0);
-            assertEquals(last, grid.navigation().getSelectedIndex());
+            assertEquals(last, GridTestAccess.selectedByteIndex(grid));
             app.openSource(ByteSource.of(new byte[4]), null, "small");
-            app.grid().navigation().reveal(1);
+            GridTestAccess.reveal(app.grid(), 1);
             app.select(0);
-            assertEquals(origin, grid.navigation().indexAt(0, 0));
-            assertEquals(last, grid.navigation().getSelectedIndex());
+            assertEquals(origin, GridTestAccess.byteIndexAt(grid, 0, 0));
+            assertEquals(last, GridTestAccess.selectedByteIndex(grid));
             assertEquals(2, app.tabCount());
         });
         closeQuietly(holder[0], dialogs);
@@ -344,7 +347,7 @@ class HexcelAppTest {
             }
             app.select(0);
             HexGrid first = app.grid();
-            first.navigation().reveal(0);
+            GridTestAccess.reveal(first, 0);
             press(first, KeyStroke.getKeyStroke('4'));
             press(first, KeyStroke.getKeyStroke('1'));
             assertEquals(0x41, app.session().get(0));
@@ -368,14 +371,14 @@ class HexcelAppTest {
             assertEquals(0x41, app.session().get(0));
             assertTrue(app.session().dirty());
 
-            first.navigation().reveal(0);
+            GridTestAccess.reveal(first, 0);
             first.changeSelection(0, 0, false, false);
-            first.edits().copy();
+            first.controls().copy();
             app.select(1);
             HexGrid second = app.grid();
-            second.navigation().reveal(0);
+            GridTestAccess.reveal(second, 0);
             second.changeSelection(0, 0, false, false);
-            second.edits().paste();
+            second.controls().paste();
             assertEquals(0x41, app.session().get(0));
             assertEquals(0x41, app.sessionAt(0).get(0));
             assertTrue(app.session().changed(0));
@@ -592,7 +595,7 @@ class HexcelAppTest {
                 throw new UncheckedIOException(e);
             }
             HexGrid grid = app.grid();
-            grid.navigation().reveal(0);
+            GridTestAccess.reveal(grid, 0);
             grid.changeSelection(0, 0, false, false);
             press(grid, KeyStroke.getKeyStroke('4'));
             press(grid, KeyStroke.getKeyStroke('1'));
@@ -698,7 +701,7 @@ class HexcelAppTest {
                     throw new UncheckedIOException(e);
                 }
                 HexGrid grid = app.grid();
-                grid.navigation().reveal(0);
+                GridTestAccess.reveal(grid, 0);
                 press(grid, KeyStroke.getKeyStroke('4'));
                 press(grid, KeyStroke.getKeyStroke('1'));
                 assertEquals(0x41, app.session().get(0));
@@ -754,11 +757,11 @@ class HexcelAppTest {
                 app.openPath(a);
                 app.openPath(b);
                 app.select(0);
-                app.grid().navigation().reveal(0);
+                GridTestAccess.reveal(app.grid(), 0);
                 press(app.grid(), KeyStroke.getKeyStroke('4'));
                 press(app.grid(), KeyStroke.getKeyStroke('1'));
                 app.select(1);
-                app.grid().navigation().reveal(0);
+                GridTestAccess.reveal(app.grid(), 0);
                 press(app.grid(), KeyStroke.getKeyStroke('4'));
                 press(app.grid(), KeyStroke.getKeyStroke('2'));
 
@@ -781,7 +784,7 @@ class HexcelAppTest {
                 assertArrayEquals(new byte[] { 0x41, 2, 3, 4 }, Files.readAllBytes(a));
 
                 app.openSample();
-                app.grid().navigation().reveal(0);
+                GridTestAccess.reveal(app.grid(), 0);
                 press(app.grid(), KeyStroke.getKeyStroke('4'));
                 press(app.grid(), KeyStroke.getKeyStroke('5'));
                 assertTrue(app.session().dirty());
@@ -887,7 +890,7 @@ class HexcelAppTest {
                         Object name = app.tabs().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).get(key);
                         assertNotNull(name, key.toString());
                         Action action = app.tabs().getActionMap().get(name);
-                        app.grid().navigation().reveal(0);
+                        GridTestAccess.reveal(app.grid(), 0);
                         focus.owner = app.grid();
                         assertTrue(action.isEnabled(), key.toString());
                         action.actionPerformed(new ActionEvent(app.tabs(), 0, ""));
@@ -966,7 +969,7 @@ class HexcelAppTest {
                 throw new UncheckedIOException(e);
             }
             HexGrid grid = app.grid();
-            grid.navigation().reveal(0);
+            GridTestAccess.reveal(grid, 0);
             press(grid, KeyStroke.getKeyStroke('4'));
             fire(app, "escape-tab");
             assertNotEquals("4_", grid.getValueAt(0, 0));
@@ -991,14 +994,14 @@ class HexcelAppTest {
             app.openSource(ByteSource.of(new byte[] { 0, 0x42 }), dir.resolve("queued.bin"), "queued.bin");
             HexGrid grid = app.grid();
             grids[0] = grid;
-            grid.navigation().reveal(0);
+            GridTestAccess.reveal(grid, 0);
             app.applySearch("42", true);
-            grid.search().setBudget(1);
-            grid.search().setChunkHook(() -> {
-                grid.search().setChunkHook(null);
+            GridTestAccess.setSearchBudget(grid, 1);
+            GridTestAccess.setSearchChunkHook(grid, () -> {
+                GridTestAccess.setSearchChunkHook(grid, null);
                 // Close runs in the queue before the continuation posted by this chunk.
                 SwingUtilities.invokeLater(() -> {
-                    runningBeforeClose[0] = grid.search().isRunning();
+                    runningBeforeClose[0] = GridTestAccess.isSearchRunning(grid);
                     app.closeButton(0).doClick(0);
                 });
             });
@@ -1011,10 +1014,10 @@ class HexcelAppTest {
             HexGrid grid = grids[0];
             assertTrue(runningBeforeClose[0]);
             assertEquals(0, holder[0].tabCount());
-            assertFalse(grid.search().isRunning());
-            assertNull(grid.search().getFailure());
-            assertEquals(-1, grid.search().getCurrentHit());
-            assertEquals(0, grid.navigation().getSelectedIndex());
+            assertFalse(GridTestAccess.isSearchRunning(grid));
+            assertNull(GridTestAccess.searchFailure(grid));
+            assertEquals(-1, GridTestAccess.currentSearchHit(grid));
+            assertEquals(0, GridTestAccess.selectedByteIndex(grid));
         });
     }
 
@@ -1042,17 +1045,17 @@ class HexcelAppTest {
         SwingUtilities.invokeAndWait(() -> {
             MainWindowFixture app = holder[0];
             HexGrid grid = app.grid();
-            assertEquals(0, grid.search().getCurrentHit());
+            assertEquals(0, GridTestAccess.currentSearchHit(grid));
             grid.changeSelection(0, width - 1, false, false);
             assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
             assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, 0));
             fire(app, "escape-tab");
             assertEquals("日本語", app.searchText());
-            assertEquals("日本語", grid.search().getQuery());
+            assertEquals("日本語", grid.controls().getSearchQuery());
             assertEquals("文字列", app.searchModeItem());
-            assertEquals(0, grid.search().getCurrentHit());
-            assertEquals((long) width - 1, grid.navigation().getSelectedIndex());
-            assertFalse(grid.search().isRunning());
+            assertEquals(0, GridTestAccess.currentSearchHit(grid));
+            assertEquals((long) width - 1, GridTestAccess.selectedByteIndex(grid));
+            assertFalse(GridTestAccess.isSearchRunning(grid));
             assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
             assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, 0));
             assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, word.length - 1));
@@ -1184,8 +1187,9 @@ class HexcelAppTest {
         boolean[] done = { false };
         for (int i = 0; i < 100_000 && !done[0]; i++) {
             SwingUtilities.invokeAndWait(() -> {
-                if (grid.search().getFailure() != null) throw new AssertionError(grid.search().getFailure());
-                done[0] = !grid.search().isRunning();
+                if (GridTestAccess.searchFailure(grid) != null)
+                    throw new AssertionError(GridTestAccess.searchFailure(grid));
+                done[0] = !GridTestAccess.isSearchRunning(grid);
             });
         }
         assertTrue(done[0], "search still running");

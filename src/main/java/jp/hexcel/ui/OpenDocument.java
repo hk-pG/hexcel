@@ -2,6 +2,7 @@ package jp.hexcel.ui;
 
 import jp.hexcel.core.edit.EditSession;
 import jp.hexcel.core.layout.LayoutField;
+import jp.hexcel.ui.grid.HexGrid;
 
 import java.nio.file.Path;
 import java.util.List;

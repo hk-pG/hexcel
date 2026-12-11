@@ -1,5 +1,7 @@
 package jp.hexcel.ui;
 
+import jp.hexcel.ui.grid.GridPalette;
+
 import javax.swing.UIManager;
 import javax.swing.plaf.metal.MetalLookAndFeel;
 

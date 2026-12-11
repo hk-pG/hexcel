@@ -1,6 +1,7 @@
 package jp.hexcel.ui;
 
 import jp.hexcel.core.layout.SavedLayout;
+import jp.hexcel.ui.grid.HexGrid;
 
 import java.awt.FlowLayout;
 import java.awt.event.MouseAdapter;

@@ -3,7 +3,6 @@ package jp.hexcel.ui;
 import java.awt.Container;
 import java.awt.datatransfer.Clipboard;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -14,6 +13,9 @@ import javax.swing.SwingUtilities;
 import jp.hexcel.core.layout.LayoutField;
 import jp.hexcel.core.layout.LayoutStore;
 import jp.hexcel.core.layout.SavedLayout;
+import jp.hexcel.ui.grid.GridDisplayDialogs;
+import jp.hexcel.ui.grid.GridTestAccess;
+import jp.hexcel.ui.grid.HexGrid;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -76,9 +78,9 @@ class LayoutHexcelAppTest {
             app1[0] = app(d1, store);
             app1[0].openPath(ordersA);
             HexGrid grid = app1[0].grid();
-            grid.geometry().rewrap(80);
-            grid.columnNames().updateHeader(4, "種別"); // 5th column
-            grid.columnNames().updateHeader(9, "種別"); // same name allowed
+            grid.controls().setRecordWidth(80);
+            GridTestAccess.setColumnName(grid, 4, "種別"); // 5th column
+            GridTestAccess.setColumnName(grid, 9, "種別"); // same name allowed
             app1[0].menuItem("レイアウトを保存").doClick();
         });
         assertTrue(store.find("orders.bin").isPresent());
@@ -96,8 +98,8 @@ class LayoutHexcelAppTest {
         onEdt(() -> {
             HexGrid grid = app2[0].grid();
             assertEquals(80, grid.getColumnCount(), "width auto-applied");
-            assertEquals("種別", grid.columnNames().get(4));
-            assertEquals("種別", grid.columnNames().get(9));
+            assertEquals("種別", GridTestAccess.columnName(grid, 4));
+            assertEquals("種別", GridTestAccess.columnName(grid, 9));
             assertEquals("5 種別", grid.getModel().getColumnName(4));
         });
     }
@@ -136,10 +138,10 @@ class LayoutHexcelAppTest {
             HexGrid grid = app[0].grid();
             if (expected) {
                 assertEquals(16, grid.getColumnCount(), target.getFileName().toString());
-                assertEquals("種別", grid.columnNames().get(0), target.getFileName().toString());
+                assertEquals("種別", GridTestAccess.columnName(grid, 0), target.getFileName().toString());
             } else {
                 assertNotEquals(16, grid.getColumnCount(), target.getFileName().toString());
-                assertEquals("", grid.columnNames().get(0), target.getFileName().toString());
+                assertEquals("", GridTestAccess.columnName(grid, 0), target.getFileName().toString());
             }
         });
     }
@@ -167,8 +169,8 @@ class LayoutHexcelAppTest {
         // capture state of the OTHER tab to prove it is untouched
         onEdt(() -> {
             app[0].select(0);
-            app[0].grid().geometry().rewrap(33);
-            app[0].grid().columnNames().updateHeader(1, "keepme");
+            app[0].grid().controls().setRecordWidth(33);
+            GridTestAccess.setColumnName(app[0].grid(), 1, "keepme");
             app[0].select(1);
         });
 
@@ -185,8 +187,8 @@ class LayoutHexcelAppTest {
         onEdt(() -> {
             HexGrid grid = app[0].grid();
             assertEquals(16, grid.getColumnCount(), "width switched");
-            assertEquals("ID", grid.columnNames().get(0));
-            assertEquals("種別", grid.columnNames().get(4), "names switched together");
+            assertEquals("ID", GridTestAccess.columnName(grid, 0));
+            assertEquals("種別", GridTestAccess.columnName(grid, 4), "names switched together");
         });
         assertArrayEquals(before, Files.readAllBytes(current), "data bytes unchanged");
 
@@ -198,7 +200,7 @@ class LayoutHexcelAppTest {
         onEdt(() -> {
             app[0].select(0);
             assertEquals(33, app[0].grid().getColumnCount());
-            assertEquals("keepme", app[0].grid().columnNames().get(1));
+            assertEquals("keepme", GridTestAccess.columnName(app[0].grid(), 1));
         });
     }
 
@@ -215,7 +217,7 @@ class LayoutHexcelAppTest {
         onEdt(() -> {
             MainWindowFixture app = app(dialogs, store);
             app.openPath(original);
-            app.grid().columnNames().updateHeader(1, "更新した列名");
+            GridTestAccess.setColumnName(app.grid(), 1, "更新した列名");
             app.menuItem("レイアウトを保存").doClick();
             app.openPath(other);
             app.menuItem("保存済みレイアウト").doClick();
@@ -238,7 +240,7 @@ class LayoutHexcelAppTest {
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openPath(orders);
-            app[0].grid().geometry().rewrap(16);
+            app[0].grid().controls().setRecordWidth(16);
             app[0].menuItem("レイアウトを保存").doClick(); // first save, no prompt
         });
         assertEquals(0, dialogs.overwriteAsks);
@@ -246,8 +248,8 @@ class LayoutHexcelAppTest {
 
         // change and re-save; user cancels the overwrite
         onEdt(() -> {
-            app[0].grid().geometry().rewrap(24);
-            app[0].grid().columnNames().updateHeader(0, "ID");
+            app[0].grid().controls().setRecordWidth(24);
+            GridTestAccess.setColumnName(app[0].grid(), 0, "ID");
             app[0].menuItem("レイアウトを保存").doClick();
         });
         assertEquals(1, dialogs.overwriteAsks);
@@ -286,15 +288,15 @@ class LayoutHexcelAppTest {
 
         // user changes working settings in the tab
         onEdt(() -> {
-            app[0].grid().geometry().rewrap(32);
-            app[0].grid().columnNames().updateHeader(0, "変更");
+            app[0].grid().controls().setRecordWidth(32);
+            GridTestAccess.setColumnName(app[0].grid(), 0, "変更");
             app[0].openPath(other); // move away
         });
         // re-select existing tab: openPath finds existing; also re-select via select()
         onEdt(() -> app[0].openPath(orders));
         onEdt(() -> {
             assertEquals(32, app[0].grid().getColumnCount(), "not re-applied saved width");
-            assertEquals("変更", app[0].grid().columnNames().get(0), "working name kept");
+            assertEquals("変更", GridTestAccess.columnName(app[0].grid(), 0), "working name kept");
         });
     }
 
@@ -317,7 +319,7 @@ class LayoutHexcelAppTest {
         });
         assertFalse(dialogs.notices.isEmpty(), "reason reported");
         // current view settings intact; nothing applied
-        onEdt(() -> assertEquals("", app[0].grid().columnNames().get(0)));
+        onEdt(() -> assertEquals("", GridTestAccess.columnName(app[0].grid(), 0)));
     }
 
     // ---- write failure ----
@@ -399,7 +401,7 @@ class LayoutHexcelAppTest {
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openPath(orders);
-            app[0].grid().geometry().rewrap(16);
+            app[0].grid().controls().setRecordWidth(16);
             app[0].menuItem("レイアウトを保存").doClick(); // layout saved under orders.bin
         });
         assertEquals(1, store.load().layouts().size());
@@ -426,15 +428,15 @@ class LayoutHexcelAppTest {
             app[0] = app(dialogs, store);
             app[0].openPath(orders);
             // make an edit so unsaved + history are non-trivial
-            app[0].grid().navigation().reveal(0);
-            app[0].grid().input().input(4);
-            app[0].grid().input().input(1);
+            GridTestAccess.reveal(app[0].grid(), 0);
+            GridTestAccess.inputHexDigit(app[0].grid(), 4);
+            GridTestAccess.inputHexDigit(app[0].grid(), 1);
         });
         onEdt(() -> {
             assertTrue(app[0].session().dirty());
             long revision = app[0].session().revision();
             long size = app[0].session().size();
-            app[0].grid().columnNames().updateHeader(4, "種別");
+            GridTestAccess.setColumnName(app[0].grid(), 4, "種別");
             app[0].menuItem("レイアウトを保存").doClick(); // save layout
             assertEquals(revision, app[0].session().revision());
             assertEquals(size, app[0].session().size());
@@ -463,11 +465,11 @@ class LayoutHexcelAppTest {
         onEdt(() -> {
             app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(orders);
-            app[0].grid().geometry().rewrap(80);
-            app[0].grid().columnNames().updateHeader(3, "keep");
-            app[0].grid().columnNames().updateHeader(70, "outside");
-            app[0].grid().geometry().rewrap(8); // shrink: col3 in range; col70 retained in tab...
-            assertEquals("outside", app[0].grid().columnNames().get(70));
+            app[0].grid().controls().setRecordWidth(80);
+            GridTestAccess.setColumnName(app[0].grid(), 3, "keep");
+            GridTestAccess.setColumnName(app[0].grid(), 70, "outside");
+            app[0].grid().controls().setRecordWidth(8); // shrink: col3 in range; col70 retained in tab...
+            assertEquals("outside", GridTestAccess.columnName(app[0].grid(), 70));
             app[0].menuItem("レイアウトを保存").doClick(); // ...but saved width is 8
         });
         SavedLayout saved = store.find("orders.bin").orElseThrow();
@@ -502,7 +504,7 @@ class LayoutHexcelAppTest {
         onEdt(() -> app[0].openDropped(List.of(orders)));
         onEdt(() -> {
             assertEquals(16, app[0].grid().getColumnCount());
-            assertEquals("ID", app[0].grid().columnNames().get(0));
+            assertEquals("ID", GridTestAccess.columnName(app[0].grid(), 0));
         });
     }
 
@@ -520,7 +522,7 @@ class LayoutHexcelAppTest {
         onEdt(() -> {
             app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(existing);
-            app[0].grid().geometry().rewrap(33); // current tab width 33; new orders tab would inherit 33
+            app[0].grid().controls().setRecordWidth(33); // current tab width 33; new orders tab would inherit 33
         });
         onEdt(() -> app[0].openPath(orders));
         onEdt(() -> assertEquals(16, app[0].grid().getColumnCount(), "saved layout wins over inherited"));
@@ -539,7 +541,7 @@ class LayoutHexcelAppTest {
         onEdt(() -> {
             app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(orders); // applies saved 16
-            app[0].grid().geometry().rewrap(33); // current tab 33
+            app[0].grid().controls().setRecordWidth(33); // current tab 33
         });
         onEdt(() -> app[0].openPath(plain)); // no match for plain.bin → inherit current (33)
         onEdt(() -> assertEquals(33, app[0].grid().getColumnCount()));
