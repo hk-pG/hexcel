@@ -40,7 +40,7 @@ class ReviewAppTest {
         ScriptDialogs dialogs = new ScriptDialogs();
         dialogs.open = file;
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             try {
                 app.start(new String[0]);
             } catch (IOException e) {
@@ -72,7 +72,7 @@ class ReviewAppTest {
         Files.write(file, new byte[] { 0x41, 0x42 });
         ScriptDialogs dialogs = new ScriptDialogs();
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             try {
                 app.start(new String[] { file.toString() });
                 assertEquals(1, app.tabCount());
@@ -94,9 +94,9 @@ class ReviewAppTest {
             Files.write(files[i], new byte[] { 1, 2, 3, 4 });
         }
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             try {
                 for (Path file : files)
@@ -120,9 +120,9 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
 
         ScriptDialogs aloneDialogs = new ScriptDialogs();
-        ReviewApp[] alone = new ReviewApp[1];
+        ReviewWindowFixture[] alone = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(aloneDialogs);
+            ReviewWindowFixture app = app(aloneDialogs);
             alone[0] = app;
             try {
                 app.openPath(files[0]);
@@ -150,9 +150,9 @@ class ReviewAppTest {
         }
         ScriptDialogs dialogs = new ScriptDialogs();
         JPanel host = new JPanel();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = new ReviewApp(host, dialogs, new Clipboard("tabs"),
+            ReviewWindowFixture app = new ReviewWindowFixture(host, dialogs, new Clipboard("tabs"),
                     jp.recordhex.core.LayoutStore.inMemory());
             holder[0] = app;
             try {
@@ -195,10 +195,10 @@ class ReviewAppTest {
         Path a = dir.resolve("a.bin");
         Path b = dir.resolve("b.bin");
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         HexGrid[] grids = new HexGrid[2];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             app.openSource(ByteSource.of(data), a, "a.bin");
             app.openSource(ByteSource.of(new byte[32]), b, "b.bin");
@@ -222,7 +222,7 @@ class ReviewAppTest {
         long[] selected = new long[1];
         long[] hit = new long[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = holder[0];
+            ReviewWindowFixture app = holder[0];
             HexGrid grid = grids[0];
             assertEquals(20, grid.currentHit());
             var pane = app.scrollAt(0);
@@ -261,7 +261,7 @@ class ReviewAppTest {
         finishSearch(grids[1]);
 
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = holder[0];
+            ReviewWindowFixture app = holder[0];
             HexGrid grid = grids[0];
             int otherRow = Math.min(row[0] + 1, grid.getRowCount() - 1);
             int otherCol = Math.min(col[0] + 2, 15);
@@ -292,9 +292,9 @@ class ReviewAppTest {
     @Test
     void logicalScrollSurvivesATabSwitch() throws Exception {
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             int stride = 56_000;
             int width = 4;
@@ -332,9 +332,9 @@ class ReviewAppTest {
         Files.write(a, new byte[] { 0x11, 0x22, 0x33, 0x44 });
         Files.write(b, new byte[] { 0x00, 0x00, 0x00, 0x00 });
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             try {
                 app.openPath(a);
@@ -396,9 +396,9 @@ class ReviewAppTest {
         Files.write(b, new byte[] { 5, 6, 7, 8 });
         Files.write(c, new byte[] { 9, 9, 9, 9 });
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[2];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[2];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             try {
                 app.openPath(a);
@@ -433,7 +433,7 @@ class ReviewAppTest {
                 assertEquals(3, app.tabCount());
                 assertFalse(dialogs.errors.isEmpty());
 
-                ReviewApp sample = app(new ScriptDialogs());
+                ReviewWindowFixture sample = app(new ScriptDialogs());
                 holder[1] = sample;
                 sample.openSample();
                 assertEquals(16, sample.grid().getColumnCount());
@@ -460,10 +460,10 @@ class ReviewAppTest {
         Path link = dir.resolve("link.bin");
         TestFileLinks.createOrSkip(link, file);
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         try {
             SwingUtilities.invokeAndWait(() -> {
-                ReviewApp app = holder[0] = app(dialogs);
+                ReviewWindowFixture app = holder[0] = app(dialogs);
                 try {
                     app.openPath(file);
                     app.openPath(link);
@@ -491,9 +491,9 @@ class ReviewAppTest {
         Files.write(ms932, ms932A);
         Files.write(plain, new byte[] { 0x41 });
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             try {
                 app.openSample();
@@ -548,9 +548,9 @@ class ReviewAppTest {
         Files.write(b, new byte[] { 2 });
         Files.write(empty, new byte[0]);
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             try {
                 app.start(new String[0]);
@@ -582,9 +582,9 @@ class ReviewAppTest {
         Path a = dir.resolve("a.bin");
         Files.write(a, new byte[] { 1, 2, 3, 4 });
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             try {
                 app.openPath(a);
@@ -624,9 +624,9 @@ class ReviewAppTest {
         Files.write(a, new byte[] { 1 });
         Files.write(b, new byte[] { 2 });
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             try {
                 app.openSample();
@@ -657,9 +657,9 @@ class ReviewAppTest {
         Files.write(a, new byte[] { 1 });
         Files.write(b, new byte[] { 2 });
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             try {
                 app.openPath(a);
@@ -683,13 +683,14 @@ class ReviewAppTest {
         byte[] original = { 1, 2, 3, 4 };
         Files.write(file, original);
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         try {
             SwingUtilities.invokeAndWait(() -> {
-                ReviewApp app = new ReviewApp(new JPanel(), dialogs, new Clipboard("tabs"), (session, target) -> {
-                    assertEquals(file, target);
-                    throw new IOException("injected save failure");
-                });
+                ReviewWindowFixture app = new ReviewWindowFixture(new JPanel(), dialogs, new Clipboard("tabs"),
+                        (session, target) -> {
+                            assertEquals(file, target);
+                            throw new IOException("injected save failure");
+                        });
                 holder[0] = app;
                 try {
                     app.openPath(file);
@@ -703,7 +704,7 @@ class ReviewAppTest {
                 assertEquals(0x41, app.session().get(0));
             });
             SwingUtilities.invokeAndWait(() -> {
-                ReviewApp app = holder[0];
+                ReviewWindowFixture app = holder[0];
                 dialogs.close = CloseChoice.CANCEL;
                 app.menuItem("閉じる").doClick();
                 assertEquals(1, dialogs.closeAsks);
@@ -745,9 +746,9 @@ class ReviewAppTest {
         Files.write(b, new byte[] { 5, 6, 7, 8 });
         Files.write(keep, new byte[] { 9, 9, 9, 9 });
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             try {
                 app.openPath(a);
@@ -806,9 +807,9 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
 
         ScriptDialogs cleanDialogs = new ScriptDialogs();
-        ReviewApp[] clean = new ReviewApp[1];
+        ReviewWindowFixture[] clean = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(cleanDialogs);
+            ReviewWindowFixture app = app(cleanDialogs);
             clean[0] = app;
             try {
                 app.openPath(a);
@@ -823,9 +824,9 @@ class ReviewAppTest {
         closeQuietly(clean[0], cleanDialogs);
 
         ScriptDialogs windowDialogs = new ScriptDialogs();
-        ReviewApp[] window = new ReviewApp[1];
+        ReviewWindowFixture[] window = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(windowDialogs);
+            ReviewWindowFixture app = app(windowDialogs);
             window[0] = app;
             try {
                 app.openPath(a);
@@ -854,7 +855,7 @@ class ReviewAppTest {
     void rowShortcutsEditBytesAndRespectSelectionAndTextFocus() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             ScriptDialogs dialogs = new ScriptDialogs();
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             var originalManager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
             class FocusManager extends java.awt.DefaultKeyboardFocusManager {
                 java.awt.Component owner;
@@ -930,9 +931,9 @@ class ReviewAppTest {
     @Test
     void menuShortcutsUseThePlatformModifier() throws Exception {
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             int mask = ReviewWindowKeys.menuShortcutMask();
             assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_O, mask), app.menuItem("開く…").getAccelerator());
@@ -981,11 +982,11 @@ class ReviewAppTest {
     @Test
     void closingATabDiscardsItsQueuedSearchContinuation() throws Exception {
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         HexGrid[] grids = new HexGrid[1];
         boolean[] runningBeforeClose = new boolean[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             app.openSource(ByteSource.of(new byte[] { 0, 0x42 }), dir.resolve("queued.bin"), "queued.bin");
             HexGrid grid = app.grid();
@@ -1027,9 +1028,9 @@ class ReviewAppTest {
         System.arraycopy(word, 0, data, 0, word.length);
         System.arraycopy(word, 0, data, width, word.length);
         ScriptDialogs dialogs = new ScriptDialogs();
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(dialogs);
+            ReviewWindowFixture app = app(dialogs);
             holder[0] = app;
             app.openSource(ByteSource.of(data), dir.resolve("jp.bin"), "jp.bin");
             app.applyWidthText(Integer.toString(width));
@@ -1039,7 +1040,7 @@ class ReviewAppTest {
         });
         finishSearch(holder[0].grid());
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = holder[0];
+            ReviewWindowFixture app = holder[0];
             HexGrid grid = app.grid();
             assertEquals(0, grid.currentHit());
             grid.changeSelection(0, width - 1, false, false);
@@ -1073,10 +1074,10 @@ class ReviewAppTest {
         Path copy = dir.resolve("copy.bin");
         ScriptDialogs dialogs = new ScriptDialogs();
         dialogs.save = copy;
-        ReviewApp[] holder = new ReviewApp[1];
+        ReviewWindowFixture[] holder = new ReviewWindowFixture[1];
         SwingUtilities.invokeAndWait(() -> {
             try {
-                ReviewApp app = app(dialogs);
+                ReviewWindowFixture app = app(dialogs);
                 holder[0] = app;
                 app.openPath(path);
                 app.applyWidthText("64");
@@ -1128,8 +1129,9 @@ class ReviewAppTest {
         closeQuietly(holder[0], dialogs);
     }
 
-    private static ReviewApp app(ScriptDialogs dialogs) {
-        return new ReviewApp(new JPanel(), dialogs, new Clipboard("tabs"), jp.recordhex.core.LayoutStore.inMemory());
+    private static ReviewWindowFixture app(ScriptDialogs dialogs) {
+        return new ReviewWindowFixture(new JPanel(), dialogs, new Clipboard("tabs"),
+                jp.recordhex.core.LayoutStore.inMemory());
     }
 
     private static byte[] bytesOf(jp.recordhex.core.EditSession session) {
@@ -1139,7 +1141,7 @@ class ReviewAppTest {
         return out;
     }
 
-    private static void closeQuietly(ReviewApp app, ScriptDialogs dialogs) throws Exception {
+    private static void closeQuietly(ReviewWindowFixture app, ScriptDialogs dialogs) throws Exception {
         if (app == null || app.tabCount() == 0) return;
         SwingUtilities.invokeAndWait(() -> {
             dialogs.close = CloseChoice.DISCARD;
@@ -1155,7 +1157,7 @@ class ReviewAppTest {
         assertTrue(event.isConsumed(), "Ctrl+Tab was not handled");
     }
 
-    private static void fire(ReviewApp app, String name) {
+    private static void fire(ReviewWindowFixture app, String name) {
         Action action = app.tabs().getActionMap().get(name);
         assertNotNull(action, name);
         action.actionPerformed(new ActionEvent(app.tabs(), ActionEvent.ACTION_PERFORMED, name));
@@ -1226,7 +1228,7 @@ class ReviewAppTest {
     @Test
     void deleteRecordMenuDeletesSelectedRowsAndIsDisabledWithoutSelection() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(new ScriptDialogs());
+            ReviewWindowFixture app = app(new ScriptDialogs());
             app.openSource(ByteSource.of(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }), null, "x");
             HexGrid grid = app.grid();
             app.applyWidthText("4");
@@ -1257,7 +1259,7 @@ class ReviewAppTest {
     @Test
     void deleteRecordMenuDisabledOnEmptyFile() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            ReviewApp app = app(new ScriptDialogs());
+            ReviewWindowFixture app = app(new ScriptDialogs());
             app.openSource(ByteSource.of(new byte[0]), null, "empty");
             app.menuItem("レコードを削除").doClick(); // no-op
             assertEquals(0, app.session().size());
