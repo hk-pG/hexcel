@@ -19,16 +19,29 @@ import java.util.List;
 final class LogicalBytes {
     static final byte INSERTED = 0x20;
 
+    /** Span pieces and relative overrides retained by a splice. */
+    private record HeldRange(List<ByteSpans.Piece> pieces, ByteOverrides.Held overrides, long count) {
+        static HeldRange cut(ByteSpans spans, ByteOverrides overrides, long at, long count, boolean sourceOnly) {
+            long end = at + count;
+            var cut = spans.cut(at, end, sourceOnly);
+            ByteOverrides.Held held = overrides.removeRange(at, end);
+            cut.apply();
+            return new HeldRange(cut.pieces(), held, count);
+        }
+
+        void restore(ByteSpans spans, ByteOverrides overrides, long at) {
+            overrides.shiftFrom(at, count);
+            spans.restore(at, pieces, count);
+            overrides.restore(at, this.overrides);
+        }
+    }
+
     /** Source ranges and overrides removed with a saved insert, so redo can put the same bytes back. */
     static final class SourceGap {
-        private final List<ByteSpans.Piece> pieces;
-        private final ByteOverrides.Held overrides;
-        private final int count;
+        private final HeldRange range;
 
-        SourceGap(List<ByteSpans.Piece> pieces, ByteOverrides.Held overrides, int count) {
-            this.pieces = pieces;
-            this.overrides = overrides;
-            this.count = count;
+        private SourceGap(HeldRange range) {
+            this.range = range;
         }
     }
 
@@ -71,29 +84,26 @@ final class LogicalBytes {
     SourceGap matchingBaselineHole(long at, int count) {
         if (count < 1 || at < 0 || at > size()) return null;
         long start = spans.holeStart(at, count, source.size());
-        if (start < 0 || !baselineIsInserted(start, count)) return null;
-        return new SourceGap(List.of(new ByteSpans.Piece(start, count)), ByteOverrides.Held.EMPTY, count);
+        if (start < 0) return null;
+        for (long i = 0; i < count; i++) {
+            if (source.get(start + i) != INSERTED) return null;
+        }
+        return new SourceGap(new HeldRange(List.of(new ByteSpans.Piece(start, count)), ByteOverrides.Held.EMPTY,
+                count));
     }
 
     /** Range removed by {@link #removeRange}, enough to restore it exactly once. */
     static final class RemovedRange {
-        private final List<ByteSpans.Piece> pieces;
-        private final ByteOverrides.Held overrides;
-        /** Current values in {@code [at, at + count)} at removal time. */
-        final byte[] removedBytes;
+        private final HeldRange range;
+        /** Current values at removal time, retained for restoration after a save. */
+        private final byte[] removedBytes;
         /** Source object at removal time; source restore needs it, and post-save restore checks identity. */
-        final ByteSource source;
-        final long at;
-        final long count;
+        private final ByteSource source;
 
-        RemovedRange(List<ByteSpans.Piece> pieces, ByteOverrides.Held overrides, byte[] removedBytes,
-                ByteSource source, long at, long count) {
-            this.pieces = pieces;
-            this.overrides = overrides;
+        private RemovedRange(HeldRange range, byte[] removedBytes, ByteSource source) {
+            this.range = range;
             this.removedBytes = removedBytes;
             this.source = source;
-            this.at = at;
-            this.count = count;
         }
     }
 
@@ -109,48 +119,28 @@ final class LogicalBytes {
      */
     RemovedRange removeRange(long at, long count) {
         if (count < 1 || at < 0 || count > size() - at) throw new IndexOutOfBoundsException();
-        long end = at + count;
         int removedLength = Math.toIntExact(count);
         byte[] removedBytes = new byte[removedLength];
         for (int i = 0; i < removedLength; i++)
             removedBytes[i] = get(at + i);
         ByteSource removedSource = source;
-        var cut = spans.cut(at, end, false);
-        ByteOverrides.Held held = overrides.removeRange(at, end);
-        cut.apply();
-        return new RemovedRange(cut.pieces(), held, removedBytes, removedSource, at, count);
+        var range = HeldRange.cut(spans, overrides, at, count, false);
+        return new RemovedRange(range, removedBytes, removedSource);
     }
 
     /** Puts back a range removed by {@link #removeRange} at {@code at}. */
     void restoreRemoved(long at, RemovedRange removed) {
         if (at < 0 || at > size()) throw new IndexOutOfBoundsException();
-        if (removed.source == source)
-            restoreOriginalSpans(at, removed);
-        else
-            restoreRetainedBytes(at, removed);
-    }
+        if (removed.source == source) {
+            removed.range.restore(spans, overrides, at);
+            return;
+        }
 
-    /** Pre-save restore: re-add trimmed spans and held overrides; source offsets are still valid. */
-    private void restoreOriginalSpans(long at, RemovedRange removed) {
-        long count = removed.count;
-        overrides.shiftFrom(at, count);
-        spans.restore(at, removed.pieces, count);
-        overrides.restore(at, removed.overrides);
-    }
-
-    /** Post-save restore: re-insert retained bytes; saved baseline no longer holds the removed range. */
-    private void restoreRetainedBytes(long at, RemovedRange removed) {
-        int count = Math.toIntExact(removed.count);
+        // The current source no longer holds the removed range. Re-insert the retained values.
+        int count = Math.toIntExact(removed.range.count());
         insertGap(at, count);
         for (int i = 0; i < count; i++)
             setValue(at + i, removed.removedBytes[i]);
-    }
-
-    private boolean baselineIsInserted(long start, int count) {
-        for (long i = 0; i < count; i++) {
-            if (source.get(start + i) != INSERTED) return false;
-        }
-        return true;
     }
 
     /** The value this logical byte has when it is not an override. */
@@ -185,19 +175,13 @@ final class LogicalBytes {
      */
     SourceGap dropSourceGap(long at, int count) {
         if (count < 1 || at < 0 || count > size() - at) throw new IndexOutOfBoundsException();
-        long end = at + count;
-        var cut = spans.cut(at, end, true);
-        ByteOverrides.Held held = overrides.removeRange(at, end);
-        cut.apply();
-        return new SourceGap(cut.pieces(), held, count);
+        return new SourceGap(HeldRange.cut(spans, overrides, at, count, true));
     }
 
     /** Puts back the source bytes removed by {@link #dropSourceGap}. */
     void restoreSourceGap(long at, SourceGap gap) {
         if (at < 0 || at > size()) throw new IndexOutOfBoundsException();
-        overrides.shiftFrom(at, gap.count);
-        spans.restore(at, gap.pieces, gap.count);
-        overrides.restore(at, gap.overrides);
+        gap.range.restore(spans, overrides, at);
     }
 
     /** Removes an insertion from its current span. Adjacent insert commands can share the span. */
