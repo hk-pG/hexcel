@@ -144,9 +144,9 @@ Hex 段では 0–9 と A–F を 2 桁で確定する。文字段では Ctrl・
 
 ## レコード内の検索
 
-[#8](https://github.com/hk-pG/hexcel/issues/8) の検索は編集ではない。Undo には載せず、[EditSession](../src/main/java/jp/hexcel/core/EditSession.java) の現在値だけを読む。ヒット位置は全件を溜めない。[RecordSearch](../src/main/java/jp/hexcel/core/RecordSearch.java) は、クエリのバイト列がレコード内に収まる開始位置を探す。[RecordSearchCandidates](../src/main/java/jp/hexcel/core/RecordSearchCandidates.java) がレコード内に収まるかを判定し、収まらない位置を飛ばす候補を計算する。幅をまたぐ並びは不一致にする。
+[#8](https://github.com/hk-pG/hexcel/issues/8) の検索は編集ではない。Undo には載せず、[EditSession](../src/main/java/jp/hexcel/core/EditSession.java) の現在値だけを読む。ヒット位置は全件を溜めない。[RecordSearch](../src/main/java/jp/hexcel/core/search/RecordSearch.java) は、クエリのバイト列がレコード内に収まる開始位置を探す。[RecordSearchCandidates](../src/main/java/jp/hexcel/core/search/RecordSearchCandidates.java) がレコード内に収まるかを判定し、収まらない位置を飛ばす候補を計算する。幅をまたぐ並びは不一致にする。
 
-Hex クエリは [HexSearchQuery](../src/main/java/jp/hexcel/core/HexSearchQuery.java) が解釈する。空白・タブ・LF・CR を読み飛ばし、大小文字の Hex 数字だけが正の偶数桁あることを確認してからバイト列に詰める。呼び出し口は `RecordSearch.parseHex` で、不正なクエリには `null` を返す。文字列クエリは現在の文字コードで [RecordText](../src/main/java/jp/hexcel/core/RecordText.java) が符号化する。
+Hex クエリは [HexSearchQuery](../src/main/java/jp/hexcel/core/search/HexSearchQuery.java) が解釈する。空白・タブ・LF・CR を読み飛ばし、大小文字の Hex 数字だけが正の偶数桁あることを確認してからバイト列に詰める。呼び出し口は `RecordSearch.parseHex` で、不正なクエリには `null` を返す。文字列クエリは現在の文字コードで [RecordText](../src/main/java/jp/hexcel/core/RecordText.java) が符号化する。
 
 次・前は Enter / F3 と Shift+F3 で、ファイルの端では反対側へ一周する。各タブの [GridSearch](../src/main/java/jp/hexcel/ui/GridSearch.java) はクエリ、モード、符号化したバイト列、探索の世代と予算、現在のヒットを持つ。グリッドは文字コードと、現在の W・キャレットの取得、未確定入力の取消、ヒット位置の表示と再描画に必要な操作を渡す。
 
@@ -219,7 +219,7 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/hexcel/core/HexSearchQuery
 | 位置・折り返し・行高の上限 | [LayoutTest](../src/test/java/jp/hexcel/core/LayoutTest.java)。巨大ファイルを作らず、境界の前後を試せる。 |
 | キー、選択、描画、Undo後の移動 | [HexGridTest](../src/test/java/jp/hexcel/ui/HexGridTest.java)。EDT上の実際のJTableで、選択したセルと編集対象を照合する。 |
 | 文字の区切りと IME 上書き | [RecordTextTest](../src/test/java/jp/hexcel/core/RecordTextTest.java) と [EditSessionTest](../src/test/java/jp/hexcel/core/EditSessionTest.java)。表示・確定・取消は HexGridTest。 |
-| 検索の境界・中断・色 | [RecordSearchTest](../src/test/java/jp/hexcel/core/RecordSearchTest.java) と [HexGridTest](../src/test/java/jp/hexcel/ui/HexGridTest.java)。全件リストを作らず、表示中の行だけを塗る。 |
+| 検索の境界・中断・色 | [RecordSearchTest](../src/test/java/jp/hexcel/core/search/RecordSearchTest.java) と [HexGridTest](../src/test/java/jp/hexcel/ui/HexGridTest.java)。全件リストを作らず、表示中の行だけを塗る。 |
 | タブの位置・履歴・閉じる | [HexcelAppTest](../src/test/java/jp/hexcel/ui/HexcelAppTest.java)。表示順の Ctrl+Tab、同じパス、保存失敗とキャンセルをヘッドレスで確認する。 |
 | ドロップの一覧処理・失敗のまとめ | [FileDropTest](../src/test/java/jp/hexcel/ui/FileDropTest.java) と [HexcelAppTest](../src/test/java/jp/hexcel/ui/HexcelAppTest.java)。ファイル一覧以外を読まないこと、OS順と最終選択、既存タブの編集・履歴、失敗の1回通知を確認する。 |
 | レイアウトの保存・照合・再適用 | [LayoutStoreTest](../src/test/java/jp/hexcel/core/LayoutStoreTest.java)（形式バージョン・Unicode・検証・破損・原子置換失敗・照合）、[HexGridLayoutTest](../src/test/java/jp/hexcel/ui/HexGridLayoutTest.java)（列名・省略・縮小/再拡大・非破壊）、[LayoutHexcelAppTest](../src/test/java/jp/hexcel/ui/LayoutHexcelAppTest.java)（保存・再起動・自動適用・検索付き適用・上書き取消・既存タブ再選択・書き込み失敗・データ不変）。 |

@@ -1,9 +1,9 @@
 package jp.hexcel.ui;
 
 import jp.hexcel.core.EditSession;
-import jp.hexcel.core.RecordSearch;
 import jp.hexcel.core.RecordText;
 import jp.hexcel.core.WrapLayout;
+import jp.hexcel.core.search.RecordSearch;
 
 import java.io.UncheckedIOException;
 import java.nio.charset.Charset;

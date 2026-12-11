@@ -1,7 +1,8 @@
-package jp.hexcel.core;
+package jp.hexcel.core.search;
 
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import jp.hexcel.core.EditSession;
 
 /**
  * Finds the next byte sequence that fits inside one record.

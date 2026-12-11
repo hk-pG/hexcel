@@ -1,8 +1,11 @@
-package jp.hexcel.core;
+package jp.hexcel.core.search;
 
 import java.nio.charset.Charset;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import jp.hexcel.core.ByteSource;
+import jp.hexcel.core.EditSession;
+import jp.hexcel.core.RecordText;
 import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
