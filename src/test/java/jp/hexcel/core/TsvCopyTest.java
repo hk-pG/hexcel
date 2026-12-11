@@ -1,9 +1,9 @@
 package jp.hexcel.core;
 
-import java.awt.datatransfer.Clipboard;
-import java.awt.datatransfer.DataFlavor;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import jp.hexcel.testing.MemoryClipboard;
 
 import org.junit.jupiter.api.Test;
 
@@ -86,31 +86,27 @@ class TsvCopyTest {
     }
 
     @Test
-    void copyRegionKeepsTheTsvAndDoesNotEdit() throws Exception {
+    void copyRegionKeepsTheTsvAndDoesNotEdit() throws IOException {
         byte[] initial = { 0x01, 0x00, (byte) 0xFF, 0x10, 0x20, 0x30 };
-        Clipboard clipboard = new Clipboard("test");
+        MemoryClipboard clipboard = new MemoryClipboard();
         try (var session = new EditSession(ByteSource.of(initial), clipboard)) {
             session.copyRegion(0, 0, 2, 4, 4);
-            assertEquals("01\t00\tFF\t10\n20\t30\t\t", text(clipboard));
+            assertEquals("01\t00\tFF\t10\n20\t30\t\t", clipboard.text());
             assertFalse(session.dirty());
             assertEquals(-1L, session.undo());
             assertArrayEquals(initial, bytes(session));
 
             session.copyRegion(0, 2, 2, 2, 4);
-            assertEquals("FF\t10\n\t", text(clipboard));
+            assertEquals("FF\t10\n\t", clipboard.text());
             session.overwrite(0, (byte) 0xab);
             session.copyRegion(0, 0, 1, 1, 4);
-            assertEquals("AB", text(clipboard));
+            assertEquals("AB", clipboard.text());
             assertTrue(session.dirty());
             assertEquals(0L, session.undo());
             assertEquals(0x01, session.get(0));
             assertEquals(-1L, session.undo());
             assertFalse(session.dirty());
         }
-    }
-
-    private static String text(Clipboard clipboard) throws Exception {
-        return (String) clipboard.getData(DataFlavor.stringFlavor);
     }
 
     private static byte[] bytes(EditSession session) {

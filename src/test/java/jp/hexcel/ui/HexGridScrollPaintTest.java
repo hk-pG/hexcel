@@ -3,13 +3,13 @@ package jp.hexcel.ui;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Point;
-import java.awt.datatransfer.Clipboard;
 import java.awt.event.ActionEvent;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.*;
 import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
 import jp.hexcel.ui.GridScrolling.PixelScroll;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -72,7 +72,7 @@ class HexGridScrollPaintTest {
                 public long size() { return length; }
 
                 public byte get(long index) { return index == length - 1 ? (byte) 0x5A : 0; }
-            }, new Clipboard("test"));
+            }, new MemoryClipboard());
             HexGrid grid = new HexGrid(session, width, () -> {
             });
             grid.setRowHeight(stride);
@@ -148,7 +148,7 @@ class HexGridScrollPaintTest {
                 public long size() { return rows; }
 
                 public byte get(long index) { return 0; }
-            }, new Clipboard("test"));
+            }, new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 1, () -> {
             });
             grid.setRowHeight(stride);
@@ -175,7 +175,7 @@ class HexGridScrollPaintTest {
 
     @Test
     void queuedViewRestoreUsesTheReplacementViewportAndDetachesTheOldListener() throws Exception {
-        try (EditSession session = new EditSession(ByteSource.of(new byte[24_000]), new Clipboard("view-restore"))) {
+        try (EditSession session = new EditSession(ByteSource.of(new byte[24_000]), new MemoryClipboard())) {
             var replacement = new AtomicReference<JScrollPane>();
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = new HexGrid(session, 80, () -> {
@@ -228,7 +228,7 @@ class HexGridScrollPaintTest {
                     return 0;
                 }
             };
-            EditSession session = new EditSession(huge, new Clipboard("test"));
+            EditSession session = new EditSession(huge, new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 80, () -> {
             });
             long last = huge.size() - 1;
@@ -271,7 +271,7 @@ class HexGridScrollPaintTest {
             byte[] data = new byte[20];
             data[5] = 0x3C;
             data[6] = (byte) 0xFF;
-            EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 8, () -> {
             });
             grid.navigation().reveal(5);
@@ -301,7 +301,7 @@ class HexGridScrollPaintTest {
     void selectionAndPendingNibbleKeepTheColorOrder() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] data = { 0x00, (byte) 0xFF, 0x11, 0x22, 0x33 };
-            EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard());
             session.overwrite(2, (byte) 0x44);
             HexGrid grid = new HexGrid(session, 4, () -> {
             });

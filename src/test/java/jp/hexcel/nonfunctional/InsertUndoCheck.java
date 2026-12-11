@@ -3,13 +3,13 @@ package jp.hexcel.nonfunctional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.awt.datatransfer.Clipboard;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Locale;
 import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 
 /** Measures unsaved insertion undo with the nonfunctional profile. Timings are diagnostic. */
@@ -56,7 +56,7 @@ class InsertUndoCheck {
 
     private static long measure(boolean append, int rows, int overwrittenRows, int count) throws Exception {
         byte[] initial = new byte[rows * WIDTH];
-        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("insert-undo"))) {
+        try (var session = new EditSession(ByteSource.of(initial), new MemoryClipboard())) {
             for (int row = 0; row < overwrittenRows; row++)
                 session.overwrite((long) row * WIDTH, (byte) 1);
             for (int i = 0; i < count; i++)

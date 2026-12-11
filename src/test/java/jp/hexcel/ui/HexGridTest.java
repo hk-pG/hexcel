@@ -18,6 +18,7 @@ import java.util.HexFormat;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.*;
 import jp.hexcel.core.*;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -38,7 +39,7 @@ class HexGridTest {
     @Test
     void previewToggleKeepsTheLogicalByteAndHexOnlyCellsSquare() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            var session = new EditSession(ByteSource.of(new byte[9]), new Clipboard("test"));
+            var session = new EditSession(ByteSource.of(new byte[9]), new MemoryClipboard());
             var grid = new HexGrid(session, 4, () -> {
             });
             grid.navigation().reveal(5);
@@ -61,7 +62,7 @@ class HexGridTest {
     @Test
     void twoLineCellsKeepGridLinesAcrossSelectionInputAndRewrap() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            EditSession session = new EditSession(ByteSource.of(new byte[8]), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(new byte[8]), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             assertEquals(new JTable().getFont(), grid.getFont());
@@ -96,7 +97,7 @@ class HexGridTest {
     @Test
     void saveDiscardsUncommittedHexDigit() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            EditSession session = new EditSession(ByteSource.of(new byte[] { 0, 1 }), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(new byte[] { 0, 1 }), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 2, () -> {
             });
             grid.navigation().reveal(0);
@@ -113,7 +114,7 @@ class HexGridTest {
     @Test
     void twoDigitsCommitAndAdvanceAcrossRecordBoundary() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            EditSession session = new EditSession(ByteSource.of(new byte[5]), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(new byte[5]), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.navigation().reveal(3);
@@ -144,7 +145,7 @@ class HexGridTest {
 
                 public byte get(long index) { return (byte) index; }
             };
-            EditSession session = new EditSession(huge, new Clipboard("test"));
+            EditSession session = new EditSession(huge, new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 80, () -> {
             });
             long last = huge.size() - 1;
@@ -169,7 +170,7 @@ class HexGridTest {
         SwingUtilities.invokeAndWait(() -> {
             byte[] data = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77 };
             Clipboard clipboard = new Clipboard("test");
-            EditSession session = new EditSession(ByteSource.of(data), clipboard);
+            EditSession session = new EditSession(ByteSource.of(data), new AwtClipboardPort(clipboard));
             var notices = new ArrayList<PasteResult>();
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
@@ -241,7 +242,7 @@ class HexGridTest {
                 public byte get(long index) { return (byte) index; }
             };
             Clipboard clipboard = new Clipboard("test");
-            EditSession session = new EditSession(huge, clipboard);
+            EditSession session = new EditSession(huge, new AwtClipboardPort(clipboard));
             var notices = new ArrayList<PasteResult>();
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
@@ -271,7 +272,7 @@ class HexGridTest {
         SwingUtilities.invokeAndWait(() -> {
             Charset ms932 = Charset.forName("MS932");
             byte[] split = { 0x41, 0x41, 0x41, (byte) 0x82, (byte) 0xA0, 0x42, 0x00 };
-            EditSession session = new EditSession(ByteSource.of(split), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(split), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, ms932, () -> {
             });
             assertEquals(ms932, grid.charset());
@@ -299,7 +300,7 @@ class HexGridTest {
                     (byte) 0xF0, (byte) 0xA0, (byte) 0xAE, (byte) 0xB7,
                     0x41, (byte) 0x80, 0x42, 0x20
             };
-            EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 8, StandardCharsets.UTF_8, () -> {
             });
             String ext = new String(Character.toChars(0x20BB7));
@@ -330,7 +331,7 @@ class HexGridTest {
     void imeCommitOverwritesInOneStepAndStopsAtRecordOrFileEnd() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] data = { 0, 1, 2, 3, 4, 5, 6, 7 };
-            EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard());
             int[] changes = { 0 };
             HexGrid grid = new HexGrid(session, 4, () -> changes[0]++);
             grid.navigation().reveal(0);
@@ -372,7 +373,7 @@ class HexGridTest {
             assertEquals(-1L, session.undo());
 
             byte[] tail = { 0, 1, 2, 3, 4 };
-            EditSession shortFile = new EditSession(ByteSource.of(tail), new Clipboard("test"));
+            EditSession shortFile = new EditSession(ByteSource.of(tail), new MemoryClipboard());
             HexGrid tailGrid = new HexGrid(shortFile, 8, () -> {
             });
             tailGrid.navigation().reveal(4);
@@ -391,7 +392,7 @@ class HexGridTest {
     void imeCompositionCancelsWithoutACommandAndCharsetKeepsTheByte() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] data = { 0, 1, 2, 3, 4, 5, 6, 7 };
-            EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -455,7 +456,7 @@ class HexGridTest {
     void identicalImeCommitAdvancesWithoutHistory() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] data = { (byte) 0x82, (byte) 0xA0, 0x41, 0x00 };
-            EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.navigation().reveal(0);
@@ -471,7 +472,7 @@ class HexGridTest {
     void partialRowInsertColorsOnlyNewBytesAndUndoesOnce() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             int[] updates = { 0 };
             HexGrid grid = new HexGrid(session, 4, () -> updates[0]++);
             grid.setSize(grid.getPreferredSize());
@@ -516,7 +517,7 @@ class HexGridTest {
     void insertedRowMatchesOtherRowsAndShowsTheCharacterLine() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 0x41, 0x42, 0x43, 0x44, 0x45, 0x46 };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -548,7 +549,7 @@ class HexGridTest {
             assertTrue(ink(image, cell, cell.y, mid, background) > 0, "character line");
             assertTrue(ink(image, cell, mid, cell.y + cell.height, background) > 0, "hex line");
 
-            EditSession empty = new EditSession(ByteSource.of(new byte[0]), new Clipboard("test"));
+            EditSession empty = new EditSession(ByteSource.of(new byte[0]), new MemoryClipboard());
             HexGrid blank = new HexGrid(empty, 4, () -> {
             });
             blank.edits().insertRecord();
@@ -563,7 +564,7 @@ class HexGridTest {
     void insertUsesTheCurrentWidthAndRewrapDoesNotTouchTheUnsavedFlag() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, (byte) 0x88 };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -610,7 +611,7 @@ class HexGridTest {
     @Test
     void emptyFileInsertsTheFirstRowFromTheGrid() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            EditSession session = new EditSession(ByteSource.of(new byte[0]), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(new byte[0]), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             assertEquals(0, grid.getRowCount());
@@ -662,7 +663,7 @@ class HexGridTest {
     void deleteRecordSingleCellRemovesWholeRow() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, (byte) 0x88, 0x09, 0x0A };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -688,7 +689,7 @@ class HexGridTest {
             byte[] initial = new byte[16];
             for (int i = 0; i < 16; i++)
                 initial[i] = (byte) (i + 1);
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -711,7 +712,7 @@ class HexGridTest {
     void deleteRecordShortFinalRowRemovesOnlyExistingBytes() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -730,7 +731,7 @@ class HexGridTest {
     void deleteRecordAllRowsEmptiesAndClearsSelection() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 1, 2, 3, 4, 5, 6 };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -758,7 +759,7 @@ class HexGridTest {
     void deleteRecordCancelsUncommittedHexDigitAndIme() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48 };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -784,7 +785,7 @@ class HexGridTest {
     void deleteRecordCancelsImeComposition() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48 };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -803,7 +804,7 @@ class HexGridTest {
     void deleteRecordUpdatesPreviewSearchAndRowCount() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41 };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             int[] updates = { 0 };
             HexGrid grid = new HexGrid(session, 4, () -> updates[0]++);
             grid.setSize(grid.getPreferredSize());
@@ -829,7 +830,7 @@ class HexGridTest {
         SwingUtilities.invokeAndWait(() -> {
             // rows: AAAA BBBB CCCC DDDD
             byte[] initial = "AAAABBBBCCCCDDDD".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -856,7 +857,7 @@ class HexGridTest {
     @Test
     void deleteRecordOnEmptyFileIsNoOp() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            EditSession session = new EditSession(ByteSource.of(new byte[0]), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(new byte[0]), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.edits().deleteRecord();
@@ -871,7 +872,7 @@ class HexGridTest {
     void deleteRecordUndoRedoRestoresBytesMarksAndCursor() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -899,7 +900,7 @@ class HexGridTest {
     void deleteRecordRedoAfterWidthChangeKeepsSameByteRange() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -928,7 +929,7 @@ class HexGridTest {
             byte[] initial = new byte[width * rows];
             for (int i = 0; i < initial.length; i++)
                 initial[i] = (byte) (i & 0xFF);
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, width, () -> {
             });
             grid.setSize(200, 60);
@@ -955,7 +956,7 @@ class HexGridTest {
     void deleteRecordMovedOnlyBytesNotChangedRetainedOverwrittenKept() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             byte[] initial = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
-            EditSession session = new EditSession(ByteSource.of(initial), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(initial), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -979,7 +980,7 @@ class HexGridTest {
     @Test
     void wheelInsideAFittingFileMovesTheViewportByOneRow() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            EditSession session = new EditSession(ByteSource.of(new byte[64]), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(new byte[64]), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 8, () -> {
             });
             JScrollPane pane = show(grid, 320, grid.getRowHeight() * 3 + 80);
@@ -1002,7 +1003,7 @@ class HexGridTest {
     @Test
     void emptyFileIgnoresWheelAndScrollbar() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            HexGrid grid = new HexGrid(new EditSession(ByteSource.of(new byte[0]), new Clipboard("test")), 1, () -> {
+            HexGrid grid = new HexGrid(new EditSession(ByteSource.of(new byte[0]), new MemoryClipboard()), 1, () -> {
             });
             JScrollPane pane = show(grid, 200, 160);
             wheel(grid, 1);
@@ -1033,7 +1034,7 @@ class HexGridTest {
             public long size() { return length; }
 
             public byte get(long index) { return index == past ? (byte) 0x41 : 0; }
-        }, clipboard);
+        }, new AwtClipboardPort(clipboard));
         HexGrid grid = new HexGrid(session, width, () -> {
         });
         grid.setRowHeight(stride);
@@ -1154,7 +1155,7 @@ class HexGridTest {
     @Test
     void dimensionChangesKeepBothSelectionDirectionsForTheNextShiftAndEdit() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            try (EditSession session = new EditSession(ByteSource.of(new byte[1024]), new Clipboard("shift"))) {
+            try (EditSession session = new EditSession(ByteSource.of(new byte[1024]), new MemoryClipboard())) {
                 HexGrid grid = new HexGrid(session, 16, () -> {
                 });
                 var pane = show(grid, 400, 240);
@@ -1218,7 +1219,7 @@ class HexGridTest {
     @Test
     void rendererPaintsSearchHitsUnderTheHigherColors() throws Exception {
         byte[] source = { 0x00, 0x00, (byte) 0xFF, 0x00, 0x00, 0x11 };
-        try (EditSession session = new EditSession(ByteSource.of(source), new Clipboard("test"))) {
+        try (EditSession session = new EditSession(ByteSource.of(source), new MemoryClipboard())) {
             session.overwrite(0, (byte) 0xAA);
             session.overwrite(1, (byte) 0xBB);
             session.overwrite(4, (byte) 0xFF);
@@ -1282,7 +1283,7 @@ class HexGridTest {
     @Test
     void searchCyclesInsideOneRecordAndDropsARejectedQuery() throws Exception {
         byte[] data = { 0x01, 0x02, 0x01, 0x02, 0x09, 0x09, 0x09, 0x09 };
-        try (EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"))) {
+        try (EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard())) {
             HexGrid[] box = new HexGrid[1];
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = new HexGrid(session, 4, () -> {
@@ -1335,7 +1336,7 @@ class HexGridTest {
     @Test
     void equivalentHexQueryKeepsTheHitAndQueuedSearchUntilTheModeChanges() throws Exception {
         byte[] data = { 0x41, 0, 0x41 };
-        try (EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"))) {
+        try (EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard())) {
             HexGrid[] box = new HexGrid[1];
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = new HexGrid(session, 3, StandardCharsets.US_ASCII, () -> {
@@ -1381,7 +1382,7 @@ class HexGridTest {
                 0x05, 0x06, 0x07, 0x08,
                 0x01, 0x02, 0x09, 0x0A
         };
-        try (EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"))) {
+        try (EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard())) {
             HexGrid[] box = new HexGrid[1];
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = new HexGrid(session, 4, () -> {
@@ -1425,7 +1426,7 @@ class HexGridTest {
     void stringSearchStopsAtTheRecordAndFollowsTheCharset() throws Exception {
         byte[] data = { (byte) 0x82, (byte) 0xA0, (byte) 0x82, (byte) 0xA0 };
         Charset ms932 = Charset.forName("MS932");
-        try (EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"))) {
+        try (EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard())) {
             HexGrid[] box = new HexGrid[1];
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = new HexGrid(session, 2, ms932, () -> {
@@ -1464,7 +1465,7 @@ class HexGridTest {
                 reads.incrementAndGet();
                 return 0x11;
             }
-        }, new Clipboard("test"))) {
+        }, new MemoryClipboard())) {
             HexGrid[] box = new HexGrid[1];
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = new HexGrid(session, width, () -> {
@@ -1497,7 +1498,7 @@ class HexGridTest {
     @Test
     void editedBytesAreSearchedAgainInsteadOfAStoredHit() throws Exception {
         try (EditSession session = new EditSession(ByteSource.of(new byte[] { 0x0A, 0x00, 0x0A, 0x00 }),
-                new Clipboard("test"))) {
+                new MemoryClipboard())) {
             HexGrid[] box = new HexGrid[1];
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = new HexGrid(session, 4, () -> {
@@ -1531,7 +1532,7 @@ class HexGridTest {
                 reads.incrementAndGet();
                 return index == size - 1 ? (byte) 0x5A : 0;
             }
-        }, new Clipboard("test"))) {
+        }, new MemoryClipboard())) {
             HexGrid[] box = new HexGrid[1];
             AtomicInteger chunks = new AtomicInteger();
             SwingUtilities.invokeAndWait(() -> {
@@ -1621,7 +1622,7 @@ class HexGridTest {
                 if (index < 0 || index >= size) throw new IndexOutOfBoundsException();
                 return index == 0 ? (byte) 0x5A : 0;
             }
-        }, new Clipboard("test"))) {
+        }, new MemoryClipboard())) {
             HexGrid[] box = new HexGrid[1];
             AtomicInteger chunks = new AtomicInteger();
             SwingUtilities.invokeAndWait(() -> {
@@ -1684,7 +1685,7 @@ class HexGridTest {
         byte[] data = new byte[width * 2];
         System.arraycopy(word, 0, data, 0, word.length);
         System.arraycopy(word, 0, data, width, word.length);
-        try (EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"))) {
+        try (EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard())) {
             HexGrid[] box = new HexGrid[1];
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = new HexGrid(session, width, ms932, () -> {
@@ -1736,7 +1737,7 @@ class HexGridTest {
                 if (index == 0 || index == 1 || index == 16 || index == size - 1) return 0x11;
                 return 0;
             }
-        }, new Clipboard("test"))) {
+        }, new MemoryClipboard())) {
             HexGrid[] box = new HexGrid[1];
             AtomicInteger chunks = new AtomicInteger();
             SwingUtilities.invokeAndWait(() -> {

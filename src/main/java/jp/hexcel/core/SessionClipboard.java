@@ -1,10 +1,5 @@
 package jp.hexcel.core;
 
-import java.awt.datatransfer.Clipboard;
-import java.awt.datatransfer.DataFlavor;
-import java.awt.datatransfer.StringSelection;
-import java.awt.datatransfer.UnsupportedFlavorException;
-import java.io.IOException;
 import java.nio.charset.Charset;
 import java.util.HexFormat;
 import java.util.Objects;
@@ -14,12 +9,12 @@ import java.util.function.LongSupplier;
 
 /** Transfers clipboard text and prepares clipboard or character input for a single edit. */
 final class SessionClipboard {
-    private final Clipboard clipboard;
+    private final ClipboardPort clipboard;
     private final LongSupplier size;
     private final LongFunction<Byte> read;
     private final BiConsumer<long[], byte[]> edit;
 
-    SessionClipboard(Clipboard clipboard, LongSupplier size, LongFunction<Byte> read,
+    SessionClipboard(ClipboardPort clipboard, LongSupplier size, LongFunction<Byte> read,
             BiConsumer<long[], byte[]> edit) {
         this.clipboard = Objects.requireNonNull(clipboard);
         this.size = size;
@@ -55,23 +50,22 @@ final class SessionClipboard {
     }
 
     void copyByte(long index) {
-        clipboard.setContents(new StringSelection(HexFormat.of().withUpperCase().toHexDigits(read.apply(index))), null);
+        clipboard.setText(HexFormat.of().withUpperCase().toHexDigits(read.apply(index)));
     }
 
     void copyRegion(long originRow, int originColumn, int rowCount, int columnCount, int recordWidth) {
         TsvCopy.Region region = TsvCopy.region(
                 originRow, originColumn, rowCount, columnCount, recordWidth, size.getAsLong());
-        clipboard.setContents(new StringSelection(TsvCopy.tsv(region, read)), null);
+        clipboard.setText(TsvCopy.tsv(region, read));
     }
 
     PasteResult paste(long originRow, int originColumn, int recordWidth) {
         if (originRow < 0 || originColumn < 0) throw new IllegalArgumentException();
         try {
-            if (!clipboard.isDataFlavorAvailable(DataFlavor.stringFlavor)) return PasteResult.noText();
-            Object data = clipboard.getData(DataFlavor.stringFlavor);
-            if (!(data instanceof String text)) return PasteResult.noText();
+            String text = clipboard.text();
+            if (text == null) return PasteResult.noText();
             return pasteText(text, originRow, originColumn, recordWidth);
-        } catch (UnsupportedFlavorException | IOException | IllegalStateException e) {
+        } catch (IllegalStateException e) {
             return PasteResult.noText();
         }
     }

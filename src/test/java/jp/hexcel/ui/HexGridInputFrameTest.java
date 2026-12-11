@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Rectangle;
-import java.awt.datatransfer.Clipboard;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -18,6 +17,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 
 /** EDT painting and interaction tests for the input-mode frame (#56). */
@@ -57,7 +57,7 @@ class HexGridInputFrameTest {
     @Test
     void clickingTopThenBottomOfSameCellSwitchesFrameBeforeInput() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            EditSession session = new EditSession(ByteSource.of(new byte[8]), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(new byte[8]), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -92,7 +92,7 @@ class HexGridInputFrameTest {
     @Test
     void frameMatchesActualInputTargetForTopAndBottom() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            EditSession session = new EditSession(ByteSource.of(new byte[8]), new Clipboard("test"));
+            EditSession session = new EditSession(ByteSource.of(new byte[8]), new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -229,7 +229,7 @@ class HexGridInputFrameTest {
     void frameIsSeparateFromBackgroundColorPriority() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             EditSession session = new EditSession(ByteSource.of(new byte[] { 0x41, 0x42, 0x43, 0x44 }),
-                    new Clipboard("test"));
+                    new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -273,7 +273,7 @@ class HexGridInputFrameTest {
             // Build same grid; render with and without frame; assert no ink pixel is lost and grid lines intact.
             EditSession session = new EditSession(
                     ByteSource.of(new byte[] { 0x41, 0x67, (byte) 0xC4, 0x20, (byte) 0xFF, 0x00, 0x42, 0x43 }),
-                    new Clipboard("test"));
+                    new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 8, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -398,7 +398,7 @@ class HexGridInputFrameTest {
             // MS932 2-byte char: continuation cell has empty top half; and 0x20 space has space shown...
             // Use UTF-8 multibyte where continuation byte has blank character line.
             EditSession session = new EditSession(ByteSource.of(new byte[] { (byte) 0x82, (byte) 0xA0, 0x41, 0x42 }),
-                    new Clipboard("test"));
+                    new MemoryClipboard());
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
             grid.setSize(grid.getPreferredSize());
@@ -421,7 +421,7 @@ class HexGridInputFrameTest {
     }
 
     private static HexGrid grid(byte[] data, int width) {
-        EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
+        EditSession session = new EditSession(ByteSource.of(data), new MemoryClipboard());
         HexGrid grid = new HexGrid(session, width, () -> {
         });
         grid.setSize(grid.getPreferredSize());

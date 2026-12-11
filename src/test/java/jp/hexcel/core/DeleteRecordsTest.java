@@ -2,11 +2,11 @@ package jp.hexcel.core;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.awt.datatransfer.Clipboard;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,7 +20,7 @@ class DeleteRecordsTest {
     private static final int WIDTH = 4;
 
     private static EditSession session(byte[] bytes) {
-        return new EditSession(ByteSource.of(bytes), new Clipboard("test"));
+        return new EditSession(ByteSource.of(bytes), new MemoryClipboard());
     }
 
     private static byte[] bytes(EditSession session) {
@@ -363,7 +363,7 @@ class DeleteRecordsTest {
         Path blocker = Files.write(temp.resolve("not-dir"), new byte[] { 1 });
         Path spill = blocker.resolve("history");
         int one = EditPayload.encodedSize(1);
-        try (var session = new EditSession(ByteSource.of(REFERENCE), new Clipboard("test"),
+        try (var session = new EditSession(ByteSource.of(REFERENCE), new MemoryClipboard(),
                 one, Integer.MAX_VALUE, spill)) {
             session.overwrite(0, (byte) 9);
             session.undo(); // earlier edit sits on redo; undo stack empty
@@ -395,7 +395,7 @@ class DeleteRecordsTest {
     void spilledDeleteRestoresExactly(@TempDir Path temp) throws Exception {
         byte[] initial = REFERENCE;
         Path spill = temp.resolve("history");
-        try (var session = new EditSession(ByteSource.of(initial), new Clipboard("test"),
+        try (var session = new EditSession(ByteSource.of(initial), new MemoryClipboard(),
                 0, Integer.MAX_VALUE, spill)) {
             session.overwrite(5, (byte) 0x99);
             session.deleteRecords(1, 1, WIDTH);
@@ -420,7 +420,7 @@ class DeleteRecordsTest {
 
             public byte get(long index) { return (byte) (index & 0xFF); }
         };
-        try (var session = new EditSession(huge, new Clipboard("test"))) {
+        try (var session = new EditSession(huge, new MemoryClipboard())) {
             long rows = new WrapLayout(WIDTH).rows(Long.MAX_VALUE);
             long lastRow = rows - 1;
             long lastRowStart = lastRow * WIDTH;
@@ -444,14 +444,14 @@ class DeleteRecordsTest {
     void deleteThenSaveThenReopenMatchesExpectedBytes(@TempDir Path temp) throws Exception {
         Path path = Files.write(temp.resolve("ref.bin"), REFERENCE);
         byte[] expected = { 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A };
-        try (var session = new EditSession(ByteSource.open(path), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.open(path), new MemoryClipboard())) {
             session.bind(path);
             session.deleteRecords(1, 1, WIDTH);
             session.save(path);
             assertArrayEquals(expected, Files.readAllBytes(path));
             assertFalse(session.dirty());
         }
-        try (var again = new EditSession(ByteSource.open(path), new Clipboard("test"))) {
+        try (var again = new EditSession(ByteSource.open(path), new MemoryClipboard())) {
             assertArrayEquals(expected, bytes(again));
             assertFalse(again.dirty());
         }
@@ -461,7 +461,7 @@ class DeleteRecordsTest {
     void historyUsableAfterSaveAndBaselineIsLastSave(@TempDir Path temp) throws Exception {
         Path path = Files.write(temp.resolve("ref.bin"), REFERENCE);
         byte[] saved = { 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A };
-        try (var session = new EditSession(ByteSource.open(path), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.open(path), new MemoryClipboard())) {
             session.bind(path);
             session.deleteRecords(1, 1, WIDTH);
             session.save(path);
@@ -488,7 +488,7 @@ class DeleteRecordsTest {
     @Test
     void restoredContentEqualsSavedClearsUnsavedMark(@TempDir Path temp) throws Exception {
         Path path = Files.write(temp.resolve("ref.bin"), REFERENCE);
-        try (var session = new EditSession(ByteSource.open(path), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.open(path), new MemoryClipboard())) {
             session.bind(path);
             session.deleteRecords(1, 1, WIDTH);
             session.save(path);
@@ -505,7 +505,7 @@ class DeleteRecordsTest {
     void failedSaveKeepsOriginalFileSessionAndHistory(@TempDir Path temp) throws Exception {
         Path path = Files.write(temp.resolve("ref.bin"), REFERENCE);
         byte[] edited = { 0x01, 0x02, 0x03, 0x04, 0x09, 0x0A };
-        try (var session = new EditSession(ByteSource.open(path), new Clipboard("test"))) {
+        try (var session = new EditSession(ByteSource.open(path), new MemoryClipboard())) {
             session.bind(path);
             session.deleteRecords(1, 1, WIDTH);
             byte[] inMemory = bytes(session);

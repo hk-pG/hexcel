@@ -1,16 +1,15 @@
 package jp.hexcel.nonfunctional;
 
-import java.awt.datatransfer.Clipboard;
-import java.awt.datatransfer.StringSelection;
 import java.util.Arrays;
 import java.util.Locale;
 import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
 import jp.hexcel.core.PasteResult;
+import jp.hexcel.testing.MemoryClipboard;
 
 /**
  * Isolated child-JVM runner for the large invalid-TSV paste check under a capped heap ({@code -Xmx96m}).
- * Calls {@link EditSession#paste(long, int, int)} with a local {@link Clipboard} and fails on any
+ * Calls {@link EditSession#paste(long, int, int)} with a local {@link MemoryClipboard} and fails on any
  * memory exhaustion or state/history corruption.
  */
 final class TsvPasteMemoryRunner {
@@ -26,7 +25,7 @@ final class TsvPasteMemoryRunner {
         String tsv = buildSyntheticTsv();
 
         byte[] initial = { 0x10, 0x20, 0x30, 0x40 };
-        Clipboard clipboard = new Clipboard("nonfunctional-test");
+        MemoryClipboard clipboard = new MemoryClipboard();
 
         PasteResult result;
         long pasteNanos;
@@ -36,7 +35,7 @@ final class TsvPasteMemoryRunner {
             require(session.undo() == 1L, "initial undo position mismatch");
             long revisionBefore = session.revision();
 
-            clipboard.setContents(new StringSelection(tsv), null);
+            clipboard.setText(tsv);
 
             long pasteStart = System.nanoTime();
             result = session.paste(0, 0, 4);

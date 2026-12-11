@@ -1,9 +1,9 @@
 package jp.hexcel.ui;
 
 import jp.hexcel.core.ByteSource;
+import jp.hexcel.core.ClipboardPort;
 import jp.hexcel.core.EditSession;
 
-import java.awt.datatransfer.Clipboard;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
@@ -22,11 +22,11 @@ final class FileTabs {
     }
 
     private final DocumentTabs tabs;
-    private final Clipboard clipboard;
+    private final ClipboardPort clipboard;
     private final CreateDocument createDocument;
     private final BiConsumer<OpenDocument, Path> applyOpeningLayout;
 
-    FileTabs(DocumentTabs tabs, Clipboard clipboard, CreateDocument createDocument,
+    FileTabs(DocumentTabs tabs, ClipboardPort clipboard, CreateDocument createDocument,
             BiConsumer<OpenDocument, Path> applyOpeningLayout) {
         this.tabs = tabs;
         this.clipboard = clipboard;
