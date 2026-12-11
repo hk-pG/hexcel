@@ -154,11 +154,11 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/recordhex/core/HexSearchQu
 
 「レイアウトを保存」は現在のファイル名・レコード長・列名・出力項目を設定に保存し、データの保存とは独立する。ファイル名のないサンプルはファイル名が確定してから保存できる。同じキーは上書きを確認する。別名保存だけでレイアウトを複製しない。**新規タブ**でファイルを開くとき一致する設定を継承や既定より優先し、メニュー・起動時パス・DnDで同じ判断を使う。一致しなければ既存の開き方に従い、すでに開いているタブの再選択は作業中の設定を保つ。「保存済みレイアウト」の検索付きプルダウン（保存時ファイル名の部分一致、大小文字を区別しない）から現在のタブへ適用するとレコード長・列名・出力項目が一緒に切り替わり、適用先の名前が違ってもよい。適用だけでは保存や自動適用の紐づけを変えない。
 
-[LayoutDialogs](../src/main/java/jp/recordhex/ui/LayoutDialogs.java) が列名入力、保存済みの同名キーへの上書き確認、検索付き候補の選択を受け持つ。保存・適用の判断と、グリッドへの接続は `ReviewApp` が行う。
+[LayoutDialogs](../src/main/java/jp/recordhex/ui/LayoutDialogs.java) が列名入力、保存済みの同名キーへの上書き確認、検索付き候補の選択を受け持つ。[ReviewSavedLayouts](../src/main/java/jp/recordhex/ui/ReviewSavedLayouts.java) が保存時のスナップショットと上書き判断、読込時の警告、手動選択と自動照合を受け持つ。メニューからの保存と手動適用には `ReviewApp` が操作開始時の文書を渡す。
 
-新規タブを開くときは、`ReviewFiles` が `ReviewTabs.add` を呼ぶ。選択通知を受けた `ReviewApp` が新規タブの操作欄を更新した後、`ReviewFiles` は `ReviewApp` に保存済みレイアウトの自動適用を依頼する。
+新規タブを開くときは、`ReviewFiles` が `ReviewTabs.add` を呼ぶ。選択通知を受けた `ReviewApp` が新規タブの操作欄・タイトル・操作の有効状態を更新し、グリッドにフォーカスを要求する。その後、`ReviewFiles` は `ReviewSavedLayouts` に自動適用を依頼する。
 
-適用時は [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) がレコード長を検証し、`GridColumnNames` で列名の置換候補を作ってから、置換と `rewrap` を順に実行する。折り返しは既存の `WrapLayout` の経路を使い、可能なら選択中の論理バイト位置を保持する。
+適用時は [HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) がレコード長を検証し、`GridColumnNames` で列名の置換候補を作ってから、置換と `rewrap` を順に実行する。続いて `ReviewSavedLayouts` が文書の出力項目を更新し、`ReviewApp` に操作の有効状態と操作欄の同期を依頼してから、適用先のグリッドにフォーカスを要求する。折り返しは既存の `WrapLayout` の経路を使い、可能なら選択中の論理バイト位置を保持する。
 
 ## ドラッグ＆ドロップで開く
 
