@@ -30,6 +30,14 @@
 
 [GridPreview](../src/main/java/jp/recordhex/ui/GridPreview.java) は論理行番号をキーに [RecordText](../src/main/java/jp/recordhex/core/RecordText.java) の結果を1行分だけ保持する。読めないバイトを境に読める連続区間を復号し、読めない位置と文字の継続位置は空欄にする。別の論理行を表示するとキャッシュを入れ替える。文字コードや W の変更、バイト編集、貼り付け、履歴操作、行の挿入・削除で無効化する。貼り付け・履歴操作・行編集では `GridEdits` がグリッドに無効化を依頼する。
 
+### Swing イベントの登録
+
+[GridEventWiring](../src/main/java/jp/recordhex/ui/GridEventWiring.java) は、`HexGrid` が初回の折り返しと寸法の適用を終えた後に、表・列見出しのフォント、行・列の選択、フォーカス、キー、ホイール、階層変更の順に登録する。表と列見出しのフォント通知は、その時点のフォントを読んで `HexGrid` が寸法を再計算する。寸法適用中の選択通知は無視し、通常の通知は論理選択を更新してから、移動に伴う未確定入力の取消を行う。
+
+キー割り当ては Hex 入力、Esc、Enter／F3、Shift+F3、上下、Page Up／Down、Ctrl または Cmd と C／V を従来の操作に結び付ける。ページの行数はキー操作時に求める。ホイールは `GridScrolling` が処理する。親の変更ではビューポートの追跡を更新してから境界モデルを装着し、表示状態の変更では復元を予約する。両方の通知を一度に受けた場合もこの順で処理する。
+
+配線は表の構築時に行い、登録したリスナーは表・列見出し・選択モデルと同じ寿命を持つ。配線クラスはフィールドを持たず、表を Swing の登録先として受け取る。処理はコールバックと既存の担当部品へ委譲する。Swing が呼ぶマウス・キー・IME・スクロールペイン接続などのオーバーライドは `HexGrid` に置く。
+
 ### 寸法変更時の表示位置と選択
 
 [GridViewState](../src/main/java/jp/recordhex/ui/GridViewState.java) は、先頭可視セルの論理行・列とセル内のピクセルオフセット、両軸の選択範囲・anchor・lead、窓外の論理キャレットを持つ。表示設定やテーマによる寸法変更では、状態を退避し、`HexGrid` が `GridMetrics` と新しい仮想窓を適用してから復元する。表示位置の復元に窓の移動が必要なら、`HexGrid` が窓を動かして表モデルへ通知し、その後にビューポートと選択を復元する。オフセットと表示位置は新しいセル・表示範囲の端に収め、anchor と lead は次の Shift 選択に引き継ぐ。
@@ -54,19 +62,25 @@ W を変更する際は、`HexGrid.rewrap` が旧 `WrapLayout` で選択中の�
 
 ## グリッドの編集操作
 
-[GridEdits](../src/main/java/jp/recordhex/ui/GridEdits.java) はタブのコピー、貼り付け、Undo／Redo、行挿入・削除を受け持つ。JTable のキー割り当ては `HexGrid` にあり、メニューと同じ `GridEdits` を呼ぶ。各操作は同じタブの `EditSession` に一度だけ渡す。比較基準と履歴はセッションが管理し、保存後も同じ編集経路を使う。
+[GridEdits](../src/main/java/jp/recordhex/ui/GridEdits.java) はタブのコピー、貼り付け、Undo／Redo、行挿入・削除を受け持つ。`GridEventWiring` が登録する JTable のキー割り当ては、メニューと同じ `GridEdits` を呼ぶ。各操作は同じタブの `EditSession` に一度だけ渡す。比較基準と履歴はセッションが管理し、保存後も同じ編集経路を使う。
 
 `HexGrid` は `Host` を通じて現在のレコード長と論理選択を操作時に渡す。未確定入力の取消、プレビュー・検索の無効化、仮想行窓と寸法の反映、位置の表示、選択解除、再描画もグリッド経由で行う。貼り付けは選択の左上を取得してから未確定入力を取り消し、セッションへの適用後にプレビューと状態表示を更新して結果を通知する。Undo／Redo は入力取消とプレビューの無効化を先に行い、履歴適用後にサイズと対象位置を反映する。行挿入・削除は入力取消の後に対象行を取得し、操作後は検索、サイズ、キャレットの順に反映する。全バイトを削除したときは窓外のキャレットと表の選択も解除する。
 
-## 矩形貼り付けの実装例
+## クリップボード操作と矩形貼り付けの実装例
 
-[#3](https://github.com/hk-pG/record-hex-editor/issues/3) の前提は、[#2](https://github.com/hk-pG/record-hex-editor/issues/2) で複数箇所を1回で確定・Undoできるようにすること。GUIは選択の左上（論理行と列）とレコード長を渡し、[EditSession.paste](../src/main/java/jp/recordhex/core/EditSession.java) がクリップボードのTSV全体を検証する。行・列からバイト位置への変換は WrapLayout に任せる。たとえば残り2セルに `41・42・GG` を貼ると、貼り付け元の3列目のエラーを返し、先頭2セルも履歴も元のままになる。`41・42・43` なら入る2セルを1回の `edit` で反映し、超えた分の切り捨てを通知する。セルごとの `overwrite` を繰り返すと、操作1回と履歴1件の対応が崩れる。
+[SessionClipboard](../src/main/java/jp/recordhex/core/SessionClipboard.java) が単一バイトの大文字2桁コピー、矩形TSVのコピーと貼り付け、文字の確定を担当する。矩形コピーは `TsvCopy` で空きセルを空欄にし、行を LF で区切って末尾改行を付けずにクリップボードへ渡す。貼り付けは文字列を取得してから `TsvPaste` で検証する。クリップボードが利用できない場合はテキストなしを返す。
+
+`EditSession` は公開入口と論理バイト列・履歴・リビジョンを持つ。`SessionClipboard` には注入されたクリップボードと、サイズ取得・1バイト読み取り・一括編集のコールバックを渡す。読み取りは操作時の論理バイト列を参照するため、保存で読み取り元が切り替わった後も現在値を使う。確定する変更は `EditSession.edit` が適用し、その成功後にリビジョンを進める。
+
+[#3](https://github.com/hk-pG/record-hex-editor/issues/3) の前提は、[#2](https://github.com/hk-pG/record-hex-editor/issues/2) で複数箇所を1回で確定・Undoできるようにすること。GUIは選択の左上（論理行と列）とレコード長を渡し、[EditSession.paste](../src/main/java/jp/recordhex/core/EditSession.java) から `SessionClipboard` に渡す。空欄は書き換えず、右端やファイル末尾からはみ出す欄も含めてTSV全体を検証する。行・列からバイト位置への変換は WrapLayout に任せる。たとえば残り2セルに `41・42・GG` を貼ると、貼り付け元の3列目のエラーを返し、先頭2セルも履歴も元のままになる。`41・42・43` なら入る2セルを1回の `edit` で反映し、超えた分の切り捨てを通知する。セルごとの `overwrite` を繰り返すと、操作1回と履歴1件の対応が崩れる。
 
 複数バイトの確定は1件のコマンドになり、大きい差分は一時領域へ退避する。行挿入は次の節のとおり、後続バイトの位置移動と値変更を分けて残す。保存は次の節のとおり、成功後に比較基準を保存したファイルへ移し、それ以前の操作もUndoできる。
 
 ## 行挿入
 
 [#5](https://github.com/hk-pG/record-hex-editor/issues/5) の論理バイト列は、読み取り元の区間と挿入区間に分けて持つ。値の上書きはこれまでどおり1件のコマンドで、比較相手はそのバイト自身の基準値（読み取り元のオフセット、または挿入時の 0x20）である。行挿入も1件だが、履歴に残す挿入範囲は継ぎ目と長さで表す。隣接する未保存の挿入は同じ区間にまとめ、Undo はその中から該当コマンドの範囲を取り除く。[LogicalBytes](../src/main/java/jp/recordhex/core/LogicalBytes.java) は読み取り元と基準値を管理し、区間と上書きを同じスプライスで更新する。[ByteSpans](../src/main/java/jp/recordhex/core/ByteSpans.java) は区間を論理位置順に持ち、二分探索、分割・結合、論理開始位置の再配置、元オフセットを保持した範囲の切り出しを担当する。履歴は引き続き `SourceGap` と `RemovedRange` を保持する。[ByteOverrides](../src/main/java/jp/recordhex/core/ByteOverrides.java) は論理位置順の上書き値を持ち、範囲内の上書きを相対位置で退避・復元し、継ぎ目以降のキーだけを移動する。後続バイトをコマンドへコピーすると、移動と内容変更の区別が消える。読み取り元のオフセットを保ったまま論理位置だけを後ろへずらすので、移動したバイトは変更マップに入らず変更色にならない。挿入した 0x20 は基準ファイルに無いので、値が 0x20 のままでも変更済みである。
+
+削除と保存済み挿入の取消では、`LogicalBytes` 内の `HeldRange` が切り出した区間と相対位置の上書きをまとめる。切り出しは区間の計画を作り、上書きを退避して後続のキーを移動してから、区間の変更を反映する。復元は後続の上書きを先に移動し、区間を戻してから退避した上書きを戻す。保存済み挿入の穴を再利用できるのは、穴の長さが挿入長と一致し、基準値がすべて 0x20 の場合である。削除の復元では読み取り元の参照が同じ間は元の区間と上書きを戻し、参照が変わった場合は退避したバイト値を挿入する。
 
 端数の最終行の下では、足りないバイトの 0x20 と新しい1行を同じコマンドで足す。Undo は補完と行を一緒に取り除き、隣り合った元ファイルの区間が連続していれば結合する。空のファイルは最初の1行だけを足す。コマンドは既存の一時領域へ退避でき、退避に失敗した挿入は内容も未保存状態も Redo も変えない。
 
@@ -100,13 +114,13 @@ POSIX ファイルシステムでは、[SaveIo.preservePermissions](../src/main/
 
 [#4](https://github.com/hk-pG/record-hex-editor/issues/4) の文字コードは表示設定で、MS932 と UTF-8 を切り替えてもバイト位置は動かない。JTable の 1 行はこれまでどおり 1 レコードで、セルの上段に文字、下段に Hex を描く。表示行を 2 倍にすると [RowWindow](../src/main/java/jp/recordhex/core/RowWindow.java) と論理行の対応が崩れるため、2 段はセルの中に置く。列幅は Hex 2 桁が収まる幅のままで、行高だけ文字と Hex の 2 行分にする。
 
-[GridInput](../src/main/java/jp/recordhex/ui/GridInput.java) は未確定の Hex 1 桁、変換文字列、入力段、フォーカス状態を持つ。[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) は Swing イベントとリスナーの結線を担当し、`GridInput.Host` を介して論理編集位置、W、文字コード、現在の寸法、対象セルの矩形と画面座標への変換、キャレット移動と描画更新に必要な操作を渡す。入力イベントと取消は EDT 上で処理する。
+[GridInput](../src/main/java/jp/recordhex/ui/GridInput.java) は未確定の Hex 1 桁、変換文字列、入力段、フォーカス状態を持つ。[HexGrid](../src/main/java/jp/recordhex/ui/HexGrid.java) は Swing の入力イベントを受け、`GridInput.Host` を介して論理編集位置、W、文字コード、現在の寸法、対象セルの矩形と画面座標への変換、キャレット移動と描画更新に必要な操作を渡す。入力イベントと取消は EDT 上で処理する。
 
 文字プレビューがオンでグリッドに入力フォーカスがあるとき、[GridCellRenderer](../src/main/java/jp/recordhex/ui/GridCellRenderer.java) は `GridInput` が返す入力段を、実際の編集対象セルだけに描く。上段クリックで文字、下段クリックで Hex に切り替わり、クリック判定と枠の境界は `GridMetrics` で揃える。レンダラーは文字の後に枠を描く。選択移動・スクロール・フォーカス・タブ切替で再描画し、空きセル、画面外の論理セル、未フォーカス、プレビュー無効では枠を出さない。
 
 [RecordText](../src/main/java/jp/recordhex/core/RecordText.java) は渡された 1 レコードだけを復号する。W の隣の行とは結合しない。復号できた文字は先頭バイトに置き、続くバイトの上段は空欄にする。復号できないバイトは、その列ごとに置換文字 U+FFFD を置く。途中で切れた多バイト列も各バイトが U+FFFD になる。継続位置は空欄だがバイトそのものなので、そこを選んで Hex 入力や IME 確定の起点にできる。
 
-Hex 段では 0–9 と A–F を 2 桁で確定する。文字段では Ctrl・Meta・Alt を伴わない `KEY_TYPED` で入力された文字を直接確定する。直接入力も IME の確定文字列も [EditSession.commitText](../src/main/java/jp/recordhex/core/EditSession.java) に渡す。先に全体を符号化し、現在のレコードの残りとファイル末尾の両方に収まるときだけ、そのバイト列を 1 回の `edit` にする。符号化不能、行末超過、ファイル末尾超過では入力全体を拒否し、同値入力と同様に履歴と Redo を保持する。確定後は符号化したバイト数だけ進み、ファイル末尾に達したら最後のバイトに留める。
+Hex 段では 0–9 と A–F を 2 桁で確定する。文字段では Ctrl・Meta・Alt を伴わない `KEY_TYPED` で入力された文字を直接確定する。直接入力も IME の確定文字列も [EditSession.commitText](../src/main/java/jp/recordhex/core/EditSession.java) に渡す。`SessionClipboard` は先に全体を符号化し、現在のレコードの残りとファイル末尾の両方に収まるときだけ、そのバイト列を 1 回の `edit` にする。符号化不能、行末超過、ファイル末尾超過では入力全体を拒否し、同値入力と同様に履歴と Redo を保持する。確定後は符号化したバイト数だけ進み、ファイル末尾に達したら最後のバイトに留める。
 
 移動、Esc、フォーカス離脱、保存の書き込み前に未確定の入力を破棄する。文字コードの変更では変換中の文字だけを破棄する。`GridInput` は変換状態を消してから Swing の `InputContext.endComposition` を呼び、その呼び出し中に同期して届く確定イベントを無視する。再入ガードは `finally` で解除する。通常の IME イベントに確定と変換の両方が含まれるときは、確定とキャレット移動を済ませてから残りの変換文字を現在の選択位置に置く。
 
