@@ -69,9 +69,9 @@ final class ReviewWindowDisplay {
         ReviewDocument current = tabs.getCurrent();
         HexGrid grid = current == null ? null : current.grid;
         boolean enabled = grid != null;
-        status.setText(enabled ? grid.positionSummary() : "カーソル —");
+        status.setText(enabled ? grid.navigation().positionSummary() : "カーソル —");
         controls.setPreviewEnabled(enabled);
-        menus.updateActions(enabled, enabled && grid.hasLogicalSelection());
+        menus.updateActions(enabled, enabled && grid.navigation().hasLogicalSelection());
     }
 
     String titleText() { return titleText; }

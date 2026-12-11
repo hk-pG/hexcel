@@ -71,7 +71,7 @@ class ThemeTest {
                     grid.getActionMap().get(grid.getInputMap().get(key)).actionPerformed(
                             new java.awt.event.ActionEvent(grid, 0, "hex"));
                     assertEquals(p.INPUT_BG(), cellColor(grid, 1));
-                    grid.cancelInput();
+                    grid.input().cancelInput();
                     grid.clearSelection();
                     grid.setSearch("", true);
                     session.undo();
@@ -101,7 +101,7 @@ class ThemeTest {
                     grid.applyPalette(palette);
                     grid.setSize(grid.getPreferredSize());
                     grid.doLayout();
-                    grid.reveal(0);
+                    grid.navigation().reveal(0);
                     grid.simulateFocus(true);
                     var image = new java.awt.image.BufferedImage(grid.getWidth(), grid.getHeight(),
                             java.awt.image.BufferedImage.TYPE_INT_RGB);
@@ -223,11 +223,11 @@ class ThemeTest {
                 HexGrid first = app.gridAt(0);
                 EditSession session = app.sessionAt(0);
                 session.edit(new long[] { 0 }, new byte[] { 42 });
-                first.setColumnName(0, "列名");
+                first.columnNames().updateHeader(0, "列名");
                 first.setSearch("2A", true);
                 first.findNext();
                 drainEvents();
-                long hit = first.currentHit();
+                long hit = first.search().getCurrentHit();
                 first.changeSelection(3, 2, false, false);
                 first.changeSelection(4, 4, false, true);
                 app.scrollAt(0).setSize(300, 160);
@@ -259,9 +259,9 @@ class ThemeTest {
                 var resized = first.getCellRect(firstRow, firstColumn, true);
                 assertEquals(Math.min(position.x - cell.x, resized.width - 1), restored.x - resized.x);
                 assertEquals(Math.min(position.y - cell.y, resized.height - 1), restored.y - resized.y);
-                assertEquals("列名", first.columnName(0));
-                assertEquals("2A", first.searchQuery());
-                assertEquals(hit, first.currentHit());
+                assertEquals("列名", first.columnNames().get(0));
+                assertEquals("2A", first.search().getQuery());
+                assertEquals(hit, first.search().getCurrentHit());
                 assertTrue(session.dirty());
                 assertEquals(42, session.get(0));
                 for (int i = 0; i < 2; i++) {
@@ -320,7 +320,7 @@ class ThemeTest {
                 app.openSource(ByteSource.of(new byte[24_000]), null, "two");
                 for (int i = 0; i < 2; i++) {
                     HexGrid grid = app.gridAt(i);
-                    grid.rewrap(60 + i * 20);
+                    grid.geometry().rewrap(60 + i * 20);
                     var pane = app.scrollAt(i);
                     pane.setSize(330, 210);
                     pane.doLayout();

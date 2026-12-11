@@ -49,7 +49,7 @@ final class ReviewViewActions {
     void applyDisplay(GridDisplay next) {
         settings.applyDisplay(next, chosen -> {
             for (ReviewDocument doc : tabs.documents())
-                doc.grid.applyDisplay(chosen);
+                doc.grid.geometry().applyDisplay(chosen);
         });
     }
 

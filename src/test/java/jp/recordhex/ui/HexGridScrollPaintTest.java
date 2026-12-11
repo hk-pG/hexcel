@@ -86,7 +86,7 @@ class HexGridScrollPaintTest {
             int maxY = Math.max(0, grid.getPreferredSize().height - pane.getViewport().getExtentSize().height);
             bar.setValue(limit);
             assertEquals(maxY, pane.getViewport().getViewPosition().y);
-            assertEquals(0, grid.selectedIndex());
+            assertEquals(0, grid.navigation().getSelectedIndex());
             long top = fileTop(grid, pane, width);
 
             int delta = 40_000;
@@ -94,47 +94,47 @@ class HexGridScrollPaintTest {
             assertEquals(1, planned.rows());
             assertEquals(maxY - (stride - delta), planned.viewY());
             bar.setValue(limit + delta);
-            assertEquals(planned.rows() * width, grid.indexAt(0, 0));
+            assertEquals(planned.rows() * width, grid.navigation().indexAt(0, 0));
             assertEquals(planned.viewY(), pane.getViewport().getViewPosition().y);
             assertEquals(top + delta, fileTop(grid, pane, width));
-            assertEquals(0, grid.selectedIndex());
+            assertEquals(0, grid.navigation().getSelectedIndex());
 
             int y = pane.getViewport().getViewPosition().y;
             bar.setValue(y - delta);
             assertEquals(top, fileTop(grid, pane, width));
-            assertEquals(0, grid.selectedIndex());
+            assertEquals(0, grid.navigation().getSelectedIndex());
             assertEquals(0, session.get(0));
 
             bar.setValue(0);
             bar.setValue(-stride);
-            assertEquals(0, grid.indexAt(0, 0));
+            assertEquals(0, grid.navigation().indexAt(0, 0));
             assertEquals(0, pane.getViewport().getViewPosition().y);
             bar.setValue(-delta);
-            assertEquals(0, grid.indexAt(0, 0));
+            assertEquals(0, grid.navigation().indexAt(0, 0));
             assertEquals(0, pane.getViewport().getViewPosition().y);
 
             long revealRow = rows - 2;
-            grid.reveal(revealRow * width);
-            assertEquals(rows - capacity - 1, grid.indexAt(0, 0) / width);
+            grid.navigation().reveal(revealRow * width);
+            assertEquals(rows - capacity - 1, grid.navigation().indexAt(0, 0) / width);
             bar.setValue(limit);
-            long origin = grid.indexAt(0, 0);
+            long origin = grid.navigation().indexAt(0, 0);
             int overshoot = 2 * stride + 1_000;
             PixelScroll tooFar = PixelScroll.plan(overshoot, maxY, maxY, stride);
             assertNotEquals(maxY, tooFar.viewY());
             bar.setValue(limit + overshoot);
-            assertEquals(origin + width, grid.indexAt(0, 0));
+            assertEquals(origin + width, grid.navigation().indexAt(0, 0));
             assertEquals(maxY, pane.getViewport().getViewPosition().y);
-            assertEquals(revealRow * width, grid.selectedIndex());
+            assertEquals(revealRow * width, grid.navigation().getSelectedIndex());
 
             long last = length - 1;
-            grid.reveal(last);
+            grid.navigation().reveal(last);
             bar.setValue(limit);
             int pinned = pane.getViewport().getViewPosition().y;
-            long endOrigin = grid.indexAt(0, 0);
+            long endOrigin = grid.navigation().indexAt(0, 0);
             bar.setValue(limit + delta);
-            assertEquals(endOrigin, grid.indexAt(0, 0));
+            assertEquals(endOrigin, grid.navigation().indexAt(0, 0));
             assertEquals(pinned, pane.getViewport().getViewPosition().y);
-            assertEquals(last, grid.selectedIndex());
+            assertEquals(last, grid.navigation().getSelectedIndex());
             assertEquals("5A", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
         });
     }
@@ -159,7 +159,7 @@ class HexGridScrollPaintTest {
             int limit = boundary.getMaximum() - boundary.getExtent();
             bar.setValue(limit);
             bar.setValue(limit + stride);
-            assertEquals(1, grid.indexAt(0, 0));
+            assertEquals(1, grid.navigation().indexAt(0, 0));
 
             pane.removeNotify();
             BoundedRangeModel restored = bar.getModel();
@@ -169,7 +169,7 @@ class HexGridScrollPaintTest {
             assertEquals(boundary.getMaximum(), restored.getMaximum());
             assertEquals(boundary.getExtent(), restored.getExtent());
             bar.setValue(limit + stride);
-            assertEquals(1, grid.indexAt(0, 0));
+            assertEquals(1, grid.navigation().indexAt(0, 0));
         });
     }
 
@@ -211,7 +211,7 @@ class HexGridScrollPaintTest {
                 HexGrid grid = (HexGrid) viewport.getView();
                 var cell = grid.getCellRect(5, 8, true);
                 assertEquals(new Point(cell.x + 3, cell.y + 4), viewport.getViewPosition());
-                assertEquals(9 * 80 + 12, grid.selectedIndex());
+                assertEquals(9 * 80 + 12, grid.navigation().getSelectedIndex());
             });
         }
     }
@@ -232,9 +232,9 @@ class HexGridScrollPaintTest {
             HexGrid grid = new HexGrid(session, 80, () -> {
             });
             long last = huge.size() - 1;
-            grid.reveal(last);
-            assertEquals(last, grid.selectedIndex());
-            assertEquals(last, grid.indexAt(grid.getSelectedRow(), grid.getSelectedColumn()));
+            grid.navigation().reveal(last);
+            assertEquals(last, grid.navigation().getSelectedIndex());
+            assertEquals(last, grid.navigation().indexAt(grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals("5A", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
 
@@ -243,23 +243,23 @@ class HexGridScrollPaintTest {
             assertEquals(GridPalette.LIGHT.INPUT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
             assertFalse(session.dirty());
 
-            grid.reveal(0);
-            assertEquals(0, grid.selectedIndex());
+            grid.navigation().reveal(0);
+            assertEquals(0, grid.navigation().getSelectedIndex());
             assertEquals("11", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals(0x5A, session.get(last));
 
-            grid.reveal(last);
-            assertEquals(last, grid.selectedIndex());
+            grid.navigation().reveal(last);
+            assertEquals(last, grid.navigation().getSelectedIndex());
             assertEquals("5A", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
 
-            grid.rewrap(3000);
-            assertEquals(last, grid.selectedIndex());
+            grid.geometry().rewrap(3000);
+            assertEquals(last, grid.navigation().getSelectedIndex());
             assertEquals("5A", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
-            grid.rewrap(80);
-            assertEquals(last, grid.selectedIndex());
+            grid.geometry().rewrap(80);
+            assertEquals(last, grid.navigation().getSelectedIndex());
             assertEquals(0x5A, session.get(last));
             assertFalse(session.dirty());
         });
@@ -274,10 +274,10 @@ class HexGridScrollPaintTest {
             EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
             HexGrid grid = new HexGrid(session, 8, () -> {
             });
-            grid.reveal(5);
+            grid.navigation().reveal(5);
             for (int width : new int[] { 3000, 10001, 4, 8 }) {
-                grid.rewrap(width);
-                assertEquals(5, grid.selectedIndex(), "width " + width);
+                grid.geometry().rewrap(width);
+                assertEquals(5, grid.navigation().getSelectedIndex(), "width " + width);
                 int row = grid.getSelectedRow();
                 int col = grid.getSelectedColumn();
                 assertEquals("3C", grid.getValueAt(row, col));
@@ -287,8 +287,8 @@ class HexGridScrollPaintTest {
             press(grid, KeyStroke.getKeyStroke('A'));
             assertEquals("A_", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals(GridPalette.LIGHT.INPUT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
-            grid.rewrap(16);
-            assertEquals(5, grid.selectedIndex());
+            grid.geometry().rewrap(16);
+            assertEquals(5, grid.navigation().getSelectedIndex());
             assertEquals("3C", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals(0x3C, session.get(5));
@@ -345,7 +345,8 @@ class HexGridScrollPaintTest {
     }
 
     private static long fileTop(HexGrid grid, JScrollPane pane, int width) {
-        return grid.indexAt(0, 0) / width * (long) grid.getRowHeight() + pane.getViewport().getViewPosition().y;
+        return grid.navigation().indexAt(0, 0) / width * (long) grid.getRowHeight()
+                + pane.getViewport().getViewPosition().y;
     }
 
     private static Color paint(HexGrid grid, int row, int col) {

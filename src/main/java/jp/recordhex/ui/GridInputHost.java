@@ -19,21 +19,21 @@ final class GridInputHost implements GridInput.Host {
     }
 
     @Override
-    public long selectedIndex() { return grid.selectedIndex(); }
+    public long selectedIndex() { return grid.navigation().getSelectedIndex(); }
 
     @Override
-    public int recordWidth() { return grid.wrapLayout().width(); }
+    public int recordWidth() { return grid.geometry().getLayout().width(); }
 
     @Override
     public Charset charset() { return grid.charset(); }
 
     @Override
     public GridInput.CaretGeometry caretGeometry(long index) {
-        WrapLayout layout = grid.wrapLayout();
-        int row = grid.rowWindow().view(layout.row(index));
+        WrapLayout layout = grid.geometry().getLayout();
+        int row = grid.geometry().getWindow().view(layout.row(index));
         if (row < 0) return null;
         Rectangle cell = grid.getCellRect(row, layout.column(index), false);
-        GridMetrics metrics = grid.metrics();
+        GridMetrics metrics = grid.geometry().getMetrics();
         return new GridInput.CaretGeometry(metrics, metrics.previewBand(cell, true));
     }
 
@@ -47,7 +47,7 @@ final class GridInputHost implements GridInput.Host {
     }
 
     @Override
-    public void reveal(long index) { grid.reveal(index); }
+    public void reveal(long index) { grid.navigation().reveal(index); }
 
     @Override
     public void repaint() { grid.repaint(); }

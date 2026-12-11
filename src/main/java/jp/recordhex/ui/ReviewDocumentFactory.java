@@ -38,9 +38,10 @@ final class ReviewDocumentFactory {
         FileDrop.install(grid, openDropped);
         FileDrop.install(grid.rowHeader(), openDropped);
         grid.edits().setNotice(this::showPasteNotice);
-        grid.setColumnNamePrompter((column, currentName) -> layoutDialogs.editColumnName(column + 1, currentName));
-        grid.setFonts(settings.fonts());
-        grid.applyDisplay(settings.display());
+        grid.columnHeader()
+                .setColumnNamePrompter((column, currentName) -> layoutDialogs.editColumnName(column + 1, currentName));
+        grid.geometry().setFonts(settings.fonts());
+        grid.geometry().applyDisplay(settings.display());
         grid.getSelectionModel().addListSelectionListener(e -> updateActions.run());
         grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions.run());
         JScrollPane scroll = new JScrollPane(grid);

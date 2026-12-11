@@ -33,25 +33,25 @@ class HexGridLayoutTest {
     void setColumnNameAndClear() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
-            assertEquals("", grid.columnName(4));
-            grid.setColumnName(4, "種別");
-            assertEquals("種別", grid.columnName(4));
+            assertEquals("", grid.columnNames().get(4));
+            grid.columnNames().updateHeader(4, "種別");
+            assertEquals("種別", grid.columnNames().get(4));
             // same name on several columns
-            grid.setColumnName(9, "種別");
-            assertEquals("種別", grid.columnName(9));
+            grid.columnNames().updateHeader(9, "種別");
+            assertEquals("種別", grid.columnNames().get(9));
             // header keeps the one-based column number visible
             assertEquals("5 種別", headerValue(grid, 4));
             assertEquals("10 種別", headerValue(grid, 9));
             assertEquals("1", headerValue(grid, 0));
             // clearing returns to default column number
-            grid.setColumnName(4, "");
-            assertEquals("", grid.columnName(4));
+            grid.columnNames().updateHeader(4, "");
+            assertEquals("", grid.columnNames().get(4));
             assertEquals("5", headerValue(grid, 4));
-            grid.setColumnName(9, "種別");
-            grid.setColumnName(9, "   "); // blank clears
-            assertEquals("", grid.columnName(9));
-            grid.setColumnName(9, null);
-            assertEquals("", grid.columnName(9));
+            grid.columnNames().updateHeader(9, "種別");
+            grid.columnNames().updateHeader(9, "   "); // blank clears
+            assertEquals("", grid.columnNames().get(9));
+            grid.columnNames().updateHeader(9, null);
+            assertEquals("", grid.columnNames().get(9));
         });
     }
 
@@ -59,7 +59,7 @@ class HexGridLayoutTest {
     void modelColumnNamesSurviveHeaderReplacement() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(5, new byte[10]);
-            grid.setColumnName(4, "種別");
+            grid.columnNames().updateHeader(4, "種別");
             grid.setTableHeader(new JTableHeader(grid.getColumnModel()));
 
             assertEquals("1", grid.getModel().getColumnName(0));
@@ -71,10 +71,10 @@ class HexGridLayoutTest {
     void unicodeNamesRoundTripInHeader() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
-            grid.setColumnName(4, "種別 区分 🚀");
+            grid.columnNames().updateHeader(4, "種別 区分 🚀");
             assertEquals("5 種別 区分 🚀", headerValue(grid, 4));
             assertEquals("5 種別 区分 🚀", render(grid, 4).getToolTipText());
-            grid.setColumnName(4, "");
+            grid.columnNames().updateHeader(4, "");
             assertEquals("5", render(grid, 4).getToolTipText());
         });
     }
@@ -86,12 +86,13 @@ class HexGridLayoutTest {
             TableColumn column = grid.getColumnModel().getColumn(4);
             int widthBefore = column.getWidth();
             String longName = "とても長い列名".repeat(8);
-            grid.setColumnName(4, longName);
+            grid.columnNames().updateHeader(4, longName);
             assertEquals(widthBefore, column.getWidth(), "cell width not widened for a name");
             JLabel rendered = render(grid, 4);
-            String shown = grid.metrics().visibleColumnName(longName, widthBefore);
+            String shown = grid.geometry().getMetrics().visibleColumnName(longName, widthBefore);
             assertTrue(shown.endsWith("…"), shown);
-            assertTrue(grid.metrics().headings().stringWidth(shown) <= widthBefore - 2 * GridMetrics.HEADER_PADDING);
+            assertTrue(grid.geometry().getMetrics().headings().stringWidth(shown) <= widthBefore
+                    - 2 * GridMetrics.HEADER_PADDING);
             assertEquals("5 " + longName, rendered.getToolTipText());
         });
     }
@@ -108,23 +109,23 @@ class HexGridLayoutTest {
                 pane.setRowHeaderView(grid.rowHeader());
                 pane.setSize(620, 260);
                 String name = "種別🚀 区分".repeat(20);
-                grid.applyLayout(10_003, Map.of(4, name, 888, name, 999, name, 10_002, name));
+                grid.columnNames().applyLayout(10_003, Map.of(4, name, 888, name, 999, name, 10_002, name));
                 for (AppTheme theme : AppTheme.values()) {
-                    grid.beginThemeUpdate();
+                    grid.viewState().beginThemeUpdate();
                     theme.install();
                     SwingUtilities.updateComponentTreeUI(pane);
                     grid.applyPalette(theme.palette);
                     grid.finishThemeUpdate();
                     for (int fontSize : new int[] { 6, 72, 96 }) {
                         for (GridDisplay.HeightMode height : GridDisplay.HeightMode.values()) {
-                            grid.applyDisplay(new GridDisplay(height, 48, "Dialog", fontSize));
+                            grid.geometry().applyDisplay(new GridDisplay(height, 48, "Dialog", fontSize));
                             for (boolean preview : new boolean[] { true, false }) {
                                 grid.setPreviewVisible(preview);
                                 pane.doLayout();
                                 pane.getViewport().doLayout();
                                 pane.getColumnHeader().doLayout();
                                 var header = grid.getTableHeader();
-                                var metrics = grid.metrics();
+                                var metrics = grid.geometry().getMetrics();
                                 assertEquals(UIManager.getFont("TableHeader.font"), header.getFont());
                                 assertEquals(pane.getColumnHeader().getHeight(), header.getHeight());
                                 int lineHeight = metrics.headings().getHeight();
@@ -138,15 +139,15 @@ class HexGridLayoutTest {
                         }
                     }
                 }
-                grid.rewrap(4);
+                grid.geometry().rewrap(4);
                 pane.doLayout();
-                assertEquals(grid.metrics().headings().getHeight() + 2 * GridMetrics.HEADER_PADDING,
+                assertEquals(grid.geometry().getMetrics().headings().getHeight() + 2 * GridMetrics.HEADER_PADDING,
                         pane.getColumnHeader().getHeight());
-                grid.rewrap(10_003);
+                grid.geometry().rewrap(10_003);
                 pane.doLayout();
                 pane.getColumnHeader().doLayout();
                 checkHeaderPaint(pane, grid, 4, true);
-                grid.setColumnName(0, name);
+                grid.columnNames().updateHeader(0, name);
                 checkHeaderPaint(pane, grid, 0, true);
             } catch (Exception ex) {
                 throw new AssertionError(ex);
@@ -173,7 +174,7 @@ class HexGridLayoutTest {
         var graphics = image.createGraphics();
         pane.getColumnHeader().paint(graphics);
         graphics.dispose();
-        var metrics = grid.metrics();
+        var metrics = grid.geometry().getMetrics();
         int start = cell.x - offset;
         int split = GridMetrics.HEADER_PADDING + metrics.headings().getHeight();
         int background = render(grid, column).getBackground().getRGB();
@@ -204,10 +205,10 @@ class HexGridLayoutTest {
             HexGrid grid = grid(4, new byte[6]);
             grid.changeSelection(0, 1, false, false);
             grid.changeSelection(1, 3, false, true);
-            assertTrue(grid.positionSummary().contains("オフセット 0x1"));
-            assertTrue(grid.positionSummary().contains("行 1–2 / 列 2–4（4 バイト）"));
-            assertEquals(1, grid.rowNumber(0));
-            assertEquals(2, grid.rowNumber(1));
+            assertTrue(grid.navigation().positionSummary().contains("オフセット 0x1"));
+            assertTrue(grid.navigation().positionSummary().contains("行 1–2 / 列 2–4（4 バイト）"));
+            assertEquals(1, grid.rowHeader().rowNumber(0));
+            assertEquals(2, grid.rowHeader().rowNumber(1));
         });
     }
 
@@ -221,9 +222,9 @@ class HexGridLayoutTest {
             };
             var grid = new HexGrid(new EditSession(source, new Clipboard("test")), 1, () -> {
             });
-            grid.reveal(source.size() - 1);
-            assertEquals(source.size(), grid.rowNumber(grid.getSelectedRow()));
-            assertTrue(grid.positionSummary().contains("0xB2D05DFF"));
+            grid.navigation().reveal(source.size() - 1);
+            assertEquals(source.size(), grid.rowHeader().rowNumber(grid.getSelectedRow()));
+            assertTrue(grid.navigation().positionSummary().contains("0xB2D05DFF"));
             assertEquals(grid.getPreferredSize().height, grid.rowHeader().getPreferredSize().height);
         });
     }
@@ -238,20 +239,20 @@ class HexGridLayoutTest {
             HexGrid grid = new HexGrid(session, 80, () -> {
             });
             // make an edit so dirty + history are non-trivial
-            grid.reveal(0);
-            grid.input(4);
-            grid.input(1);
+            grid.navigation().reveal(0);
+            grid.input().input(4);
+            grid.input().input(1);
             assertTrue(session.dirty());
             long revision = session.revision();
             long size = session.size();
             boolean dirty = session.dirty();
             byte[] snapshot = readAll(session);
 
-            grid.setColumnName(4, "種別");
-            grid.rewrap(16); // layout operation
-            grid.rewrap(80);
-            grid.setColumnName(4, "");
-            grid.applyLayout(40, Map.of(1, "x"));
+            grid.columnNames().updateHeader(4, "種別");
+            grid.geometry().rewrap(16); // layout operation
+            grid.geometry().rewrap(80);
+            grid.columnNames().updateHeader(4, "");
+            grid.columnNames().applyLayout(40, Map.of(1, "x"));
 
             assertEquals(revision, session.revision(), "no data revision change");
             assertEquals(size, session.size());
@@ -269,17 +270,17 @@ class HexGridLayoutTest {
     void shrinkRetainsInRangeAndOutOfRangeNamesRegrowRestores() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
-            grid.setColumnName(4, "種別");
-            grid.setColumnName(70, "末尾");
+            grid.columnNames().updateHeader(4, "種別");
+            grid.columnNames().updateHeader(70, "末尾");
             // shrink to width 8: in-range stays at same position; out-of-range retained in tab
-            grid.rewrap(8);
-            assertEquals("種別", grid.columnName(4));
-            assertEquals("末尾", grid.columnName(70), "out-of-range retained");
-            assertEquals(1, grid.columnNamesSnapshot().size(), "only in-range saved");
-            assertEquals("種別", grid.columnNamesSnapshot().get(4));
+            grid.geometry().rewrap(8);
+            assertEquals("種別", grid.columnNames().get(4));
+            assertEquals("末尾", grid.columnNames().get(70), "out-of-range retained");
+            assertEquals(1, grid.columnNames().snapshot().size(), "only in-range saved");
+            assertEquals("種別", grid.columnNames().snapshot().get(4));
             // regrow restores
-            grid.rewrap(80);
-            assertEquals("末尾", grid.columnName(70));
+            grid.geometry().rewrap(80);
+            assertEquals("末尾", grid.columnNames().get(70));
             assertEquals("5 種別", headerValue(grid, 4));
             assertEquals("71 末尾", headerValue(grid, 70));
         });
@@ -289,10 +290,10 @@ class HexGridLayoutTest {
     void recordLengthChangeUsesRewrapAndKeepsSelectedLogicalByte() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[400]);
-            grid.reveal(100); // some logical byte
-            long anchor = grid.selectedIndex();
-            grid.rewrap(16);
-            assertEquals(anchor, grid.selectedIndex(), "selected logical byte preserved");
+            grid.navigation().reveal(100); // some logical byte
+            long anchor = grid.navigation().getSelectedIndex();
+            grid.geometry().rewrap(16);
+            assertEquals(anchor, grid.navigation().getSelectedIndex(), "selected logical byte preserved");
             assertEquals(16, grid.getColumnCount());
         });
     }
@@ -301,19 +302,19 @@ class HexGridLayoutTest {
     void applyLayoutSwitchesWidthAndNamesTogetherAndPreservesAnchor() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[400]);
-            grid.setColumnName(0, "old");
-            grid.reveal(100);
-            long anchor = grid.selectedIndex();
+            grid.columnNames().updateHeader(0, "old");
+            grid.navigation().reveal(100);
+            long anchor = grid.navigation().getSelectedIndex();
             TreeMap<Integer, String> names = new TreeMap<>();
             names.put(4, "種別");
             names.put(15, "末尾");
-            grid.applyLayout(16, names);
+            grid.columnNames().applyLayout(16, names);
             assertEquals(16, grid.getColumnCount());
-            assertEquals("", grid.columnName(0), "old names replaced");
-            assertEquals("種別", grid.columnName(4));
-            assertEquals("末尾", grid.columnName(15));
-            assertEquals(anchor, grid.selectedIndex(), "selected logical byte preserved");
-            assertEquals(2, grid.columnNamesSnapshot().size());
+            assertEquals("", grid.columnNames().get(0), "old names replaced");
+            assertEquals("種別", grid.columnNames().get(4));
+            assertEquals("末尾", grid.columnNames().get(15));
+            assertEquals(anchor, grid.navigation().getSelectedIndex(), "selected logical byte preserved");
+            assertEquals(2, grid.columnNames().snapshot().size());
         });
     }
 
@@ -336,7 +337,7 @@ class HexGridLayoutTest {
             HexGrid grid = grid(80, new byte[200]);
             int[] seenColumn = { -1 };
             String[] seenCurrent = { null };
-            grid.setColumnNamePrompter((column, current) -> {
+            grid.columnHeader().setColumnNamePrompter((column, current) -> {
                 seenColumn[0] = column;
                 seenCurrent[0] = current;
                 return "種別";
@@ -344,17 +345,17 @@ class HexGridLayoutTest {
             grid.columnHeader().editColumnNameAt(4);
             assertEquals(4, seenColumn[0]);
             assertEquals("", seenCurrent[0]);
-            assertEquals("種別", grid.columnName(4));
+            assertEquals("種別", grid.columnNames().get(4));
             // cancel (null) leaves unchanged
-            grid.setColumnNamePrompter((column, current) -> null);
+            grid.columnHeader().setColumnNamePrompter((column, current) -> null);
             grid.columnHeader().editColumnNameAt(4);
-            assertEquals("種別", grid.columnName(4));
+            assertEquals("種別", grid.columnNames().get(4));
             // empty string clears
-            grid.setColumnNamePrompter((column, current) -> "");
+            grid.columnHeader().setColumnNamePrompter((column, current) -> "");
             grid.columnHeader().editColumnNameAt(4);
-            assertEquals("", grid.columnName(4));
+            assertEquals("", grid.columnNames().get(4));
             // out-of-range column is ignored
-            grid.setColumnNamePrompter((column, current) -> {
+            grid.columnHeader().setColumnNamePrompter((column, current) -> {
                 throw new AssertionError();
             });
             grid.columnHeader().editColumnNameAt(999);
@@ -366,7 +367,7 @@ class HexGridLayoutTest {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(80, new byte[200]);
             int[] column = { -1 };
-            grid.setColumnNamePrompter((c, current) -> {
+            grid.columnHeader().setColumnNamePrompter((c, current) -> {
                 column[0] = c;
                 return null;
             });

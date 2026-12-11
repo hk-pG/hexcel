@@ -9,7 +9,12 @@ import javax.swing.table.JTableHeader;
 
 /** Per-tab display names keyed by zero-based column. Shrinking the width keeps out-of-range names. */
 final class GridColumnNames {
+    private final HexGrid grid;
     private final TreeMap<Integer, String> names = new TreeMap<>();
+
+    GridColumnNames(HexGrid grid) {
+        this.grid = grid;
+    }
 
     /** Full header text: one-based column number, plus name when set. */
     static String headerText(int column, String name) {
@@ -59,35 +64,36 @@ final class GridColumnNames {
         names.putAll(next);
     }
 
-    void updateHeader(HexGrid grid, int column, String name, Runnable refreshMetrics) {
+    /** Updates a name and repaints the heading. A change in name visibility can resize the heading. */
+    void updateHeader(int column, String name) {
         GridEventWiring.requireEdt();
         if (column < 0) return;
-        boolean hadNames = hasVisibleNames(grid.wrapLayout().width());
+        boolean hadNames = hasVisibleNames(grid.geometry().getLayout().width());
         set(column, name);
         if (column < grid.getColumnCount()) {
             grid.getColumnModel().getColumn(column).setHeaderValue(headerText(column, get(column)));
         }
-        if (hasVisibleNames(grid.wrapLayout().width()) != hadNames)
-            refreshMetrics.run();
+        if (hasVisibleNames(grid.geometry().getLayout().width()) != hadNames)
+            grid.geometry().refreshMetrics();
         else
             grid.getTableHeader().repaint();
     }
 
     /** Column names for saving: only names inside the current width, keyed by zero-based column. */
-    SortedMap<Integer, String> snapshot(HexGrid grid) {
-        int width = grid.wrapLayout() == null ? Integer.MAX_VALUE : grid.wrapLayout().width();
+    SortedMap<Integer, String> snapshot() {
+        int width = grid.geometry().getLayout() == null ? Integer.MAX_VALUE : grid.geometry().getLayout().width();
         return snapshot(width);
     }
 
-    /** Applies a saved layout: switches record length and column names together via {@link HexGrid#rewrap}. */
-    void applyLayout(HexGrid grid, int width, Map<Integer, String> names) {
+    /** Applies a saved layout: switches record length and column names together via {@link GridGeometry#rewrap}. */
+    void applyLayout(int width, Map<Integer, String> names) {
         if (width < 1 || width > SavedLayout.MAX_WIDTH) {
             throw new IllegalArgumentException("レコード長は1〜" + SavedLayout.MAX_WIDTH + "です: " + width);
         }
         // Build the replacement before changing the current names or width.
         var next = GridColumnNames.replacement(names);
         replace(next);
-        grid.rewrap(width);
+        grid.geometry().rewrap(width);
         JTableHeader header = grid.getTableHeader();
         if (header != null) header.repaint();
     }

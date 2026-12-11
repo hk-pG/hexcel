@@ -9,6 +9,7 @@ import java.awt.Font;
 import java.util.Objects;
 import java.util.function.IntConsumer;
 import javax.swing.JScrollPane;
+import javax.swing.ListSelectionModel;
 import javax.swing.table.AbstractTableModel;
 
 /** Owns the record layout, virtual row window and Swing dimensions for a grid. */
@@ -55,7 +56,7 @@ final class GridGeometry {
     void applyDisplay(GridDisplay next) {
         GridEventWiring.requireEdt();
         if (display.equals(Objects.requireNonNull(next))) return;
-        grid.cancelInput();
+        grid.input().cancelInput();
         display = next;
         refreshMetrics(null, null);
     }
@@ -77,15 +78,16 @@ final class GridGeometry {
         viewState.resize(() -> installDimensions(next, false), grid::repaint);
     }
 
-    static int getRecordWidth(HexGrid grid) {
-        return grid.wrapLayout() == null ? 0 : grid.wrapLayout().width();
+    static int getRecordWidth(GridGeometry geometry) {
+        return geometry == null || geometry.layout == null ? 0 : geometry.layout.width();
     }
 
     long getRecordCount() { return layout.rows(session.size()); }
 
     private GridMetrics resolveMetrics(Font dataOverride, Font headingOverride) {
         return GridMetrics.resolve(grid, display, fonts, dataOverride, headingOverride,
-                layout.width(), getRecordCount(), grid.previewVisible(), grid.hasVisibleColumnNames());
+                layout.width(), getRecordCount(), grid.previewVisible(),
+                grid.columnNames().hasVisibleNames(layout.width()));
     }
 
     private void installDimensions(GridMetrics next, boolean rewrap) {
@@ -96,7 +98,9 @@ final class GridGeometry {
         if (rewrap || grid.getRowHeight() != metrics.rowHeight()) setTableRowHeight.accept(metrics.rowHeight());
         if (rewrap) {
             window = new RowWindow(getRecordCount(), grid.getRowHeight());
-            grid.installGridModel();
+            grid.setModel(new GridTableModel(grid, session, grid.input()));
+            grid.setCellSelectionEnabled(true);
+            grid.setSelectionMode(ListSelectionModel.SINGLE_INTERVAL_SELECTION);
         } else {
             resizeWindow();
         }
@@ -122,15 +126,16 @@ final class GridGeometry {
         GridEventWiring.requireEdt();
         WrapLayout next = new WrapLayout(width);
         search.widthChanged();
-        long anchor = layout == null ? 0 : Math.max(0, grid.selectedIndex());
-        grid.cancelInput();
+        long anchor = layout == null ? 0 : Math.max(0, grid.navigation().getSelectedIndex());
+        grid.input().cancelInput();
         viewState.getSelectionState().clearOffscreenCaret();
         viewState.getSelectionState().discardRetainedSelection();
         layout = next;
         Font dataFont = metrics == null ? null : metrics.dataFont();
         Font headingFont = metrics == null ? null : metrics.headingFont();
         GridMetrics nextMetrics = resolveMetrics(dataFont, headingFont);
-        viewState.rewrap(() -> installDimensions(nextMetrics, true), () -> grid.reveal(anchor), grid::repaint);
+        viewState.rewrap(() -> installDimensions(nextMetrics, true), () -> grid.navigation().reveal(anchor),
+                grid::repaint);
         preview.invalidate();
         laidOutBytes = session.size();
     }

@@ -63,7 +63,7 @@ final class ReviewTheme {
         installer.install(next);
         current = next;
         for (Tab tab : tabs)
-            tab.grid().beginThemeUpdate();
+            tab.grid().viewState().beginThemeUpdate();
         for (Window window : Window.getWindows())
             SwingUtilities.updateComponentTreeUI(window);
         SwingUtilities.updateComponentTreeUI(host);
