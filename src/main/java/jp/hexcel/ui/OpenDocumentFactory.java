@@ -36,16 +36,17 @@ final class OpenDocumentFactory {
         // JTable keeps Ctrl+Tab as its own traversal keys and would consume them before tab order.
         MainWindowKeys.reserveCtrlTab(grid);
         FileDrop.install(grid, openDropped);
-        FileDrop.install(grid.rowHeader(), openDropped);
-        grid.edits().setNotice(this::showPasteNotice);
-        grid.columnHeader()
+        GridControls controls = grid.controls();
+        FileDrop.install(controls.getRowHeaderView(), openDropped);
+        controls.setNotice(this::showPasteNotice);
+        controls
                 .setColumnNamePrompter((column, currentName) -> layoutDialogs.editColumnName(column + 1, currentName));
-        grid.geometry().setFonts(settings.fonts());
-        grid.geometry().applyDisplay(settings.display());
+        controls.setFonts(settings.fonts());
+        controls.setDisplay(settings.display());
         grid.getSelectionModel().addListSelectionListener(e -> updateActions.run());
         grid.getColumnModel().getSelectionModel().addListSelectionListener(e -> updateActions.run());
         JScrollPane scroll = new JScrollPane(grid);
-        scroll.setRowHeaderView(grid.rowHeader());
+        scroll.setRowHeaderView(controls.getRowHeaderView());
         theme.colorTab(grid, scroll);
         return new OpenDocument(session, grid, scroll, label);
     }

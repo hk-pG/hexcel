@@ -100,8 +100,8 @@ final class WindowControls {
                     break;
                 }
             }
-            searchMode.setSelectedItem(grid.search().isHex() ? "Hex" : "文字列");
-            searchBox.setText(grid.search().getQuery());
+            searchMode.setSelectedItem(grid.controls().isSearchHex() ? "Hex" : "文字列");
+            searchBox.setText(grid.controls().getSearchQuery());
         } finally {
             syncing = false;
         }
@@ -113,7 +113,7 @@ final class WindowControls {
         try {
             int value = Integer.parseInt(width.getText().strip());
             if (value < SavedLayout.MIN_WIDTH || value > SavedLayout.MAX_WIDTH) throw new NumberFormatException();
-            grid.geometry().rewrap(value);
+            grid.controls().setRecordWidth(value);
             widthChanged.run();
             grid.requestFocusInWindow();
         } catch (NumberFormatException ex) {
@@ -136,7 +136,7 @@ final class WindowControls {
     void focusSearch() {
         HexGrid grid = currentGrid.get();
         if (grid == null) return;
-        grid.input().cancelInput();
+        grid.controls().cancelInput();
         searchBox.requestFocusInWindow();
         searchBox.selectAll();
     }
@@ -144,7 +144,7 @@ final class WindowControls {
     void focusGrid() {
         HexGrid grid = currentGrid.get();
         if (grid != null) {
-            grid.viewState().queueRestore();
+            grid.controls().queueRestore();
             grid.requestFocusInWindow();
         }
     }

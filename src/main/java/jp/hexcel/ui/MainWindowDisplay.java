@@ -69,9 +69,9 @@ final class MainWindowDisplay {
         OpenDocument current = tabs.getCurrent();
         HexGrid grid = current == null ? null : current.grid;
         boolean enabled = grid != null;
-        status.setText(enabled ? grid.navigation().positionSummary() : "カーソル —");
+        status.setText(enabled ? grid.controls().getPositionSummary() : "カーソル —");
         controls.setPreviewEnabled(enabled);
-        menus.updateActions(enabled, enabled && grid.navigation().hasLogicalSelection());
+        menus.updateActions(enabled, enabled && grid.controls().isLogicalSelectionPresent());
     }
 
     String titleText() { return titleText; }

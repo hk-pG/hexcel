@@ -49,7 +49,7 @@ final class ViewActions {
     void applyDisplay(GridDisplay next) {
         settings.applyDisplay(next, chosen -> {
             for (OpenDocument doc : tabs.documents())
-                doc.grid.geometry().applyDisplay(chosen);
+                doc.grid.controls().setDisplay(chosen);
         });
     }
 

@@ -96,7 +96,7 @@ final class DocumentTabs {
     private void applySelection() {
         int index = getSelectedIndex();
         OpenDocument next = index < 0 || index >= documents.size() ? null : documents.get(index);
-        if (current != null && current != next) current.grid.input().cancelInput();
+        if (current != null && current != next) current.grid.controls().cancelInput();
         current = next;
         selectionChanged.run();
     }

@@ -11,7 +11,6 @@ import java.awt.im.InputMethodRequests;
 import java.nio.charset.Charset;
 import java.util.Objects;
 import javax.swing.*;
-import javax.swing.table.JTableHeader;
 
 final class HexGrid extends JTable {
     private final GridRowHeader rowHeader = new GridRowHeader(this);
@@ -27,12 +26,13 @@ final class HexGrid extends JTable {
     private final GridSearch search;
     private final GridColumnNames columnNames = new GridColumnNames(this);
     private final GridColumnHeader defaultColumnHeader;
+    private final GridControls controls;
 
     private GridPalette palette = GridPalette.LIGHT;
 
     GridPalette palette() { return palette; }
 
-    void finishThemeUpdate() { viewState.finishThemeUpdate(() -> geometry.refreshMetrics(null, null)); }
+    GridControls controls() { return controls; }
 
     void applyPalette(GridPalette colors) {
         palette = Objects.requireNonNull(colors);
@@ -54,6 +54,8 @@ final class HexGrid extends JTable {
         this.charset = Objects.requireNonNull(charset);
         input = new GridInput(session, new GridInputHost(this, preview, onChange));
         edits = new GridEdits(session, new GridEditsHost(this, preview, search), onChange);
+        controls = new GridControls(edits, geometry, input, navigation, search, viewState, columnNames,
+                defaultColumnHeader, rowHeader);
         enableInputMethods(true);
         enableEvents(java.awt.AWTEvent.INPUT_METHOD_EVENT_MASK);
         setAutoResizeMode(AUTO_RESIZE_OFF);
@@ -166,7 +168,7 @@ final class HexGrid extends JTable {
     GridColumnHeader columnHeader() { return defaultColumnHeader; }
 
     @Override
-    protected JTableHeader createDefaultTableHeader() {
+    protected GridColumnHeader createDefaultTableHeader() {
         return new GridColumnHeader(columnModel, new GridColumnHeaderAccess(this));
     }
 

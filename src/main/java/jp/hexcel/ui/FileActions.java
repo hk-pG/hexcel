@@ -58,7 +58,7 @@ final class FileActions {
     }
 
     private boolean writeTo(OpenDocument doc, Path target) {
-        doc.grid.input().cancelInput();
+        doc.grid.controls().cancelInput();
         boolean saved = false;
         try {
             saveFile.save(doc.session, target);

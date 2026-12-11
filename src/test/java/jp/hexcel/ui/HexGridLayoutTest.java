@@ -115,7 +115,7 @@ class HexGridLayoutTest {
                     theme.install();
                     SwingUtilities.updateComponentTreeUI(pane);
                     grid.applyPalette(theme.palette);
-                    grid.finishThemeUpdate();
+                    grid.controls().finishThemeUpdate();
                     for (int fontSize : new int[] { 6, 72, 96 }) {
                         for (GridDisplay.HeightMode height : GridDisplay.HeightMode.values()) {
                             grid.geometry().applyDisplay(new GridDisplay(height, 48, "Dialog", fontSize));

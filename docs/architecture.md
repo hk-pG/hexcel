@@ -50,7 +50,7 @@
 
 [GridViewState](../src/main/java/jp/hexcel/ui/GridViewState.java) は、先頭可視セルの論理行・列とセル内のピクセルオフセット、両軸の選択範囲・anchor・lead、窓外の論理キャレットを持つ。表示設定やテーマによる寸法変更では、状態を退避し、`HexGrid` が `GridMetrics` と新しい仮想窓を適用してから復元する。表示位置の復元に窓の移動が必要なら、`HexGrid` が窓を動かして表モデルへ通知し、その後にビューポートと選択を復元する。オフセットと表示位置は新しいセル・表示範囲の端に収め、anchor と lead は次の Shift 選択に引き継ぐ。
 
-テーマ切替では、`WindowTheme` が各グリッドの `beginThemeUpdate` を呼び、表示位置と選択を退避してから Swing の UI デリゲートを更新する。配色後の `finishThemeUpdate` でグリッドの寸法を再計算し、退避した状態を復元する。
+テーマ切替では、`WindowTheme` が各グリッドの `GridControls.beginThemeUpdate` を呼び、表示位置と選択を退避してから Swing の UI デリゲートを更新する。配色後の `finishThemeUpdate` でグリッドの寸法を再計算し、退避した状態を復元する。
 
 非表示タブなど、ビューポートの寸法がまだ確定しない場合は表示位置を保留し、再表示や寸法の通知で復元を試みる。`GridViewState` が現在のビューポートの変更リスナーを登録し、接続先が変わると古いリスナーを外す。予約した処理は EDT で保留状態とその時点のビューポートを確認する。寸法適用・復元中は `GridViewState` が選択通知からの再入を抑え、その処理中とスクロール反映中は `GridScrolling` が境界処理の再入を抑える。
 
@@ -61,6 +61,8 @@ W を変更する際は、`GridGeometry.rewrap` が旧 `WrapLayout` で選択中
 [GridViewStateHost](../src/main/java/jp/hexcel/ui/GridViewStateHost.java) は `GridViewState` に現在の窓、選択モデル、ビューポートを渡し、復元で窓が動いたときに表モデルへ通知する。
 
 ## ウィンドウの表示設定
+
+ウィンドウは `HexGrid.controls()` で得た [GridControls](../src/main/java/jp/hexcel/ui/GridControls.java) を通じて、タブの編集、表示設定、検索条件の照会、保存済みレイアウトの適用を依頼する。`GridControls` は操作をグリッド内部の担当部品に委譲し、スクロールペインへ組み込む行見出しを `JComponent` として渡す。
 
 [WindowSettings](../src/main/java/jp/hexcel/ui/WindowSettings.java) は現在の `GridDisplay` と `GridFonts` を持つ。起動時は `ThemeStore` と `GridDisplayStore` から EDT 外で順に読み、読込結果を `SwingUtilities.invokeLater` で `HexcelApp` に渡す。[WindowTheme](../src/main/java/jp/hexcel/ui/WindowTheme.java) は EDT で最初のウィンドウを生成する前に Look and Feel を導入し、失敗時はライトの導入を試みる。`HexcelApp` は表示設定を初期化してから最初のタブを開く。テーマはライトとダークの2つで、[AppTheme](../src/main/java/jp/hexcel/ui/AppTheme.java) が表す。ライトはシステム標準の Look and Feel を使い、ダークは JDK の Metal に [DarkMetalTheme](../src/main/java/jp/hexcel/ui/DarkMetalTheme.java) の配色を設定する。保存値が `dark` 以外ならライトとして扱う。
 
@@ -74,7 +76,7 @@ W を変更する際は、`GridGeometry.rewrap` が旧 `WrapLayout` で選択中
 
 ## グリッドの編集操作
 
-[GridEdits](../src/main/java/jp/hexcel/ui/GridEdits.java) はタブのコピー、貼り付け、Undo／Redo、行挿入・削除を受け持つ。`GridEventWiring` が登録する JTable のキー割り当ては、メニューと同じ `GridEdits` を呼ぶ。各操作は同じタブの `EditSession` に一度だけ渡す。比較基準と履歴はセッションが管理し、保存後も同じ編集経路を使う。
+[GridEdits](../src/main/java/jp/hexcel/ui/GridEdits.java) はタブのコピー、貼り付け、Undo／Redo、行挿入・削除を受け持つ。メニューは `GridControls` を経由し、`GridEventWiring` が登録する JTable のキー割り当ては直接、同じ `GridEdits` を呼ぶ。各操作は同じタブの `EditSession` に一度だけ渡す。比較基準と履歴はセッションが管理し、保存後も同じ編集経路を使う。
 
 [GridEditsHost](../src/main/java/jp/hexcel/ui/GridEditsHost.java) は現在のレコード長と論理選択を操作時に `GridEdits` へ渡す。未確定入力の取消、プレビュー・検索の無効化、仮想行窓と寸法の反映、位置の表示、選択解除、再描画もグリッド経由で行う。貼り付けは選択の左上を取得してから未確定入力を取り消し、セッションへの適用後にプレビューと状態表示を更新して結果を通知する。Undo／Redo は入力取消とプレビューの無効化を先に行い、履歴適用後にサイズと対象位置を反映する。行挿入・削除は入力取消の後に対象行を取得し、操作後は検索、サイズ、キャレットの順に反映する。全バイトを削除したときは窓外のキャレットと表の選択も解除する。
 

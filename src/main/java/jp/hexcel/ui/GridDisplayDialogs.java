@@ -12,6 +12,8 @@ import javax.swing.JOptionPane;
 interface GridDisplayDialogs {
     GridDisplayDialogs NONE = (current, fonts) -> null;
 
+    static GridDisplayDialogs swing(Frame frame) { return new SwingGridDisplayDialogs(frame); }
+
     /**
      * Grid display settings (band height, font). Returns the confirmed settings or null
      * when the user cancels; a cancel must leave the current settings untouched.

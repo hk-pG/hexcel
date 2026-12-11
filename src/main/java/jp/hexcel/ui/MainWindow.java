@@ -49,11 +49,12 @@ final class MainWindow {
 
     private void bindActions(SavedLayoutActions savedLayouts) {
         files.bindMenu(menus);
-        menus.addEditMenu(tabs.getPane(), tabs.onGrid(grid -> grid.edits().history(false)),
-                tabs.onGrid(grid -> grid.edits().history(true)),
-                tabs.onGrid(grid -> grid.edits().copy()), tabs.onGrid(grid -> grid.edits().paste()),
+        menus.addEditMenu(tabs.getPane(), tabs.onGrid(grid -> grid.controls().undo()),
+                tabs.onGrid(grid -> grid.controls().redo()),
+                tabs.onGrid(grid -> grid.controls().copy()), tabs.onGrid(grid -> grid.controls().paste()),
                 controls::focusSearch,
-                tabs.onGrid(grid -> grid.edits().insertRecord()), tabs.onGrid(grid -> grid.edits().deleteRecord()),
+                tabs.onGrid(grid -> grid.controls().insertRecord()),
+                tabs.onGrid(grid -> grid.controls().deleteRecord()),
                 windowDisplay::updateActions);
         menus.addLayoutMenu(() -> savedLayouts.saveLayout(tabs.getCurrent()),
                 () -> savedLayouts.chooseAndApply(tabs.getCurrent()));
