@@ -1,7 +1,7 @@
-package jp.hexcel.core;
+package jp.hexcel.core.layout;
 
-import static jp.hexcel.core.LayoutProperties.LAYOUT_PREFIX;
-import static jp.hexcel.core.LayoutProperties.NAME_SUFFIX;
+import static jp.hexcel.core.layout.LayoutProperties.LAYOUT_PREFIX;
+import static jp.hexcel.core.layout.LayoutProperties.NAME_SUFFIX;
 
 import java.util.ArrayList;
 import java.util.Comparator;

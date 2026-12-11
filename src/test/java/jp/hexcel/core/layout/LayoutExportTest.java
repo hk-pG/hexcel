@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.layout;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -9,12 +9,14 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.concurrent.CancellationException;
+import jp.hexcel.core.ByteSource;
+import jp.hexcel.core.EditSession;
 import jp.hexcel.testing.TestFileLinks;
 import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static jp.hexcel.core.LayoutField.Type.*;
+import static jp.hexcel.core.layout.LayoutField.Type.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LayoutExportTest {
@@ -120,7 +122,7 @@ class LayoutExportTest {
         assertEquals("previous", output());
         assertOnlyDestinationRemains(target);
 
-        SaveIo noAtomicMove = new SaveIo() {
+        ExportIo noAtomicMove = new ExportIo() {
             @Override
             void replace(Path temp, Path output) throws IOException {
                 throw new IOException("atomic move unsupported");

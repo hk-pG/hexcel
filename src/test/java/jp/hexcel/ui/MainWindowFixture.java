@@ -2,7 +2,7 @@ package jp.hexcel.ui;
 
 import jp.hexcel.core.ByteSource;
 import jp.hexcel.core.EditSession;
-import jp.hexcel.core.LayoutStore;
+import jp.hexcel.core.layout.LayoutStore;
 import jp.hexcel.ui.FileActions.SaveFile;
 
 import java.awt.Container;

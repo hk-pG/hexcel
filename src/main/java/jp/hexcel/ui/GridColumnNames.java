@@ -1,6 +1,6 @@
 package jp.hexcel.ui;
 
-import jp.hexcel.core.SavedLayout;
+import jp.hexcel.core.layout.SavedLayout;
 
 import java.util.Map;
 import java.util.SortedMap;

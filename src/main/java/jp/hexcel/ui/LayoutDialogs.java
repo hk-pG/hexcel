@@ -11,8 +11,8 @@ import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import jp.hexcel.core.LayoutStore;
-import jp.hexcel.core.SavedLayout;
+import jp.hexcel.core.layout.LayoutStore;
+import jp.hexcel.core.layout.SavedLayout;
 
 interface LayoutDialogs {
     LayoutDialogs NONE = new LayoutDialogs() {

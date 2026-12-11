@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.layout;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;

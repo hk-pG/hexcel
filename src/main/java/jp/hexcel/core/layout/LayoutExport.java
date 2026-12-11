@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.layout;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -17,6 +17,9 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
+import jp.hexcel.core.ByteSource;
+import jp.hexcel.core.EditSession;
+import jp.hexcel.core.WrapLayout;
 
 /** Synchronous, streaming export. Call from a worker and keep the source stable until it returns. */
 public final class LayoutExport {
@@ -84,11 +87,11 @@ public final class LayoutExport {
     public static Result write(ByteSource source, SavedLayout layout, Charset charset, Path destination,
             Collection<Path> protectedPaths, BooleanSupplier cancelled, Progress progress)
             throws IOException {
-        return write(source, layout, charset, destination, protectedPaths, cancelled, progress, SaveIo.STANDARD);
+        return write(source, layout, charset, destination, protectedPaths, cancelled, progress, ExportIo.STANDARD);
     }
 
     static Result write(ByteSource source, SavedLayout layout, Charset charset, Path destination,
-            Collection<Path> protectedPaths, BooleanSupplier cancelled, Progress progress, SaveIo io)
+            Collection<Path> protectedPaths, BooleanSupplier cancelled, Progress progress, ExportIo io)
             throws IOException {
         if (layout.fields().isEmpty()) throw new IllegalArgumentException("エクスポートする項目がありません");
         checkCancelled(cancelled);

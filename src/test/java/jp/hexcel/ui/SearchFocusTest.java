@@ -28,7 +28,7 @@ class SearchFocusTest {
             SwingUtilities.invokeAndWait(() -> {
                 var app = new MainWindowFixture(frame, new SwingAppDialogs(frame), new SwingLayoutDialogs(frame),
                         new SwingGridDisplayDialogs(frame), new Clipboard("test"),
-                        jp.hexcel.core.LayoutStore.inMemory());
+                        jp.hexcel.core.layout.LayoutStore.inMemory());
                 holder[0] = app;
                 try {
                     app.openPath(path);
