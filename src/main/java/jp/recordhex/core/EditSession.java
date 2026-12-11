@@ -1,14 +1,10 @@
 package jp.recordhex.core;
 
 import java.awt.datatransfer.Clipboard;
-import java.awt.datatransfer.DataFlavor;
-import java.awt.datatransfer.StringSelection;
-import java.awt.datatransfer.UnsupportedFlavorException;
 import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.Objects;
 
 /**
@@ -32,7 +28,7 @@ import java.util.Objects;
 public final class EditSession implements AutoCloseable {
     private ByteSource source;
     private Path boundPath;
-    private final Clipboard clipboard;
+    private final SessionClipboard clipboard;
     private LogicalBytes bytes;
     private final EditHistory history;
     private long revision;
@@ -44,7 +40,7 @@ public final class EditSession implements AutoCloseable {
     /** @param spillDirectory temp history location; null creates one on the first spill. */
     EditSession(ByteSource source, Clipboard clipboard, long memoryBudget, int inlineLimit, Path spillDirectory) {
         this.source = Objects.requireNonNull(source);
-        this.clipboard = Objects.requireNonNull(clipboard);
+        this.clipboard = new SessionClipboard(clipboard, this::size, this::get, this::edit);
         this.bytes = new LogicalBytes(source);
         this.history = new EditHistory(memoryBudget, inlineLimit, spillDirectory);
     }
@@ -103,30 +99,7 @@ public final class EditSession implements AutoCloseable {
      * or an encoding that already matches, leaves content, the unsaved flag, and redo unchanged.
      */
     public TextCommit commitText(long index, int recordWidth, Charset charset, String text) {
-        byte[] encoded = RecordText.encode(text, charset);
-        if (encoded == null || index < 0 || index >= size()) return TextCommit.rejected();
-        if (encoded.length > 0 && !fitsInRecord(index, encoded.length, recordWidth)) return TextCommit.rejected();
-        for (int i = 0; i < encoded.length; i++) {
-            if (get(index + i) != encoded[i]) {
-                var indexes = new long[encoded.length];
-                for (int n = 0; n < encoded.length; n++)
-                    indexes[n] = index + n;
-                edit(indexes, encoded);
-                return TextCommit.applied(encoded.length);
-            }
-        }
-        return TextCommit.unchanged(encoded.length);
-    }
-
-    /** The encoded run must stay on this record and inside the file. */
-    private boolean fitsInRecord(long index, int length, int recordWidth) {
-        WrapLayout layout = new WrapLayout(recordWidth);
-        if ((long) layout.column(index) + length > layout.width()) return false;
-        try {
-            return Math.addExact(index, length) <= size();
-        } catch (ArithmeticException e) {
-            return false;
-        }
+        return clipboard.commitText(index, recordWidth, charset, text);
     }
 
     /**
@@ -248,7 +221,7 @@ public final class EditSession implements AutoCloseable {
     }
 
     public void copyByte(long index) {
-        clipboard.setContents(new StringSelection(HexFormat.of().withUpperCase().toHexDigits(get(index))), null);
+        clipboard.copyByte(index);
     }
 
     /**
@@ -257,9 +230,7 @@ public final class EditSession implements AutoCloseable {
      * {@link TsvCopy} chooses the cells and renders the text. This method only publishes it.
      */
     public void copyRegion(long originRow, int originColumn, int rowCount, int columnCount, int recordWidth) {
-        TsvCopy.Region region = TsvCopy.region(
-                originRow, originColumn, rowCount, columnCount, recordWidth, size());
-        clipboard.setContents(new StringSelection(TsvCopy.tsv(region, this::get)), null);
+        clipboard.copyRegion(originRow, originColumn, rowCount, columnCount, recordWidth);
     }
 
     /**
@@ -269,23 +240,7 @@ public final class EditSession implements AutoCloseable {
      * step. A rejected paste leaves content, the unsaved flag, and redo unchanged.
      */
     public PasteResult paste(long originRow, int originColumn, int recordWidth) {
-        if (originRow < 0 || originColumn < 0) throw new IllegalArgumentException();
-        try {
-            if (!clipboard.isDataFlavorAvailable(DataFlavor.stringFlavor)) return PasteResult.noText();
-            Object data = clipboard.getData(DataFlavor.stringFlavor);
-            if (!(data instanceof String text)) return PasteResult.noText();
-            return pasteText(text, originRow, originColumn, recordWidth);
-        } catch (UnsupportedFlavorException | IOException | IllegalStateException e) {
-            return PasteResult.noText();
-        }
-    }
-
-    /** Applies a finished {@link TsvPaste} plan. A rejection never reaches {@link #edit}. */
-    private PasteResult pasteText(String text, long originRow, int originColumn, int recordWidth) {
-        TsvPaste.Plan plan = TsvPaste.plan(text, originRow, originColumn, recordWidth, size());
-        if (plan.result().kind() != PasteResult.Kind.APPLIED) return plan.result();
-        if (plan.indexes().length > 0) edit(plan.indexes(), plan.values());
-        return plan.result();
+        return clipboard.paste(originRow, originColumn, recordWidth);
     }
 
     /** The saved file is the new baseline. Applied inserts are part of it; undone inserts are not. */
