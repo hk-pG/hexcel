@@ -27,7 +27,7 @@ import java.util.Objects;
  * History stays until {@link #close()}. A failure before replacement preserves the target, edits,
  * and history. If replacement succeeds but reopening fails, the target has already changed and
  * the session keeps its previous comparison baseline. An unsupported atomic replace throws
- * {@link AtomicReplaceException}.
+ * {@link AtomicReplaceException} and does not fall back to a non-atomic overwrite.
  */
 public final class EditSession implements AutoCloseable {
     private ByteSource source;
