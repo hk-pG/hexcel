@@ -62,7 +62,7 @@ final class ReviewSavedLayouts {
         String key = name.toString();
         try {
             SavedLayout layout = new SavedLayout(key, doc.grid.getColumnCount(),
-                    doc.grid.columnNamesSnapshot(), doc.fields);
+                    doc.grid.columnNames().snapshot(), doc.fields);
             LayoutLoad load = loadAndNotify();
             boolean exists = load.layouts().stream().anyMatch(l -> l.key().equals(key));
             if (exists && !layoutDialogs.confirmLayoutOverwrite(key)) return; // cancelled overwrite keeps old layout
@@ -82,7 +82,7 @@ final class ReviewSavedLayouts {
 
     /** Applies a saved layout to {@code doc}: record length, column names, and export fields together. Does not save. */
     private void applySavedLayout(ReviewDocument doc, SavedLayout saved) {
-        doc.grid.applyLayout(saved.width(), saved.names());
+        doc.grid.columnNames().applyLayout(saved.width(), saved.names());
         doc.fields = saved.fields();
         layoutApplied.run();
         doc.grid.requestFocusInWindow();

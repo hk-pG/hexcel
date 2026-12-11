@@ -16,7 +16,7 @@ final class GridScrollingHost implements GridScrolling.Host {
     }
 
     @Override
-    public RowWindow window() { return grid.rowWindow(); }
+    public RowWindow window() { return grid.geometry() == null ? null : grid.geometry().getWindow(); }
 
     @Override
     public JViewport viewport() { return enclosingViewport(grid); }
@@ -34,10 +34,10 @@ final class GridScrollingHost implements GridScrolling.Host {
     public int preferredHeight() { return grid.getPreferredSize().height; }
 
     @Override
-    public boolean updatingTheme() { return grid.isUpdatingTheme(); }
+    public boolean updatingTheme() { return grid.viewState().isUpdatingTheme(); }
 
     @Override
-    public void slide(long rows) { grid.slide(rows); }
+    public void slide(long rows) { grid.navigation().slide(rows); }
 
     static JScrollPane enclosingScrollPane(JTable table) {
         Container parent = SwingUtilities.getAncestorOfClass(JScrollPane.class, table);

@@ -18,7 +18,7 @@ final class GridViewStateHost implements GridViewState.Host {
     }
 
     @Override
-    public RowWindow window() { return grid.rowWindow(); }
+    public RowWindow window() { return grid.geometry() == null ? null : grid.geometry().getWindow(); }
 
     @Override
     public ListSelectionModel getRowSelection() { return grid.getSelectionModel(); }
@@ -52,6 +52,7 @@ final class GridViewStateHost implements GridViewState.Host {
 
     @Override
     public void scrollWindowForRestore(long rows) {
-        if (grid.rowWindow().scrollBy(rows) != 0) ((AbstractTableModel) grid.getModel()).fireTableDataChanged();
+        if (grid.geometry().getWindow().scrollBy(rows) != 0)
+            ((AbstractTableModel) grid.getModel()).fireTableDataChanged();
     }
 }

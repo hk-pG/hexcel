@@ -19,17 +19,19 @@ final class GridTableModel extends AbstractTableModel {
     }
 
     @Override
-    public int getRowCount() { return grid.rowWindow().size(); }
+    public int getRowCount() { return grid.geometry().getWindow().size(); }
 
     @Override
-    public int getColumnCount() { return grid.wrapLayout().width(); }
+    public int getColumnCount() { return grid.geometry().getLayout().width(); }
 
     @Override
-    public String getColumnName(int column) { return GridColumnNames.headerText(column, grid.columnName(column)); }
+    public String getColumnName(int column) {
+        return GridColumnNames.headerText(column, grid.columnNames().get(column));
+    }
 
     @Override
     public Object getValueAt(int row, int column) {
-        long index = grid.indexAt(row, column);
+        long index = grid.navigation().indexAt(row, column);
         if (index < 0) return "";
         String pending = input.pendingHex(index);
         if (pending != null) return pending;

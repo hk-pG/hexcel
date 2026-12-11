@@ -58,7 +58,7 @@ final class ReviewFileActions {
     }
 
     private boolean writeTo(ReviewDocument doc, Path target) {
-        doc.grid.prepareSave();
+        doc.grid.input().cancelInput();
         boolean saved = false;
         try {
             saveFile.save(doc.session, target);

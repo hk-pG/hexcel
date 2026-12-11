@@ -41,17 +41,17 @@ class HexGridTest {
             var session = new EditSession(ByteSource.of(new byte[9]), new Clipboard("test"));
             var grid = new HexGrid(session, 4, () -> {
             });
-            grid.reveal(5);
+            grid.navigation().reveal(5);
             grid.setPreviewVisible(false);
-            assertEquals(5, grid.selectedIndex());
-            grid.rewrap(3);
+            assertEquals(5, grid.navigation().getSelectedIndex());
+            grid.geometry().rewrap(3);
             assertEquals(grid.getRowHeight(), grid.getCellRect(0, 0, true).width);
             commitIme(grid, "A");
             assertFalse(session.dirty());
             press(grid, KeyStroke.getKeyStroke('4'));
             press(grid, KeyStroke.getKeyStroke('2'));
             grid.setPreviewVisible(true);
-            assertEquals(6, grid.selectedIndex());
+            assertEquals(6, grid.navigation().getSelectedIndex());
             assertEquals("B", grid.previewAt(1, 2));
             grid.edits().history(false);
             assertFalse(session.dirty());
@@ -67,7 +67,7 @@ class HexGridTest {
             assertEquals(new JTable().getFont(), grid.getFont());
             var metrics = grid.getFontMetrics(grid.getFont());
             for (int width : new int[] { 4, 3 }) {
-                grid.rewrap(width);
+                grid.geometry().rewrap(width);
                 grid.setSize(grid.getPreferredSize());
                 grid.doLayout();
                 assertTrue(grid.getRowHeight() >= metrics.getHeight() * 2);
@@ -76,7 +76,7 @@ class HexGridTest {
                     assertEquals(column, grid.getCellRect(0, col, true).width);
                     assertTrue(grid.getRowHeight() > grid.getCellRect(0, col, true).width);
                 }
-                grid.reveal(0);
+                grid.navigation().reveal(0);
                 press(grid, KeyStroke.getKeyStroke('4'));
                 var image = new java.awt.image.BufferedImage(grid.getWidth(), grid.getHeight(),
                         java.awt.image.BufferedImage.TYPE_INT_RGB);
@@ -99,10 +99,10 @@ class HexGridTest {
             EditSession session = new EditSession(ByteSource.of(new byte[] { 0, 1 }), new Clipboard("test"));
             HexGrid grid = new HexGrid(session, 2, () -> {
             });
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             press(grid, KeyStroke.getKeyStroke('4'));
             assertEquals("4_", grid.getValueAt(0, 0));
-            grid.prepareSave();
+            grid.input().cancelInput();
             assertEquals("00", grid.getValueAt(0, 0));
             assertEquals(0, session.get(0));
             assertFalse(session.dirty());
@@ -116,15 +116,15 @@ class HexGridTest {
             EditSession session = new EditSession(ByteSource.of(new byte[5]), new Clipboard("test"));
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
-            grid.reveal(3);
+            grid.navigation().reveal(3);
             press(grid, KeyStroke.getKeyStroke('4'));
             assertEquals("4_", grid.getValueAt(0, 3));
             assertFalse(session.dirty());
             press(grid, KeyStroke.getKeyStroke('a'));
-            assertEquals(4, grid.selectedIndex());
+            assertEquals(4, grid.navigation().getSelectedIndex());
             assertEquals(0x4a, session.get(3));
             grid.edits().history(false);
-            assertEquals(3, grid.selectedIndex());
+            assertEquals(3, grid.navigation().getSelectedIndex());
             assertFalse(session.dirty());
             grid.edits().history(true);
             assertEquals(0x4a, session.get(3));
@@ -148,19 +148,19 @@ class HexGridTest {
             HexGrid grid = new HexGrid(session, 80, () -> {
             });
             long last = huge.size() - 1;
-            grid.reveal(last);
-            assertEquals(last, grid.selectedIndex());
-            assertEquals(last, grid.indexAt(grid.getSelectedRow(), grid.getSelectedColumn()));
+            grid.navigation().reveal(last);
+            assertEquals(last, grid.navigation().getSelectedIndex());
+            assertEquals(last, grid.navigation().indexAt(grid.getSelectedRow(), grid.getSelectedColumn()));
             press(grid, KeyStroke.getKeyStroke('F'));
             press(grid, KeyStroke.getKeyStroke('F'));
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             grid.edits().history(false);
-            assertEquals(last, grid.selectedIndex());
+            assertEquals(last, grid.navigation().getSelectedIndex());
             assertEquals((byte) last, session.get(last));
-            grid.rewrap(3000);
-            assertEquals(last, grid.selectedIndex());
+            grid.geometry().rewrap(3000);
+            assertEquals(last, grid.navigation().getSelectedIndex());
             press(grid, KeyStroke.getKeyStroke("UP"));
-            assertEquals(last - 3000, grid.selectedIndex());
+            assertEquals(last - 3000, grid.navigation().getSelectedIndex());
         });
     }
 
@@ -247,12 +247,12 @@ class HexGridTest {
             });
             grid.edits().setNotice(notices::add);
             long last = huge.size() - 1;
-            grid.reveal(last);
+            grid.navigation().reveal(last);
             grid.edits().copy();
             assertEquals(HexFormat.of().withUpperCase().toHexDigits((byte) last), text(clipboard));
 
-            grid.rewrap(4);
-            grid.reveal(2);
+            grid.geometry().rewrap(4);
+            grid.navigation().reveal(2);
             clipboard.setContents(new StringSelection("AB\tCD\tEF"), null);
             grid.edits().paste();
             assertEquals("レコードの右端を超えた部分を切り捨てました。", notices.get(0).message());
@@ -285,7 +285,7 @@ class HexGridTest {
             assertEquals("", grid.previewAt(1, 3));
             assertEquals("", grid.getValueAt(1, 3));
 
-            grid.rewrap(8);
+            grid.geometry().rewrap(8);
             assertEquals("あ", grid.previewAt(0, 3));
             assertEquals("", grid.previewAt(0, 4));
             assertEquals("B", grid.previewAt(0, 5));
@@ -313,7 +313,7 @@ class HexGridTest {
             assertEquals("B", grid.previewAt(0, 6));
             assertEquals(" ", grid.previewAt(0, 7));
 
-            grid.reveal(1);
+            grid.navigation().reveal(1);
             press(grid, KeyStroke.getKeyStroke('F'));
             press(grid, KeyStroke.getKeyStroke('F'));
             assertEquals((byte) 0xFF, session.get(1));
@@ -333,7 +333,7 @@ class HexGridTest {
             EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
             int[] changes = { 0 };
             HexGrid grid = new HexGrid(session, 4, () -> changes[0]++);
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             press(grid, KeyStroke.getKeyStroke('4'));
             assertEquals("4_", grid.getValueAt(0, 0));
             commitIme(grid, "あ");
@@ -341,29 +341,29 @@ class HexGridTest {
             assertEquals((byte) 0x82, session.get(0));
             assertEquals((byte) 0xA0, session.get(1));
             assertEquals(2, session.get(2));
-            assertEquals(2, grid.selectedIndex());
+            assertEquals(2, grid.navigation().getSelectedIndex());
             assertEquals(1, changes[0]);
             grid.edits().history(false);
             assertArrayEquals(data, bytes(session));
-            assertEquals(0, grid.selectedIndex());
+            assertEquals(0, grid.navigation().getSelectedIndex());
             assertEquals(-1L, session.undo());
 
-            grid.reveal(3);
+            grid.navigation().reveal(3);
             commitIme(grid, "あ");
             assertArrayEquals(data, bytes(session));
             assertFalse(session.dirty());
-            assertEquals(3, grid.selectedIndex());
+            assertEquals(3, grid.navigation().getSelectedIndex());
             assertEquals(-1L, session.undo());
 
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             commitIme(grid, "あ" + new String(Character.toChars(0x1F600)));
             assertArrayEquals(data, bytes(session));
             assertEquals(-1L, session.undo());
 
             grid.setCharset(StandardCharsets.UTF_8);
-            assertEquals(0, grid.selectedIndex());
+            assertEquals(0, grid.navigation().getSelectedIndex());
             commitIme(grid, new String(Character.toChars(0x20BB7)));
-            assertEquals(4, grid.selectedIndex());
+            assertEquals(4, grid.navigation().getSelectedIndex());
             assertEquals((byte) 0xF0, session.get(0));
             assertEquals((byte) 0xB7, session.get(3));
             assertEquals(4, session.get(4));
@@ -375,15 +375,15 @@ class HexGridTest {
             EditSession shortFile = new EditSession(ByteSource.of(tail), new Clipboard("test"));
             HexGrid tailGrid = new HexGrid(shortFile, 8, () -> {
             });
-            tailGrid.reveal(4);
+            tailGrid.navigation().reveal(4);
             commitIme(tailGrid, "あ");
             assertArrayEquals(tail, bytes(shortFile));
-            assertEquals(4, tailGrid.selectedIndex());
-            tailGrid.reveal(3);
+            assertEquals(4, tailGrid.navigation().getSelectedIndex());
+            tailGrid.navigation().reveal(3);
             commitIme(tailGrid, "あ");
             assertEquals((byte) 0x82, shortFile.get(3));
             assertEquals((byte) 0xA0, shortFile.get(4));
-            assertEquals(4, tailGrid.selectedIndex());
+            assertEquals(4, tailGrid.navigation().getSelectedIndex());
         });
     }
 
@@ -396,7 +396,7 @@ class HexGridTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(5);
+            grid.navigation().reveal(5);
             press(grid, KeyStroke.getKeyStroke('4'));
             composeIme(grid, "あ");
             assertEquals("あ", characterInput(grid).composition());
@@ -415,19 +415,19 @@ class HexGridTest {
             assertNotEquals("4_", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
             assertEquals(-1L, session.undo());
 
-            grid.reveal(1);
+            grid.navigation().reveal(1);
             composeIme(grid, "あ");
             press(grid, KeyStroke.getKeyStroke("DOWN"));
             assertEquals("", characterInput(grid).composition());
             assertArrayEquals(data, bytes(session));
 
-            grid.reveal(2);
+            grid.navigation().reveal(2);
             composeIme(grid, "い");
             grid.simulateFocus(false);
             assertEquals("", characterInput(grid).composition());
             assertEquals(2, session.get(2));
 
-            grid.reveal(2);
+            grid.navigation().reveal(2);
             composeIme(grid, "う");
             press(grid, KeyStroke.getKeyStroke('4'));
             assertEquals("", characterInput(grid).composition());
@@ -435,18 +435,18 @@ class HexGridTest {
             assertFalse(session.dirty());
             press(grid, KeyStroke.getKeyStroke("ESCAPE"));
 
-            grid.reveal(6);
-            long index = grid.selectedIndex();
+            grid.navigation().reveal(6);
+            long index = grid.navigation().getSelectedIndex();
             grid.setCharset(StandardCharsets.UTF_8);
-            assertEquals(index, grid.selectedIndex());
+            assertEquals(index, grid.navigation().getSelectedIndex());
             assertEquals(StandardCharsets.UTF_8, grid.charset());
             assertFalse(session.dirty());
             grid.setCharset(Charset.forName("MS932"));
-            assertEquals(index, grid.selectedIndex());
+            assertEquals(index, grid.navigation().getSelectedIndex());
             press(grid, KeyStroke.getKeyStroke('A'));
             grid.setCharset(StandardCharsets.UTF_8);
             assertEquals("A_", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
-            assertEquals(index, grid.selectedIndex());
+            assertEquals(index, grid.navigation().getSelectedIndex());
             assertFalse(session.dirty());
         });
     }
@@ -458,10 +458,10 @@ class HexGridTest {
             EditSession session = new EditSession(ByteSource.of(data), new Clipboard("test"));
             HexGrid grid = new HexGrid(session, 4, () -> {
             });
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             commitIme(grid, "あ");
             assertFalse(session.dirty());
-            assertEquals(2, grid.selectedIndex());
+            assertEquals(2, grid.navigation().getSelectedIndex());
             assertEquals(-1L, session.undo());
             assertEquals("A", grid.previewAt(0, 2));
         });
@@ -476,7 +476,7 @@ class HexGridTest {
             HexGrid grid = new HexGrid(session, 4, () -> updates[0]++);
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(4);
+            grid.navigation().reveal(4);
             press(grid, KeyStroke.getKeyStroke('4'));
             assertEquals("4_", grid.getValueAt(1, 0));
             assertFalse(session.dirty());
@@ -484,7 +484,7 @@ class HexGridTest {
             assertEquals(1, updates[0]);
             assertEquals(12, session.size());
             assertEquals(3, grid.getRowCount());
-            assertEquals(8, grid.selectedIndex());
+            assertEquals(8, grid.navigation().getSelectedIndex());
             assertArrayEquals(new byte[] {
                     0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20
             }, bytes(session));
@@ -502,12 +502,12 @@ class HexGridTest {
                 assertTrue(session.changed(i));
             grid.edits().history(false);
             assertEquals(2, grid.getRowCount());
-            assertEquals(5, grid.selectedIndex());
+            assertEquals(5, grid.navigation().getSelectedIndex());
             assertArrayEquals(initial, bytes(session));
             assertFalse(session.dirty());
             assertEquals(-1L, session.undo());
             grid.edits().history(true);
-            assertEquals(8, grid.selectedIndex());
+            assertEquals(8, grid.navigation().getSelectedIndex());
             assertEquals(0x20, session.get(6));
         });
     }
@@ -524,7 +524,7 @@ class HexGridTest {
             int height = grid.getRowHeight();
             var metrics = grid.getFontMetrics(grid.getFont());
             assertTrue(height >= metrics.getHeight() * 2, height + " vs " + metrics.getHeight());
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             grid.edits().insertRecord();
             assertEquals(3, grid.getRowCount());
             assertEquals(0x20, session.get(4));
@@ -568,11 +568,11 @@ class HexGridTest {
             });
             grid.setSize(grid.getPreferredSize());
             assertFalse(session.dirty());
-            grid.rewrap(8);
+            grid.geometry().rewrap(8);
             assertFalse(session.dirty());
             assertArrayEquals(initial, bytes(session));
-            grid.rewrap(4);
-            grid.reveal(0);
+            grid.geometry().rewrap(4);
+            grid.navigation().reveal(0);
             grid.edits().insertRecord();
             assertEquals(12, session.size());
             assertArrayEquals(new byte[] {
@@ -587,17 +587,17 @@ class HexGridTest {
             boolean[] changed = new boolean[inserted.length];
             for (int i = 0; i < changed.length; i++)
                 changed[i] = session.changed(i);
-            grid.rewrap(3);
+            grid.geometry().rewrap(3);
             assertTrue(session.dirty());
             assertArrayEquals(inserted, bytes(session));
             for (int i = 0; i < changed.length; i++)
                 assertEquals(changed[i], session.changed(i));
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             grid.clearSelection();
             grid.edits().insertRecord();
             assertArrayEquals(inserted, bytes(session));
-            grid.rewrap(3);
-            grid.reveal(0);
+            grid.geometry().rewrap(3);
+            grid.navigation().reveal(0);
             grid.edits().insertRecord();
             assertEquals(15, session.size());
             assertEquals(0x20, session.get(3));
@@ -616,7 +616,7 @@ class HexGridTest {
             assertEquals(0, grid.getRowCount());
             grid.edits().insertRecord();
             assertEquals(1, grid.getRowCount());
-            assertEquals(0, grid.selectedIndex());
+            assertEquals(0, grid.navigation().getSelectedIndex());
             assertEquals(4, session.size());
             for (int i = 0; i < 4; i++) {
                 assertEquals(0x20, session.get(i));
@@ -624,7 +624,7 @@ class HexGridTest {
             }
             grid.edits().insertRecord();
             assertEquals(8, session.size());
-            assertEquals(4, grid.selectedIndex());
+            assertEquals(4, grid.navigation().getSelectedIndex());
             grid.edits().history(false);
             grid.edits().history(false);
             assertEquals(0, session.size());
@@ -632,10 +632,10 @@ class HexGridTest {
             assertFalse(session.dirty());
             grid.edits().history(true);
             assertEquals(4, session.size());
-            assertEquals(0, grid.selectedIndex());
+            assertEquals(0, grid.navigation().getSelectedIndex());
             grid.edits().history(true);
             assertEquals(8, session.size());
-            assertEquals(4, grid.selectedIndex());
+            assertEquals(4, grid.navigation().getSelectedIndex());
         });
     }
 
@@ -667,14 +667,14 @@ class HexGridTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(5); // middle row, any column
+            grid.navigation().reveal(5); // middle row, any column
             grid.edits().deleteRecord();
             assertArrayEquals(new byte[] { 0x11, 0x22, 0x33, 0x44, 0x09, 0x0A }, bytes(session));
             // shifted-only bytes not changed
             for (int i = 0; i < session.size(); i++)
                 assertFalse(session.changed(i), "byte " + i);
             // caret to original first removed row col 0 (following record remains)
-            assertEquals(4, grid.selectedIndex());
+            assertEquals(4, grid.navigation().getSelectedIndex());
             // single selection, rectangle cleared
             assertEquals(1, grid.getSelectedRowCount());
             assertEquals(1, grid.getSelectedColumnCount());
@@ -701,7 +701,7 @@ class HexGridTest {
             assertArrayEquals(new byte[] { 1, 2, 3, 4, 13, 14, 15, 16 }, bytes(session));
             assertEquals(2, grid.getRowCount());
             // caret to original first removed row col0
-            assertEquals(4, grid.selectedIndex());
+            assertEquals(4, grid.navigation().getSelectedIndex());
             assertEquals(1, grid.getSelectedRowCount());
             assertEquals(1, grid.getSelectedColumnCount());
         });
@@ -716,12 +716,12 @@ class HexGridTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(8); // short final row (only 2 bytes)
+            grid.navigation().reveal(8); // short final row (only 2 bytes)
             grid.edits().deleteRecord();
             assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 }, bytes(session));
             assertEquals(8, session.size());
             // tail deletion: last remaining row col 0
-            assertEquals(4, grid.selectedIndex());
+            assertEquals(4, grid.navigation().getSelectedIndex());
             assertEquals(2, grid.getRowCount());
         });
     }
@@ -740,10 +740,10 @@ class HexGridTest {
             grid.edits().deleteRecord();
             assertEquals(0, session.size());
             assertEquals(0, grid.getRowCount());
-            assertFalse(grid.hasLogicalSelection());
+            assertFalse(grid.navigation().hasLogicalSelection());
             assertEquals(-1, grid.getSelectedRow());
             assertEquals(-1, grid.getSelectedColumn());
-            assertEquals(-1, grid.selectedIndex());
+            assertEquals(-1, grid.navigation().getSelectedIndex());
             // undo restores, redo empties again
             grid.edits().history(false);
             assertArrayEquals(initial, bytes(session));
@@ -763,7 +763,7 @@ class HexGridTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(4);
+            grid.navigation().reveal(4);
             // uncommitted hex digit on selected cell
             press(grid, KeyStroke.getKeyStroke('4'));
             assertEquals("4_", grid.getValueAt(1, 0));
@@ -789,7 +789,7 @@ class HexGridTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             composeIme(grid, "あ");
             assertEquals("あ", characterInput(grid).composition());
             grid.edits().deleteRecord();
@@ -808,7 +808,7 @@ class HexGridTest {
             HexGrid grid = new HexGrid(session, 4, () -> updates[0]++);
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             grid.setSearch("A", false);
             int rowsBefore = grid.getRowCount();
             grid.edits().deleteRecord();
@@ -817,7 +817,7 @@ class HexGridTest {
             // preview reflects new content
             assertEquals("A", grid.previewAt(0, 0));
             // search not stuck on stale hit; row count consistent
-            assertEquals(-1, grid.currentHit());
+            assertEquals(-1, grid.search().getCurrentHit());
             assertTrue(updates[0] > 0);
             // no leftover hits on removed rows
             assertEquals(0, grid.search().paintSpan());
@@ -834,13 +834,13 @@ class HexGridTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             grid.setSearch("C", false);
             // delete row containing CCCC
-            grid.reveal(8);
+            grid.navigation().reveal(8);
             grid.edits().deleteRecord();
             assertEquals(12, session.size());
-            assertEquals(-1, grid.currentHit()); // stale hit cleared
+            assertEquals(-1, grid.search().getCurrentHit()); // stale hit cleared
             // content after delete no longer contains CCCC; DDDD shifted left to row 2
             String after = new String(bytes(session), java.nio.charset.StandardCharsets.US_ASCII);
             assertEquals("AAAABBBBDDDD", after);
@@ -862,7 +862,7 @@ class HexGridTest {
             grid.edits().deleteRecord();
             assertEquals(0, session.size());
             assertFalse(session.dirty());
-            assertFalse(grid.hasLogicalSelection());
+            assertFalse(grid.navigation().hasLogicalSelection());
             assertEquals(-1, session.undo());
         });
     }
@@ -876,22 +876,22 @@ class HexGridTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(1); // row0
+            grid.navigation().reveal(1); // row0
             session.overwrite(5, (byte) 0x99); // overwritten retained byte
-            grid.reveal(4); // row1
+            grid.navigation().reveal(4); // row1
             grid.edits().deleteRecord();
             byte[] afterDelete = bytes(session);
             // undo restores bytes + marks, cursor to restored first row
             grid.edits().history(false);
             assertArrayEquals(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, (byte) 0x99, 0x07, 0x08, 0x09, 0x0A },
                     bytes(session));
-            assertEquals(4, grid.selectedIndex());
+            assertEquals(4, grid.navigation().getSelectedIndex());
             assertTrue(session.changed(5));
             // retained overwritten byte outside range kept its mark through shift
             // redo removes same byte range
             grid.edits().history(true);
             assertArrayEquals(afterDelete, bytes(session));
-            assertEquals(4, grid.selectedIndex());
+            assertEquals(4, grid.navigation().getSelectedIndex());
         });
     }
 
@@ -904,16 +904,16 @@ class HexGridTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(4); // row1 at width 4
+            grid.navigation().reveal(4); // row1 at width 4
             grid.edits().deleteRecord(); // delete bytes [4,8)
             assertArrayEquals(new byte[] { 1, 2, 3, 4, 9, 10, 11, 12 }, bytes(session));
             // undo restores
             grid.edits().history(false);
             assertArrayEquals(initial, bytes(session));
             // change width between undo and redo; redo still deletes exactly [4,8)
-            grid.rewrap(3);
-            grid.rewrap(5);
-            grid.rewrap(4);
+            grid.geometry().rewrap(3);
+            grid.geometry().rewrap(5);
+            grid.geometry().rewrap(4);
             grid.edits().history(true);
             assertArrayEquals(new byte[] { 1, 2, 3, 4, 9, 10, 11, 12 }, bytes(session));
         });
@@ -935,8 +935,8 @@ class HexGridTest {
             grid.doLayout();
             long targetRow = 73;
             long at = targetRow * width;
-            grid.reveal(at); // scrolls window; selected cell at `at`
-            assertTrue(grid.selectedIndex() == at);
+            grid.navigation().reveal(at); // scrolls window; selected cell at `at`
+            assertTrue(grid.navigation().getSelectedIndex() == at);
             grid.edits().deleteRecord();
             // exactly that logical row removed; content before/after intact
             for (long i = 0; i < at; i++)
@@ -945,7 +945,7 @@ class HexGridTest {
                 assertEquals((byte) ((i + width) & 0xFF), session.get(i));
             assertEquals(initial.length - width, session.size());
             // caret back to removed row col0
-            assertEquals(at, grid.selectedIndex());
+            assertEquals(at, grid.navigation().getSelectedIndex());
             // not marked changed
             assertFalse(session.changed(at));
         });
@@ -961,7 +961,7 @@ class HexGridTest {
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             session.overwrite(8, (byte) 77); // retained byte after range, overwritten
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             grid.edits().deleteRecord(); // delete row0
             // 77 (was byte8) now at byte4, still changed; shifted-only not changed
             assertEquals(77, session.get(4));
@@ -987,14 +987,14 @@ class HexGridTest {
             int y = pane.getViewport().getViewPosition().y;
             wheel(grid, 1);
             assertEquals(y + stride, pane.getViewport().getViewPosition().y);
-            assertEquals(0, grid.indexAt(0, 0));
+            assertEquals(0, grid.navigation().indexAt(0, 0));
             wheel(grid, -1);
             assertEquals(y, pane.getViewport().getViewPosition().y);
-            assertEquals(0, grid.selectedIndex());
+            assertEquals(0, grid.navigation().getSelectedIndex());
             grid.dispatchEvent(new MouseWheelEvent(grid, MouseWheelEvent.MOUSE_WHEEL, System.currentTimeMillis(),
                     java.awt.event.InputEvent.SHIFT_DOWN_MASK, 4, 4, 4, 4, 0, false,
                     MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 1));
-            assertEquals(0, grid.indexAt(0, 0));
+            assertEquals(0, grid.navigation().indexAt(0, 0));
             assertEquals(y, pane.getViewport().getViewPosition().y);
         });
     }
@@ -1008,7 +1008,7 @@ class HexGridTest {
             wheel(grid, 1);
             pane.getVerticalScrollBar().setValue(100);
             assertEquals(0, grid.getRowCount());
-            assertEquals(-1, grid.selectedIndex());
+            assertEquals(-1, grid.navigation().getSelectedIndex());
         });
     }
 
@@ -1044,111 +1044,111 @@ class HexGridTest {
         assertTrue((long) grid.getRowCount() * grid.getRowHeight() <= Integer.MAX_VALUE);
 
         long rowStart = past - width;
-        grid.reveal(rowStart);
-        assertEquals(rowStart, grid.selectedIndex());
-        assertEquals(0, grid.indexAt(0, 0));
+        grid.navigation().reveal(rowStart);
+        assertEquals(rowStart, grid.navigation().getSelectedIndex());
+        assertEquals(0, grid.navigation().indexAt(0, 0));
         press(grid, KeyStroke.getKeyStroke("DOWN"));
-        assertEquals(past, grid.selectedIndex());
-        assertEquals(width, grid.indexAt(0, 0));
-        assertEquals(past, grid.indexAt(grid.getRowCount() - 1, 0));
-        assertEquals(grid.indexAt(0, 0) + width, grid.indexAt(1, 0));
+        assertEquals(past, grid.navigation().getSelectedIndex());
+        assertEquals(width, grid.navigation().indexAt(0, 0));
+        assertEquals(past, grid.navigation().indexAt(grid.getRowCount() - 1, 0));
+        assertEquals(grid.navigation().indexAt(0, 0) + width, grid.navigation().indexAt(1, 0));
         press(grid, KeyStroke.getKeyStroke("DOWN"));
-        assertEquals(past + width, grid.selectedIndex());
+        assertEquals(past + width, grid.navigation().getSelectedIndex());
         press(grid, KeyStroke.getKeyStroke("UP"));
         press(grid, KeyStroke.getKeyStroke("UP"));
-        assertEquals(rowStart, grid.selectedIndex());
-        assertEquals(2L * width, grid.indexAt(0, 0));
-        assertEquals(grid.indexAt(0, 0) + width, grid.indexAt(1, 0));
+        assertEquals(rowStart, grid.navigation().getSelectedIndex());
+        assertEquals(2L * width, grid.navigation().indexAt(0, 0));
+        assertEquals(grid.navigation().indexAt(0, 0) + width, grid.navigation().indexAt(1, 0));
 
         long last = length - 1;
-        grid.reveal(last);
-        assertEquals(last, grid.selectedIndex());
-        assertEquals(last, grid.indexAt(grid.getSelectedRow(), tail - 1));
-        if (tail < width) assertEquals(-1, grid.indexAt(grid.getSelectedRow(), tail));
-        grid.reveal(rowStart);
+        grid.navigation().reveal(last);
+        assertEquals(last, grid.navigation().getSelectedIndex());
+        assertEquals(last, grid.navigation().indexAt(grid.getSelectedRow(), tail - 1));
+        if (tail < width) assertEquals(-1, grid.navigation().indexAt(grid.getSelectedRow(), tail));
+        grid.navigation().reveal(rowStart);
 
         int row = grid.getSelectedRow();
         grid.changeSelection(row, width - 1, false, false);
-        assertEquals(rowStart + width - 1, grid.selectedIndex());
+        assertEquals(rowStart + width - 1, grid.navigation().getSelectedIndex());
         grid.changeSelection(row, 0, false, false);
-        assertEquals(rowStart, grid.selectedIndex());
+        assertEquals(rowStart, grid.navigation().getSelectedIndex());
 
-        grid.reveal(0);
+        grid.navigation().reveal(0);
         int visible = Math.max(1, pane.getViewport().getExtentSize().height / grid.getRowHeight());
         press(grid, KeyStroke.getKeyStroke("PAGE_DOWN"));
-        assertEquals((long) visible * width, grid.selectedIndex());
+        assertEquals((long) visible * width, grid.navigation().getSelectedIndex());
         press(grid, KeyStroke.getKeyStroke("PAGE_UP"));
-        assertEquals(0, grid.selectedIndex());
+        assertEquals(0, grid.navigation().getSelectedIndex());
 
         JScrollBar bar = pane.getVerticalScrollBar();
         bar.setValue(0);
         int limit = bar.getMaximum() - bar.getModel().getExtent();
         int y = pane.getViewport().getViewPosition().y;
         wheel(grid, 1);
-        assertEquals(0, grid.indexAt(0, 0));
+        assertEquals(0, grid.navigation().indexAt(0, 0));
         assertEquals(y + stride, pane.getViewport().getViewPosition().y);
         bar.setValue(limit);
-        assertEquals(0, grid.indexAt(0, 0));
+        assertEquals(0, grid.navigation().indexAt(0, 0));
         long shown = shownRow(grid, pane, width);
         arrow(bar, 1);
         arrow(bar, -1);
         assertEquals(shown, shownRow(grid, pane, width));
-        for (int guard = 0; grid.indexAt(0, 0) > 0; guard++) {
+        for (int guard = 0; grid.navigation().indexAt(0, 0) > 0; guard++) {
             assertTrue(guard < 5);
             bar.setValue(0);
             assertTrue(bar.getUnitIncrement(-1) > 0);
-            long origin = grid.indexAt(0, 0);
+            long origin = grid.navigation().indexAt(0, 0);
             arrow(bar, -1);
-            assertTrue(grid.indexAt(0, 0) < origin);
+            assertTrue(grid.navigation().indexAt(0, 0) < origin);
         }
         bar.setValue(0);
         arrow(bar, -1);
-        assertEquals(0, grid.indexAt(0, 0));
+        assertEquals(0, grid.navigation().indexAt(0, 0));
 
         bar.setValue(limit);
-        long top = grid.indexAt(0, 0);
+        long top = grid.navigation().indexAt(0, 0);
         wheel(grid, 1);
-        assertEquals(top + width, grid.indexAt(0, 0));
+        assertEquals(top + width, grid.navigation().indexAt(0, 0));
         bar.setValue(0);
-        assertEquals(top + width, grid.indexAt(0, 0));
+        assertEquals(top + width, grid.navigation().indexAt(0, 0));
         wheel(grid, -1);
-        assertEquals(top, grid.indexAt(0, 0));
+        assertEquals(top, grid.navigation().indexAt(0, 0));
         bar.setValue(limit);
         var block = new MouseWheelEvent(grid, MouseWheelEvent.MOUSE_WHEEL, System.currentTimeMillis(),
                 0, 4, 4, 4, 4, 0, false, MouseWheelEvent.WHEEL_BLOCK_SCROLL, 1, 1);
         grid.dispatchEvent(block);
-        assertEquals(top + (long) visible * width, grid.indexAt(0, 0));
+        assertEquals(top + (long) visible * width, grid.navigation().indexAt(0, 0));
         bar.setValue(0);
         block = new MouseWheelEvent(grid, MouseWheelEvent.MOUSE_WHEEL, System.currentTimeMillis(),
                 0, 4, 4, 4, 4, 0, false, MouseWheelEvent.WHEEL_BLOCK_SCROLL, 1, -1);
         grid.dispatchEvent(block);
-        assertEquals(top, grid.indexAt(0, 0));
+        assertEquals(top, grid.navigation().indexAt(0, 0));
 
-        grid.reveal(past);
+        grid.navigation().reveal(past);
         assertEquals("A", grid.previewAt(grid.getSelectedRow(), grid.getSelectedColumn()));
         assertEquals("41", grid.getValueAt(grid.getSelectedRow(), grid.getSelectedColumn()));
         press(grid, KeyStroke.getKeyStroke('F'));
         press(grid, KeyStroke.getKeyStroke('F'));
-        assertEquals(past + 1, grid.selectedIndex());
+        assertEquals(past + 1, grid.navigation().getSelectedIndex());
         assertEquals((byte) 0xFF, session.get(past));
         assertEquals(0, session.get(past + 1));
         grid.edits().history(false);
-        assertEquals(past, grid.selectedIndex());
+        assertEquals(past, grid.navigation().getSelectedIndex());
         assertEquals((byte) 0x41, session.get(past));
         clipboard.setContents(new StringSelection("AB"), null);
         grid.edits().paste();
         assertEquals((byte) 0xAB, session.get(past));
-        assertEquals(past, grid.selectedIndex());
+        assertEquals(past, grid.navigation().getSelectedIndex());
         assertEquals(0, session.get(Math.min(length - 1, past + 1)));
         grid.edits().history(false);
         assertEquals((byte) 0x41, session.get(past));
 
         grid.setCharset(StandardCharsets.UTF_8);
-        assertEquals(past, grid.selectedIndex());
+        assertEquals(past, grid.navigation().getSelectedIndex());
         grid.setRowHeight(stride + 8);
-        assertEquals(past, grid.selectedIndex());
-        grid.rewrap(width == 1 ? 8 : 4);
-        assertEquals(past, grid.selectedIndex());
+        assertEquals(past, grid.navigation().getSelectedIndex());
+        grid.geometry().rewrap(width == 1 ? 8 : 4);
+        assertEquals(past, grid.navigation().getSelectedIndex());
     }
 
     @Test
@@ -1162,9 +1162,9 @@ class HexGridTest {
                 for (int[] columns : new int[][] { { 8, 3 }, { 3, 8 } }) {
                     grid.changeSelection(7, columns[0], false, false);
                     grid.changeSelection(4, columns[1], false, true);
-                    grid.applyDisplay(new GridDisplay(GridDisplay.HeightMode.MANUAL, 80, "Dialog", 32));
+                    grid.geometry().applyDisplay(new GridDisplay(GridDisplay.HeightMode.MANUAL, 80, "Dialog", 32));
                     grid.setPreviewVisible(false);
-                    grid.applyDisplay(GridDisplay.SYSTEM);
+                    grid.geometry().applyDisplay(GridDisplay.SYSTEM);
                     grid.setPreviewVisible(true);
                     assertEquals(7, grid.getSelectionModel().getAnchorSelectionIndex());
                     assertEquals(4, grid.getSelectionModel().getLeadSelectionIndex());
@@ -1175,7 +1175,7 @@ class HexGridTest {
                     int newLead = columns[1] - 1;
                     assertEquals(columns[0], columnSelection.getAnchorSelectionIndex());
                     assertEquals(newLead, columnSelection.getLeadSelectionIndex());
-                    long target = grid.indexAt(4, Math.min(columns[0], newLead));
+                    long target = grid.navigation().indexAt(4, Math.min(columns[0], newLead));
                     press(grid, KeyStroke.getKeyStroke('A'));
                     press(grid, KeyStroke.getKeyStroke('B'));
                     assertEquals((byte) 0xAB, session.get(target));
@@ -1233,7 +1233,7 @@ class HexGridTest {
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
-                assertEquals(0, grid.selectedIndex());
+                assertEquals(0, grid.navigation().getSelectedIndex());
                 assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, 0, 0));
                 assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 1));
                 assertEquals(GridPalette.LIGHT.FF_BG(), paint(grid, 0, 2));
@@ -1255,7 +1255,7 @@ class HexGridTest {
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
-                assertEquals(2, grid.selectedIndex());
+                assertEquals(2, grid.navigation().getSelectedIndex());
                 grid.changeSelection(1, 3, false, false);
                 assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 2));
                 assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, 0));
@@ -1269,7 +1269,7 @@ class HexGridTest {
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
                 grid.changeSelection(1, 3, false, false);
-                assertEquals(3, grid.currentHit());
+                assertEquals(3, grid.search().getCurrentHit());
                 assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 3));
                 var component = grid.prepareRenderer(grid.getCellRenderer(0, 3), 0, 3);
                 assertEquals(GridPalette.LIGHT.ZERO_INK(),
@@ -1288,27 +1288,27 @@ class HexGridTest {
                 HexGrid grid = new HexGrid(session, 4, () -> {
                 });
                 box[0] = grid;
-                grid.reveal(3);
+                grid.navigation().reveal(3);
                 grid.setSearch("01 02", true);
                 grid.findNext();
             });
             finishSearch(box[0]);
-            assertEquals(0, onEdt(box[0], HexGrid::selectedIndex));
+            assertEquals(0, onEdt(box[0], grid -> grid.navigation().getSelectedIndex()));
             SwingUtilities.invokeAndWait(() -> box[0].findNext());
             finishSearch(box[0]);
-            assertEquals(2, onEdt(box[0], HexGrid::selectedIndex));
+            assertEquals(2, onEdt(box[0], grid -> grid.navigation().getSelectedIndex()));
             SwingUtilities.invokeAndWait(() -> press(box[0], KeyStroke.getKeyStroke("F3")));
             finishSearch(box[0]);
-            assertEquals(0, onEdt(box[0], HexGrid::selectedIndex));
+            assertEquals(0, onEdt(box[0], grid -> grid.navigation().getSelectedIndex()));
             SwingUtilities.invokeAndWait(() -> press(box[0], KeyStroke.getKeyStroke("shift F3")));
             finishSearch(box[0]);
-            assertEquals(2, onEdt(box[0], HexGrid::selectedIndex));
+            assertEquals(2, onEdt(box[0], grid -> grid.navigation().getSelectedIndex()));
             SwingUtilities.invokeAndWait(() -> press(box[0], KeyStroke.getKeyStroke("ENTER")));
             finishSearch(box[0]);
-            assertEquals(0, onEdt(box[0], HexGrid::selectedIndex));
+            assertEquals(0, onEdt(box[0], grid -> grid.navigation().getSelectedIndex()));
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
-                grid.reveal(2);
+                grid.navigation().reveal(2);
                 grid.setSearch("GG", true);
                 grid.findNext();
                 grid.setSearch("4", true);
@@ -1319,13 +1319,13 @@ class HexGridTest {
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
-                assertEquals(2, grid.selectedIndex());
+                assertEquals(2, grid.navigation().getSelectedIndex());
                 assertNotEquals("4_", grid.getValueAt(0, 2));
                 assertEquals(0x01, session.get(2));
                 assertEquals(-1, session.undo());
                 assertEquals(1, grid.search().getRetainedHitCount());
-                grid.rewrap(8);
-                assertEquals(-1, grid.currentHit());
+                grid.geometry().rewrap(8);
+                assertEquals(-1, grid.search().getCurrentHit());
                 grid.changeSelection(0, 0, false, false);
                 assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 1));
             });
@@ -1341,35 +1341,35 @@ class HexGridTest {
                 HexGrid grid = new HexGrid(session, 3, StandardCharsets.US_ASCII, () -> {
                 });
                 box[0] = grid;
-                grid.reveal(0);
+                grid.navigation().reveal(0);
                 grid.setSearch("41", true);
                 grid.findNext();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
-                assertEquals(0, grid.currentHit());
-                grid.searchBudget(1);
+                assertEquals(0, grid.search().getCurrentHit());
+                grid.search().setBudget(1);
                 grid.findNext();
                 grid.setSearch(" 41 ", true);
-                assertEquals(" 41 ", grid.searchQuery());
-                assertEquals(0, grid.currentHit());
-                assertTrue(grid.searchRunning());
+                assertEquals(" 41 ", grid.search().getQuery());
+                assertEquals(0, grid.search().getCurrentHit());
+                assertTrue(grid.search().isRunning());
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
-                assertEquals(2, grid.currentHit());
+                assertEquals(2, grid.search().getCurrentHit());
                 grid.findPrevious();
                 grid.setSearch("A", false);
-                assertEquals("A", grid.searchQuery());
-                assertFalse(grid.hexSearch());
-                assertEquals(-1, grid.currentHit());
-                assertFalse(grid.searchRunning());
+                assertEquals("A", grid.search().getQuery());
+                assertFalse(grid.search().isHex());
+                assertEquals(-1, grid.search().getCurrentHit());
+                assertFalse(grid.search().isRunning());
             });
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(2, box[0].selectedIndex());
-                assertEquals(-1, box[0].currentHit());
+                assertEquals(2, box[0].navigation().getSelectedIndex());
+                assertEquals(-1, box[0].search().getCurrentHit());
             });
         }
     }
@@ -1388,35 +1388,35 @@ class HexGridTest {
                 });
                 box[0] = grid;
                 grid.setSearch("0102", true);
-                grid.reveal(9);
+                grid.navigation().reveal(9);
                 grid.findNext();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(0, box[0].currentHit());
-                assertEquals(0, box[0].selectedIndex());
+                assertEquals(0, box[0].search().getCurrentHit());
+                assertEquals(0, box[0].navigation().getSelectedIndex());
                 box[0].setSearch("090A", true);
-                box[0].reveal(1);
+                box[0].navigation().reveal(1);
                 box[0].findPrevious();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(10, box[0].currentHit());
-                assertEquals(10, box[0].selectedIndex());
+                assertEquals(10, box[0].search().getCurrentHit());
+                assertEquals(10, box[0].navigation().getSelectedIndex());
                 box[0].setSearch("0405", true);
-                box[0].reveal(9);
+                box[0].navigation().reveal(9);
                 box[0].findNext();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(-1, box[0].currentHit());
-                assertEquals(9, box[0].selectedIndex());
+                assertEquals(-1, box[0].search().getCurrentHit());
+                assertEquals(9, box[0].navigation().getSelectedIndex());
                 box[0].findPrevious();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(-1, box[0].currentHit());
-                assertEquals(9, box[0].selectedIndex());
+                assertEquals(-1, box[0].search().getCurrentHit());
+                assertEquals(9, box[0].navigation().getSelectedIndex());
             });
         }
     }
@@ -1436,19 +1436,19 @@ class HexGridTest {
                 assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 0));
                 assertEquals(GridPalette.LIGHT.SELECT_BG(), paint(grid, 0, 1));
                 grid.setCharset(StandardCharsets.UTF_8);
-                assertEquals(-1, grid.currentHit());
+                assertEquals(-1, grid.search().getCurrentHit());
                 assertEquals(grid.getBackground(), paint(grid, 0, 0));
                 grid.setCharset(ms932);
                 grid.setSearch("あ", false);
-                grid.rewrap(1);
+                grid.geometry().rewrap(1);
                 grid.clearSelection();
                 assertEquals(grid.getBackground(), paint(grid, 0, 0));
-                grid.reveal(0);
+                grid.navigation().reveal(0);
                 grid.setSearch(new String(Character.toChars(0x1F600)), false);
                 grid.findNext();
             });
             finishSearch(box[0]);
-            SwingUtilities.invokeAndWait(() -> assertEquals(0, box[0].selectedIndex()));
+            SwingUtilities.invokeAndWait(() -> assertEquals(0, box[0].navigation().getSelectedIndex()));
         }
     }
 
@@ -1481,13 +1481,13 @@ class HexGridTest {
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(0, box[0].selectedIndex());
+                assertEquals(0, box[0].navigation().getSelectedIndex());
                 assertEquals(1, box[0].search().getRetainedHitCount());
                 box[0].findNext();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(1, box[0].selectedIndex());
+                assertEquals(1, box[0].navigation().getSelectedIndex());
                 assertEquals(1, box[0].search().getRetainedHitCount());
                 assertTrue(box[0].search().paintSpan() <= width);
             });
@@ -1538,76 +1538,76 @@ class HexGridTest {
                 HexGrid grid = new HexGrid(session, 64, () -> {
                 });
                 box[0] = grid;
-                grid.searchBudget(500);
-                grid.reveal(0);
+                grid.search().setBudget(500);
+                grid.navigation().reveal(0);
                 grid.setSearch("5A", true);
                 reads.set(0);
-                grid.onSearchChunk(() -> {
+                grid.search().setChunkHook(() -> {
                     if (chunks.incrementAndGet() == 2) press(grid, KeyStroke.getKeyStroke("ESCAPE"));
                 });
                 grid.findNext();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(0, box[0].selectedIndex());
+                assertEquals(0, box[0].navigation().getSelectedIndex());
                 assertTrue(reads.get() < 5_000, "reads=" + reads.get());
-                box[0].onSearchChunk(null);
-                box[0].searchBudget((int) size);
+                box[0].search().setChunkHook(null);
+                box[0].search().setBudget((int) size);
                 box[0].findNext();
             });
             finishSearch(box[0]);
-            assertEquals(size - 1, onEdt(box[0], HexGrid::selectedIndex));
+            assertEquals(size - 1, onEdt(box[0], grid -> grid.navigation().getSelectedIndex()));
 
             chunks.set(0);
             SwingUtilities.invokeAndWait(() -> {
-                box[0].reveal(0);
-                box[0].searchBudget(500);
-                box[0].onSearchChunk(() -> {
+                box[0].navigation().reveal(0);
+                box[0].search().setBudget(500);
+                box[0].search().setChunkHook(() -> {
                     if (chunks.incrementAndGet() == 2) session.overwrite(0, (byte) 0x01);
                 });
                 box[0].findNext();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(0, box[0].selectedIndex());
+                assertEquals(0, box[0].navigation().getSelectedIndex());
                 box[0].setSearch("00", true);
                 box[0].setSearch("5A", true);
-                box[0].reveal(0);
+                box[0].navigation().reveal(0);
                 chunks.set(0);
-                box[0].onSearchChunk(() -> {
+                box[0].search().setChunkHook(() -> {
                     if (chunks.incrementAndGet() == 2) box[0].setSearch("FF", true);
                 });
                 box[0].findNext();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(0, box[0].selectedIndex());
-                assertEquals(-1, box[0].currentHit());
-                box[0].onSearchChunk(null);
-                box[0].searchBudget((int) size);
+                assertEquals(0, box[0].navigation().getSelectedIndex());
+                assertEquals(-1, box[0].search().getCurrentHit());
+                box[0].search().setChunkHook(null);
+                box[0].search().setBudget((int) size);
                 box[0].setSearch("5A", true);
-                box[0].reveal(0);
+                box[0].navigation().reveal(0);
                 box[0].search().setBeforeMatch(() -> session.overwrite(1, (byte) 0x02));
                 box[0].findNext();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(0, box[0].selectedIndex());
-                assertNotEquals(size - 1, box[0].currentHit());
+                assertEquals(0, box[0].navigation().getSelectedIndex());
+                assertNotEquals(size - 1, box[0].search().getCurrentHit());
                 assertEquals(0x02, session.get(1));
                 box[0].search().setBeforeMatch(null);
                 chunks.set(0);
-                box[0].onSearchChunk(() -> {
-                    if (chunks.incrementAndGet() == 2) box[0].rewrap(32);
+                box[0].search().setChunkHook(() -> {
+                    if (chunks.incrementAndGet() == 2) box[0].geometry().rewrap(32);
                 });
                 box[0].setSearch("00", true);
                 box[0].setSearch("5A", true);
-                box[0].reveal(0);
-                box[0].searchBudget(500);
+                box[0].navigation().reveal(0);
+                box[0].search().setBudget(500);
                 box[0].findNext();
             });
             finishSearch(box[0]);
-            SwingUtilities.invokeAndWait(() -> assertEquals(0, box[0].selectedIndex()));
+            SwingUtilities.invokeAndWait(() -> assertEquals(0, box[0].navigation().getSelectedIndex()));
         }
     }
 
@@ -1628,47 +1628,47 @@ class HexGridTest {
                 HexGrid grid = new HexGrid(session, 64, () -> {
                 });
                 box[0] = grid;
-                grid.reveal(size - 1);
-                grid.searchBudget(500);
+                grid.navigation().reveal(size - 1);
+                grid.search().setBudget(500);
                 grid.setSearch("5A", true);
-                grid.onSearchChunk(() -> {
+                grid.search().setChunkHook(() -> {
                     if (chunks.incrementAndGet() == 2) press(grid, KeyStroke.getKeyStroke("ESCAPE"));
                 });
                 grid.findPrevious();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(-1, box[0].currentHit());
-                assertEquals(size - 1, box[0].selectedIndex());
-                assertFalse(box[0].searchRunning());
+                assertEquals(-1, box[0].search().getCurrentHit());
+                assertEquals(size - 1, box[0].navigation().getSelectedIndex());
+                assertFalse(box[0].search().isRunning());
             });
 
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
-                grid.onSearchChunk(null);
+                grid.search().setChunkHook(null);
                 chunks.set(0);
-                grid.onSearchChunk(() -> {
+                grid.search().setChunkHook(() -> {
                     if (chunks.incrementAndGet() == 2) session.overwrite(size - 2, (byte) 0x01);
                 });
                 grid.findPrevious();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(-1, box[0].currentHit());
-                assertEquals(size - 1, box[0].selectedIndex());
+                assertEquals(-1, box[0].search().getCurrentHit());
+                assertEquals(size - 1, box[0].navigation().getSelectedIndex());
             });
 
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
-                grid.onSearchChunk(null);
-                grid.searchBudget((int) size);
+                grid.search().setChunkHook(null);
+                grid.search().setBudget((int) size);
                 grid.search().setBeforeMatch(() -> session.overwrite(1, (byte) 0x02));
                 grid.findPrevious();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(-1, box[0].currentHit());
-                assertEquals(size - 1, box[0].selectedIndex());
+                assertEquals(-1, box[0].search().getCurrentHit());
+                assertEquals(size - 1, box[0].navigation().getSelectedIndex());
                 assertEquals(0x02, session.get(1));
                 box[0].search().setBeforeMatch(null);
             });
@@ -1696,9 +1696,9 @@ class HexGridTest {
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
-                assertEquals(0, grid.currentHit());
-                assertEquals("日本語", grid.searchQuery());
-                assertFalse(grid.hexSearch());
+                assertEquals(0, grid.search().getCurrentHit());
+                assertEquals("日本語", grid.search().getQuery());
+                assertFalse(grid.search().isHex());
                 grid.changeSelection(0, width - 1, false, false);
                 assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
                 assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, word.length - 1));
@@ -1706,10 +1706,10 @@ class HexGridTest {
                 assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, word.length - 1));
                 assertEquals(grid.getBackground(), paint(grid, 1, width - 1));
                 press(grid, KeyStroke.getKeyStroke("ESCAPE"));
-                assertEquals("日本語", grid.searchQuery());
-                assertEquals(0, grid.currentHit());
-                assertEquals(width - 1, grid.selectedIndex());
-                assertFalse(grid.searchRunning());
+                assertEquals("日本語", grid.search().getQuery());
+                assertEquals(0, grid.search().getCurrentHit());
+                assertEquals(width - 1, grid.navigation().getSelectedIndex());
+                assertFalse(grid.search().isRunning());
                 assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
                 assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, 0));
                 press(grid, KeyStroke.getKeyStroke('A'));
@@ -1717,8 +1717,8 @@ class HexGridTest {
                 press(grid, KeyStroke.getKeyStroke("ESCAPE"));
                 assertNotEquals("A_", grid.getValueAt(0, width - 1));
                 assertEquals(0, session.get(width - 1));
-                assertEquals("日本語", grid.searchQuery());
-                assertEquals(0, grid.currentHit());
+                assertEquals("日本語", grid.search().getQuery());
+                assertEquals(0, grid.search().getCurrentHit());
                 assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 0, 0));
                 assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 1, word.length - 1));
             });
@@ -1743,23 +1743,23 @@ class HexGridTest {
                 HexGrid grid = new HexGrid(session, width, () -> {
                 });
                 box[0] = grid;
-                grid.reveal(16);
+                grid.navigation().reveal(16);
                 grid.setSearch("11", true);
                 grid.findNext();
             });
             finishSearch(box[0]);
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
-                assertEquals(16, grid.currentHit());
-                assertEquals(16, grid.selectedIndex());
-                assertEquals("11", grid.searchQuery());
+                assertEquals(16, grid.search().getCurrentHit());
+                assertEquals(16, grid.navigation().getSelectedIndex());
+                assertEquals("11", grid.search().getQuery());
                 grid.changeSelection(2, 1, false, false);
                 assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 2, 0));
                 assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 0));
                 assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 1));
                 grid.changeSelection(2, 0, false, false);
-                grid.searchBudget(500);
-                grid.onSearchChunk(() -> {
+                grid.search().setBudget(500);
+                grid.search().setChunkHook(() -> {
                     if (chunks.incrementAndGet() == 2) press(grid, KeyStroke.getKeyStroke("ESCAPE"));
                 });
                 grid.findNext();
@@ -1768,15 +1768,15 @@ class HexGridTest {
             SwingUtilities.invokeAndWait(() -> {
                 HexGrid grid = box[0];
                 assertEquals(2, chunks.get());
-                assertEquals(16, grid.selectedIndex());
-                assertEquals(16, grid.currentHit());
-                assertEquals("11", grid.searchQuery());
-                assertFalse(grid.searchRunning());
+                assertEquals(16, grid.navigation().getSelectedIndex());
+                assertEquals(16, grid.search().getCurrentHit());
+                assertEquals("11", grid.search().getQuery());
+                assertFalse(grid.search().isRunning());
                 grid.changeSelection(2, 1, false, false);
                 assertEquals(GridPalette.LIGHT.CURRENT_HIT_BG(), paint(grid, 2, 0));
                 assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 0));
                 assertEquals(GridPalette.LIGHT.HIT_BG(), paint(grid, 0, 1));
-                assertNotEquals(size - 1, grid.selectedIndex());
+                assertNotEquals(size - 1, grid.navigation().getSelectedIndex());
             });
         }
     }
@@ -1795,8 +1795,8 @@ class HexGridTest {
         boolean[] done = { false };
         for (int i = 0; i < 100_000 && !done[0]; i++) {
             SwingUtilities.invokeAndWait(() -> {
-                if (grid.searchFailure() != null) throw new AssertionError(grid.searchFailure());
-                done[0] = !grid.searchRunning();
+                if (grid.search().getFailure() != null) throw new AssertionError(grid.search().getFailure());
+                done[0] = !grid.search().isRunning();
             });
         }
         assertTrue(done[0], "search still running");
@@ -1811,7 +1811,7 @@ class HexGridTest {
 
     private static long shownRow(HexGrid grid, JScrollPane pane, int width) {
         int y = pane.getViewport().getViewPosition().y;
-        return grid.indexAt(0, 0) / width + (long) y / grid.getRowHeight();
+        return grid.navigation().indexAt(0, 0) / width + (long) y / grid.getRowHeight();
     }
 
     /** Scrollbar arrow: positive direction is down, matching {@link JScrollBar#getUnitIncrement(int)}. */

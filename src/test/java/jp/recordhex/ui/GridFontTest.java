@@ -41,25 +41,28 @@ class GridFontTest {
                     HexGrid grid = new HexGrid(session, 8, () -> {
                     });
                     FakeFonts fake = new FakeFonts();
-                    grid.setFonts(fake);
-                    int autoBefore = grid.metrics().bandHeight();
+                    grid.geometry().setFonts(fake);
+                    int autoBefore = grid.geometry().getMetrics().bandHeight();
                     Font defaultFont = UIManager.getFont("Table.font");
 
-                    grid.applyDisplay(font("Fake Serif", 20f));
+                    grid.geometry().applyDisplay(font("Fake Serif", 20f));
                     assertEquals("Serif", grid.getFont().getFamily());
                     assertEquals(20f, grid.getFont().getSize2D(), 0.01);
-                    assertTrue(grid.metrics().bandHeight() > autoBefore,
+                    assertTrue(grid.geometry().getMetrics().bandHeight() > autoBefore,
                             "auto band height grows with the larger font");
-                    assertEquals(2 * grid.metrics().bandHeight() + grid.getRowMargin(), grid.getRowHeight());
+                    assertEquals(2 * grid.geometry().getMetrics().bandHeight() + grid.getRowMargin(),
+                            grid.getRowHeight());
 
                     // Manual height keeps the specified value but still clamps to the new minimum.
-                    grid.applyDisplay(new GridDisplay(GridDisplay.HeightMode.MANUAL, 10, "Fake Serif", 20f));
-                    assertEquals(grid.metrics().minBandHeight(), grid.metrics().bandHeight());
-                    grid.applyDisplay(new GridDisplay(GridDisplay.HeightMode.MANUAL, 100, "Fake Serif", 20f));
-                    assertEquals(100, grid.metrics().bandHeight());
+                    grid.geometry().applyDisplay(new GridDisplay(GridDisplay.HeightMode.MANUAL, 10, "Fake Serif", 20f));
+                    assertEquals(grid.geometry().getMetrics().minBandHeight(),
+                            grid.geometry().getMetrics().bandHeight());
+                    grid.geometry()
+                            .applyDisplay(new GridDisplay(GridDisplay.HeightMode.MANUAL, 100, "Fake Serif", 20f));
+                    assertEquals(100, grid.geometry().getMetrics().bandHeight());
 
                     // Back to system default restores the theme table font.
-                    grid.applyDisplay(GridDisplay.SYSTEM);
+                    grid.geometry().applyDisplay(GridDisplay.SYSTEM);
                     assertEquals(defaultFont, grid.getFont());
                 }
             } catch (Exception ex) {
@@ -76,15 +79,15 @@ class GridFontTest {
                         new Clipboard("d"))) {
                     HexGrid grid = new HexGrid(session, 4, () -> {
                     });
-                    grid.setFonts(new FakeFonts());
+                    grid.geometry().setFonts(new FakeFonts());
                     Font defaultFont = UIManager.getFont("Table.font");
 
-                    grid.applyDisplay(font("Removed Family", 18f));
+                    grid.geometry().applyDisplay(font("Removed Family", 18f));
                     assertEquals(defaultFont, grid.getFont(), "uninstalled family uses system default");
-                    assertTrue(grid.display().customFont());
-                    assertEquals("Removed Family", grid.display().fontFamily,
+                    assertTrue(grid.geometry().getDisplay().customFont());
+                    assertEquals("Removed Family", grid.geometry().getDisplay().fontFamily,
                             "the requested value stays visible to the settings dialog");
-                    assertEquals(18f, grid.display().fontSize, 0.01);
+                    assertEquals(18f, grid.geometry().getDisplay().fontSize, 0.01);
 
                     // A non-positive size is not a custom font at all.
                     GridDisplay bad = new GridDisplay(GridDisplay.HeightMode.AUTO, 0, "Fake Serif", 0f);
@@ -111,8 +114,8 @@ class GridFontTest {
                         new Clipboard("d"))) {
                     HexGrid grid = new HexGrid(session, 4, () -> {
                     });
-                    grid.setFonts(new FakeFonts());
-                    grid.applyDisplay(loaded);
+                    grid.geometry().setFonts(new FakeFonts());
+                    grid.geometry().applyDisplay(loaded);
                     assertEquals("Monospaced", grid.getFont().getFamily());
                     assertEquals(24f, grid.getFont().getSize2D(), 0.01);
                 }
@@ -174,22 +177,22 @@ class GridFontTest {
                 try (EditSession session = new EditSession(ByteSource.of(data), new Clipboard("d"))) {
                     HexGrid grid = new HexGrid(session, 16, () -> {
                     });
-                    grid.setFonts(new FakeFonts());
+                    grid.geometry().setFonts(new FakeFonts());
                     JScrollPane scroll = new JScrollPane(grid);
                     scroll.setSize(400, 200);
                     scroll.doLayout();
                     session.edit(new long[] { 3 }, new byte[] { 0x55 });
-                    grid.reveal(100);
+                    grid.navigation().reveal(100);
                     grid.changeSelection(5, 2, false, false);
                     grid.changeSelection(6, 9, false, true);
-                    long caret = grid.selectedIndex();
-                    long firstRow = grid.rowWindow().first();
+                    long caret = grid.navigation().getSelectedIndex();
+                    long firstRow = grid.geometry().getWindow().first();
                     scroll.getViewport().setViewPosition(new Point(120, 80));
 
-                    grid.applyDisplay(font("Fake Mono", 30f));
+                    grid.geometry().applyDisplay(font("Fake Mono", 30f));
 
-                    assertEquals(caret, grid.selectedIndex());
-                    assertEquals(firstRow, grid.rowWindow().first());
+                    assertEquals(caret, grid.navigation().getSelectedIndex());
+                    assertEquals(firstRow, grid.geometry().getWindow().first());
                     assertEquals(16, grid.getColumnCount());
                     assertEquals(0x55, session.get(3));
                     assertTrue(session.dirty());
@@ -323,12 +326,12 @@ class GridFontTest {
             try (EditSession session = new EditSession(ByteSource.of(new byte[] { 65, 0 }), new Clipboard("ime"))) {
                 HexGrid grid = new HexGrid(session, 2, () -> {
                 });
-                grid.setFonts(fonts);
-                grid.applyDisplay(font("Test", 10));
+                grid.geometry().setFonts(fonts);
+                grid.geometry().applyDisplay(font("Test", 10));
                 grid.setSize(grid.getPreferredSize());
                 grid.doLayout();
-                grid.reveal(0);
-                var metrics = grid.metrics();
+                grid.navigation().reveal(0);
+                var metrics = grid.geometry().getMetrics();
                 var fallbackMetrics = grid.getFontMetrics(fallback);
                 assertTrue(metrics.bandHeight() >= fallbackMetrics.getMaxAscent() + fallbackMetrics.getMaxDescent()
                         + 2 * GridMetrics.PREVIEW_PADDING);

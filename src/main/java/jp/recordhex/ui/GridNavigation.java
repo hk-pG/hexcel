@@ -28,14 +28,14 @@ final class GridNavigation {
         if (index < 0 || index >= session.size()) return;
         viewState.discardPendingView();
         selection.discardRetainedSelection();
-        long first = grid.rowWindow().first();
-        int row = grid.rowWindow().reveal(grid.wrapLayout().row(index));
-        if (grid.rowWindow().first() != first) {
-            grid.cancelInput();
+        long first = grid.geometry().getWindow().first();
+        int row = grid.geometry().getWindow().reveal(grid.geometry().getLayout().row(index));
+        if (grid.geometry().getWindow().first() != first) {
+            grid.input().cancelInput();
             ((AbstractTableModel) grid.getModel()).fireTableDataChanged();
             grid.rowHeader().refresh();
         }
-        int col = grid.wrapLayout().column(index);
+        int col = grid.geometry().getLayout().column(index);
         selection.clearOffscreenCaret();
         grid.changeSelection(row, col, false, false);
         grid.scrollRectToVisible(grid.getCellRect(row, col, true));
@@ -47,7 +47,7 @@ final class GridNavigation {
         if (logicalRow < 0) return;
         int column = (int) Math.max(0, selected.columns().first());
         if (session.size() == 0) return;
-        WrapLayout layout = grid.wrapLayout();
+        WrapLayout layout = grid.geometry().getLayout();
         long lastRow = layout.row(session.size() - 1);
         long nextRow = Math.max(0, Math.min(lastRow, logicalRow + direction));
         long firstByte = layout.index(nextRow, 0, session.size());
@@ -59,7 +59,7 @@ final class GridNavigation {
         Selection selected = selection.capture();
         long logicalRow = selected.rows().first();
         int column = (int) Math.max(0, selected.columns().first());
-        if (grid.rowWindow().scrollBy(rows) == 0) return;
+        if (grid.geometry().getWindow().scrollBy(rows) == 0) return;
         selection.discardRetainedSelection();
         // Caret placement may scroll Swing's view. Restore this table setting even if it fails.
         boolean auto = grid.getAutoscrolls();
@@ -73,8 +73,16 @@ final class GridNavigation {
         }
     }
 
+    Selection selection() { return selection.capture(); }
+
+    long getSelectedIndex() { return selection.selectedIndex(grid.geometry().getLayout(), session.size()); }
+
+    String positionSummary() {
+        return GridPositionSummary.format(grid.geometry().getLayout(), session.size(), getSelectedIndex(), selection());
+    }
+
     boolean hasLogicalSelection() {
-        return session.size() > 0 && grid.selectedIndex() >= 0;
+        return session.size() > 0 && getSelectedIndex() >= 0;
     }
 
     void clearLogicalSelection() {
@@ -83,8 +91,8 @@ final class GridNavigation {
     }
 
     private void placeCaret(long logicalRow, int column) {
-        column = Math.min(Math.max(0, column), grid.wrapLayout().width() - 1);
-        int row = grid.rowWindow().view(logicalRow);
+        column = Math.min(Math.max(0, column), grid.geometry().getLayout().width() - 1);
+        int row = grid.geometry().getWindow().view(logicalRow);
         if (row < 0) {
             selection.setOffscreenCaret(logicalRow, column);
             grid.clearSelection();
@@ -95,7 +103,7 @@ final class GridNavigation {
     }
 
     static int unitIncrement(HexGrid grid, int increment, Rectangle visibleRect, int orientation, int direction) {
-        RowWindow window = grid.rowWindow();
+        RowWindow window = grid.geometry() == null ? null : grid.geometry().getWindow();
         if (orientation == SwingConstants.VERTICAL && direction < 0 && increment <= 0
                 && visibleRect != null && visibleRect.y <= 0 && window != null && window.first() > 0) {
             return Math.max(1, grid.getRowHeight());
@@ -104,8 +112,8 @@ final class GridNavigation {
     }
 
     long indexAt(int row, int col) {
-        RowWindow window = grid.rowWindow();
+        RowWindow window = grid.geometry().getWindow();
         if (row < 0 || row >= window.size() || col < 0) return -1;
-        return grid.wrapLayout().index(window.logical(row), col, session.size());
+        return grid.geometry().getLayout().index(window.logical(row), col, session.size());
     }
 }

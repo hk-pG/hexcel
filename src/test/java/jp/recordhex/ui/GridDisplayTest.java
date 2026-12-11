@@ -83,13 +83,13 @@ class GridDisplayTest {
                 try (EditSession session = new EditSession(ByteSource.of(new byte[64]), new Clipboard("d"))) {
                     HexGrid grid = new HexGrid(session, 8, () -> {
                     });
-                    int autoBand = grid.metrics().bandHeight();
+                    int autoBand = grid.geometry().getMetrics().bandHeight();
                     int autoWidth = grid.getColumnModel().getColumn(0).getWidth();
                     int autoHeight = grid.getRowHeight();
                     assertEquals(2 * autoBand + grid.getRowMargin(), autoHeight);
 
-                    grid.applyDisplay(manual(40));
-                    assertEquals(40, grid.metrics().bandHeight());
+                    grid.geometry().applyDisplay(manual(40));
+                    assertEquals(40, grid.geometry().getMetrics().bandHeight());
                     // Shared column width grows so the hex-only cell stays square.
                     assertEquals(Math.max(autoWidth, 40), grid.getColumnModel().getColumn(0).getWidth());
                     int sharedWidth = grid.getColumnModel().getColumn(0).getWidth();
@@ -103,8 +103,8 @@ class GridDisplayTest {
                     assertEquals(2 * 40 + grid.getRowMargin(), grid.getRowHeight());
 
                     // Back to automatic restores the computed size.
-                    grid.applyDisplay(GridDisplay.SYSTEM);
-                    assertEquals(autoBand, grid.metrics().bandHeight());
+                    grid.geometry().applyDisplay(GridDisplay.SYSTEM);
+                    assertEquals(autoBand, grid.geometry().getMetrics().bandHeight());
                     assertEquals(autoWidth, grid.getColumnModel().getColumn(0).getWidth());
                 }
             } catch (Exception ex) {
@@ -120,9 +120,10 @@ class GridDisplayTest {
                 try (EditSession session = new EditSession(ByteSource.of(new byte[16]), new Clipboard("d"))) {
                     HexGrid grid = new HexGrid(session, 4, () -> {
                     });
-                    int floor = grid.metrics().minBandHeight();
-                    grid.applyDisplay(manual(GridDisplay.MIN_HEIGHT));
-                    assertEquals(floor, grid.metrics().bandHeight(), "band height clamps to the text/frame minimum");
+                    int floor = grid.geometry().getMetrics().minBandHeight();
+                    grid.geometry().applyDisplay(manual(GridDisplay.MIN_HEIGHT));
+                    assertEquals(floor, grid.geometry().getMetrics().bandHeight(),
+                            "band height clamps to the text/frame minimum");
                     assertEquals(2 * floor + grid.getRowMargin(), grid.getRowHeight());
                 }
             } catch (Exception ex) {
@@ -145,13 +146,14 @@ class GridDisplayTest {
                     scroll.setSize(400, 200);
                     scroll.doLayout();
                     session.edit(new long[] { 3 }, new byte[] { 0x55 });
-                    grid.reveal(100);
+                    grid.navigation().reveal(100);
                     grid.changeSelection(5, 2, false, false);
                     grid.changeSelection(6, 9, false, true);
-                    long caret = grid.selectedIndex();
-                    long firstRow = grid.rowWindow().first();
-                    long selTop = grid.rowNumber(grid.getSelectedRows()[0]);
-                    long selBottom = grid.rowNumber(grid.getSelectedRows()[grid.getSelectedRows().length - 1]);
+                    long caret = grid.navigation().getSelectedIndex();
+                    long firstRow = grid.geometry().getWindow().first();
+                    long selTop = grid.rowHeader().rowNumber(grid.getSelectedRows()[0]);
+                    long selBottom = grid.rowHeader()
+                            .rowNumber(grid.getSelectedRows()[grid.getSelectedRows().length - 1]);
                     int selLeft = grid.getSelectedColumns()[0];
                     int selRight = grid.getSelectedColumns()[grid.getSelectedColumns().length - 1];
                     scroll.getViewport().setViewPosition(new Point(120, 80));
@@ -160,10 +162,11 @@ class GridDisplayTest {
                     int firstViewRow = grid.rowAtPoint(before);
                     var firstCell = grid.getCellRect(firstViewRow, firstColumn, true);
 
-                    grid.applyDisplay(manual(64));
+                    grid.geometry().applyDisplay(manual(64));
 
-                    assertEquals(caret, grid.selectedIndex(), "caret stays on the same byte");
-                    assertEquals(firstRow, grid.rowWindow().first(), "first visible logical row is preserved");
+                    assertEquals(caret, grid.navigation().getSelectedIndex(), "caret stays on the same byte");
+                    assertEquals(firstRow, grid.geometry().getWindow().first(),
+                            "first visible logical row is preserved");
                     assertEquals(firstColumn, grid.columnAtPoint(scroll.getViewport().getViewPosition()),
                             "first visible column is preserved");
                     Point after = scroll.getViewport().getViewPosition();
@@ -176,8 +179,8 @@ class GridDisplayTest {
                     assertTrue(session.dirty());
                     int[] rows = grid.getSelectedRows();
                     assertEquals(2, rows.length);
-                    assertEquals(selTop, grid.rowNumber(rows[0]), "selection top keeps its logical row");
-                    assertEquals(selBottom, grid.rowNumber(rows[rows.length - 1]),
+                    assertEquals(selTop, grid.rowHeader().rowNumber(rows[0]), "selection top keeps its logical row");
+                    assertEquals(selBottom, grid.rowHeader().rowNumber(rows[rows.length - 1]),
                             "selection bottom keeps its logical row");
                     int[] cols = grid.getSelectedColumns();
                     assertEquals(selLeft, cols[0]);
@@ -226,15 +229,15 @@ class GridDisplayTest {
                 dialogs.next = manual(48);
                 app.menuItem("グリッド表示設定…").doClick();
                 assertEquals(manual(48), app.display());
-                assertEquals(48, app.gridAt(0).metrics().bandHeight());
-                assertEquals(48, app.gridAt(1).metrics().bandHeight());
+                assertEquals(48, app.gridAt(0).geometry().getMetrics().bandHeight());
+                assertEquals(48, app.gridAt(1).geometry().getMetrics().bandHeight());
                 app.openSource(ByteSource.of(new byte[32]), null, "three");
-                assertEquals(48, app.grid().metrics().bandHeight());
+                assertEquals(48, app.grid().geometry().getMetrics().bandHeight());
             });
             assertTrue(entered.await(10, TimeUnit.SECONDS));
             SwingUtilities.invokeAndWait(() -> {
                 apps[0].applyDisplay(manual(50));
-                assertEquals(50, apps[0].gridAt(0).metrics().bandHeight());
+                assertEquals(50, apps[0].gridAt(0).geometry().getMetrics().bandHeight());
             });
             assertTrue(writes.isEmpty(), "the second write waits for the first");
             finishFirst.countDown();
@@ -245,7 +248,7 @@ class GridDisplayTest {
             SwingUtilities.invokeAndWait(() -> apps[0].applyDisplay(manual(60)));
             assertTrue(dialogs.notice.await(10, TimeUnit.SECONDS));
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals(60, apps[0].gridAt(0).metrics().bandHeight());
+                assertEquals(60, apps[0].gridAt(0).geometry().getMetrics().bandHeight());
                 assertEquals(1, dialogs.notices);
                 apps[0].applyDisplay(manual(72));
             });
@@ -274,26 +277,26 @@ class GridDisplayTest {
                 pane.setSize(300, 240);
                 pane.doLayout();
                 pane.getViewport().doLayout();
-                grid.reveal(length - 1);
+                grid.navigation().reveal(length - 1);
                 long caret = length - grid.getRowCount() + 10;
-                grid.reveal(caret);
+                grid.navigation().reveal(caret);
                 int y = grid.getPreferredSize().height - pane.getViewport().getHeight() - 17;
                 pane.getViewport().setViewPosition(new Point(0, y));
                 int originalRow = grid.rowAtPoint(new Point(0, y));
-                long first = grid.rowNumber(originalRow);
+                long first = grid.rowHeader().rowNumber(originalRow);
                 int offset = y - grid.getCellRect(originalRow, 0, true).y;
                 assertTrue(first > Integer.MAX_VALUE);
 
-                grid.applyDisplay(manual(512));
+                grid.geometry().applyDisplay(manual(512));
                 Point position = pane.getViewport().getViewPosition();
                 int row = grid.rowAtPoint(position);
-                assertEquals(first, grid.rowNumber(row));
+                assertEquals(first, grid.rowHeader().rowNumber(row));
                 assertEquals(offset, position.y - grid.getCellRect(row, 0, true).y);
                 assertEquals(-1, grid.getSelectedRow());
-                assertEquals(caret, grid.selectedIndex());
+                assertEquals(caret, grid.navigation().getSelectedIndex());
 
-                grid.input(0xA);
-                grid.input(0xB);
+                grid.input().input(0xA);
+                grid.input().input(0xB);
                 assertEquals((byte) 0xAB, session.get(caret));
                 assertEquals((byte) 0, session.get(caret + 1));
             } catch (Exception ex) {
@@ -375,22 +378,22 @@ class GridDisplayTest {
                 });
                 JScrollPane pane = new JScrollPane(grid);
                 pane.setSize(150, 110);
-                grid.applyDisplay(manual(200));
+                grid.geometry().applyDisplay(manual(200));
                 pane.doLayout();
                 pane.getViewport().doLayout();
-                grid.reveal(length - 1);
+                grid.navigation().reveal(length - 1);
                 var cell = grid.getCellRect(20, 8, true);
                 pane.getViewport().setViewPosition(new Point(cell.x + cell.width - 1, cell.y + cell.height - 1));
-                grid.applyDisplay(GridDisplay.SYSTEM);
+                grid.geometry().applyDisplay(GridDisplay.SYSTEM);
                 Point view = pane.getViewport().getViewPosition();
                 assertEquals(20, grid.rowAtPoint(view));
                 assertEquals(8, grid.columnAtPoint(view));
                 var resized = grid.getCellRect(20, 8, true);
                 assertEquals(resized.width - 1, view.x - resized.x);
                 assertEquals(resized.height - 1, view.y - resized.y);
-                assertEquals(length - 1, grid.selectedIndex());
-                grid.input(0xF);
-                grid.input(0xF);
+                assertEquals(length - 1, grid.navigation().getSelectedIndex());
+                grid.input().input(0xF);
+                grid.input().input(0xF);
                 assertEquals((byte) 0xFF, session.get(length - 1));
                 assertEquals(length, session.size());
             } catch (Exception ex) {

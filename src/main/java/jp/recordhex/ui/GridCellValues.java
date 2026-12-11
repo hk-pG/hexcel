@@ -19,13 +19,14 @@ final class GridCellValues {
     }
 
     CellState cellState(int row, int column, boolean tableFocused) {
-        long index = grid.indexAt(row, column);
-        PaintHit hit = search.paintHit(index, grid.wrapLayout());
+        long index = grid.navigation().indexAt(row, column);
+        PaintHit hit = search.paintHit(index, grid.geometry().getLayout());
         boolean editing = input.inputAt(index);
         boolean changed = index >= 0 && session.changed(index);
         String text = input.compositionAt(index);
         if (text.isEmpty() && grid.previewVisible() && index >= 0) text = grid.previewAt(row, column);
-        return new CellState(grid.metrics(), grid.palette(), grid.previewVisible(), text, editing, index < 0, hit,
+        return new CellState(grid.geometry().getMetrics(), grid.palette(), grid.previewVisible(), text, editing,
+                index < 0, hit,
                 changed,
                 input.inputFrame(index, grid.previewVisible(), tableFocused));
     }

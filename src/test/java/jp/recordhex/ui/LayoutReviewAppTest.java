@@ -76,9 +76,9 @@ class LayoutReviewAppTest {
             app1[0] = app(d1, store);
             app1[0].openPath(ordersA);
             HexGrid grid = app1[0].grid();
-            grid.rewrap(80);
-            grid.setColumnName(4, "種別"); // 5th column
-            grid.setColumnName(9, "種別"); // same name allowed
+            grid.geometry().rewrap(80);
+            grid.columnNames().updateHeader(4, "種別"); // 5th column
+            grid.columnNames().updateHeader(9, "種別"); // same name allowed
             app1[0].menuItem("レイアウトを保存").doClick();
         });
         assertTrue(store.find("orders.bin").isPresent());
@@ -96,8 +96,8 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             HexGrid grid = app2[0].grid();
             assertEquals(80, grid.getColumnCount(), "width auto-applied");
-            assertEquals("種別", grid.columnName(4));
-            assertEquals("種別", grid.columnName(9));
+            assertEquals("種別", grid.columnNames().get(4));
+            assertEquals("種別", grid.columnNames().get(9));
             assertEquals("5 種別", grid.getModel().getColumnName(4));
         });
     }
@@ -136,10 +136,10 @@ class LayoutReviewAppTest {
             HexGrid grid = app[0].grid();
             if (expected) {
                 assertEquals(16, grid.getColumnCount(), target.getFileName().toString());
-                assertEquals("種別", grid.columnName(0), target.getFileName().toString());
+                assertEquals("種別", grid.columnNames().get(0), target.getFileName().toString());
             } else {
                 assertNotEquals(16, grid.getColumnCount(), target.getFileName().toString());
-                assertEquals("", grid.columnName(0), target.getFileName().toString());
+                assertEquals("", grid.columnNames().get(0), target.getFileName().toString());
             }
         });
     }
@@ -167,8 +167,8 @@ class LayoutReviewAppTest {
         // capture state of the OTHER tab to prove it is untouched
         onEdt(() -> {
             app[0].select(0);
-            app[0].grid().rewrap(33);
-            app[0].grid().setColumnName(1, "keepme");
+            app[0].grid().geometry().rewrap(33);
+            app[0].grid().columnNames().updateHeader(1, "keepme");
             app[0].select(1);
         });
 
@@ -185,8 +185,8 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             HexGrid grid = app[0].grid();
             assertEquals(16, grid.getColumnCount(), "width switched");
-            assertEquals("ID", grid.columnName(0));
-            assertEquals("種別", grid.columnName(4), "names switched together");
+            assertEquals("ID", grid.columnNames().get(0));
+            assertEquals("種別", grid.columnNames().get(4), "names switched together");
         });
         assertArrayEquals(before, Files.readAllBytes(current), "data bytes unchanged");
 
@@ -198,7 +198,7 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             app[0].select(0);
             assertEquals(33, app[0].grid().getColumnCount());
-            assertEquals("keepme", app[0].grid().columnName(1));
+            assertEquals("keepme", app[0].grid().columnNames().get(1));
         });
     }
 
@@ -215,7 +215,7 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             ReviewWindowFixture app = app(dialogs, store);
             app.openPath(original);
-            app.grid().setColumnName(1, "更新した列名");
+            app.grid().columnNames().updateHeader(1, "更新した列名");
             app.menuItem("レイアウトを保存").doClick();
             app.openPath(other);
             app.menuItem("保存済みレイアウト").doClick();
@@ -238,7 +238,7 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openPath(orders);
-            app[0].grid().rewrap(16);
+            app[0].grid().geometry().rewrap(16);
             app[0].menuItem("レイアウトを保存").doClick(); // first save, no prompt
         });
         assertEquals(0, dialogs.overwriteAsks);
@@ -246,8 +246,8 @@ class LayoutReviewAppTest {
 
         // change and re-save; user cancels the overwrite
         onEdt(() -> {
-            app[0].grid().rewrap(24);
-            app[0].grid().setColumnName(0, "ID");
+            app[0].grid().geometry().rewrap(24);
+            app[0].grid().columnNames().updateHeader(0, "ID");
             app[0].menuItem("レイアウトを保存").doClick();
         });
         assertEquals(1, dialogs.overwriteAsks);
@@ -286,15 +286,15 @@ class LayoutReviewAppTest {
 
         // user changes working settings in the tab
         onEdt(() -> {
-            app[0].grid().rewrap(32);
-            app[0].grid().setColumnName(0, "変更");
+            app[0].grid().geometry().rewrap(32);
+            app[0].grid().columnNames().updateHeader(0, "変更");
             app[0].openPath(other); // move away
         });
         // re-select existing tab: openPath finds existing; also re-select via select()
         onEdt(() -> app[0].openPath(orders));
         onEdt(() -> {
             assertEquals(32, app[0].grid().getColumnCount(), "not re-applied saved width");
-            assertEquals("変更", app[0].grid().columnName(0), "working name kept");
+            assertEquals("変更", app[0].grid().columnNames().get(0), "working name kept");
         });
     }
 
@@ -317,7 +317,7 @@ class LayoutReviewAppTest {
         });
         assertFalse(dialogs.notices.isEmpty(), "reason reported");
         // current view settings intact; nothing applied
-        onEdt(() -> assertEquals("", app[0].grid().columnName(0)));
+        onEdt(() -> assertEquals("", app[0].grid().columnNames().get(0)));
     }
 
     // ---- write failure ----
@@ -399,7 +399,7 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             app[0] = app(dialogs, store);
             app[0].openPath(orders);
-            app[0].grid().rewrap(16);
+            app[0].grid().geometry().rewrap(16);
             app[0].menuItem("レイアウトを保存").doClick(); // layout saved under orders.bin
         });
         assertEquals(1, store.load().layouts().size());
@@ -426,15 +426,15 @@ class LayoutReviewAppTest {
             app[0] = app(dialogs, store);
             app[0].openPath(orders);
             // make an edit so unsaved + history are non-trivial
-            app[0].grid().reveal(0);
-            app[0].grid().input(4);
-            app[0].grid().input(1);
+            app[0].grid().navigation().reveal(0);
+            app[0].grid().input().input(4);
+            app[0].grid().input().input(1);
         });
         onEdt(() -> {
             assertTrue(app[0].session().dirty());
             long revision = app[0].session().revision();
             long size = app[0].session().size();
-            app[0].grid().setColumnName(4, "種別");
+            app[0].grid().columnNames().updateHeader(4, "種別");
             app[0].menuItem("レイアウトを保存").doClick(); // save layout
             assertEquals(revision, app[0].session().revision());
             assertEquals(size, app[0].session().size());
@@ -463,11 +463,11 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(orders);
-            app[0].grid().rewrap(80);
-            app[0].grid().setColumnName(3, "keep");
-            app[0].grid().setColumnName(70, "outside");
-            app[0].grid().rewrap(8); // shrink: col3 in range; col70 retained in tab...
-            assertEquals("outside", app[0].grid().columnName(70));
+            app[0].grid().geometry().rewrap(80);
+            app[0].grid().columnNames().updateHeader(3, "keep");
+            app[0].grid().columnNames().updateHeader(70, "outside");
+            app[0].grid().geometry().rewrap(8); // shrink: col3 in range; col70 retained in tab...
+            assertEquals("outside", app[0].grid().columnNames().get(70));
             app[0].menuItem("レイアウトを保存").doClick(); // ...but saved width is 8
         });
         SavedLayout saved = store.find("orders.bin").orElseThrow();
@@ -502,7 +502,7 @@ class LayoutReviewAppTest {
         onEdt(() -> app[0].openDropped(List.of(orders)));
         onEdt(() -> {
             assertEquals(16, app[0].grid().getColumnCount());
-            assertEquals("ID", app[0].grid().columnName(0));
+            assertEquals("ID", app[0].grid().columnNames().get(0));
         });
     }
 
@@ -520,7 +520,7 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(existing);
-            app[0].grid().rewrap(33); // current tab width 33; new orders tab would inherit 33
+            app[0].grid().geometry().rewrap(33); // current tab width 33; new orders tab would inherit 33
         });
         onEdt(() -> app[0].openPath(orders));
         onEdt(() -> assertEquals(16, app[0].grid().getColumnCount(), "saved layout wins over inherited"));
@@ -539,7 +539,7 @@ class LayoutReviewAppTest {
         onEdt(() -> {
             app[0] = app(new ScriptLayoutDialogs(), store);
             app[0].openPath(orders); // applies saved 16
-            app[0].grid().rewrap(33); // current tab 33
+            app[0].grid().geometry().rewrap(33); // current tab 33
         });
         onEdt(() -> app[0].openPath(plain)); // no match for plain.bin → inherit current (33)
         onEdt(() -> assertEquals(33, app[0].grid().getColumnCount()));

@@ -30,7 +30,7 @@ class HexGridInputFrameTest {
     void frameWrapsOnlyTheInputReceivingHalfOfTheSelectedCell() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(ascii(8), 4);
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             Rectangle cell = grid.getCellRect(0, 0, true);
 
             // Not focused: no frame.
@@ -62,7 +62,7 @@ class HexGridInputFrameTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             grid.simulateFocus(true);
             Rectangle cell = grid.getCellRect(0, 0, false);
 
@@ -72,14 +72,14 @@ class HexGridInputFrameTest {
             Rectangle cellRect = grid.getCellRect(0, 0, true);
             assertTrue(framePixels(top, cellRect, Half.TOP) > 0, "character mode frames the top half");
             assertEquals(0, framePixels(top, cellRect, Half.BOTTOM), "character mode must not frame the bottom half");
-            assertEquals(0, grid.selectedIndex());
+            assertEquals(0, grid.navigation().getSelectedIndex());
 
             // Same cell, click bottom half -> hex input + bottom frame, before any key.
             click(grid, cell, Half.BOTTOM);
             BufferedImage bottom = render(grid);
             assertTrue(framePixels(bottom, cellRect, Half.BOTTOM) > 0, "hex mode frames the bottom half");
             assertEquals(0, framePixels(bottom, cellRect, Half.TOP), "hex mode must not frame the top half");
-            assertEquals(0, grid.selectedIndex(), "frame switches before input on the same cell");
+            assertEquals(0, grid.navigation().getSelectedIndex(), "frame switches before input on the same cell");
 
             // Click top again -> back to character.
             click(grid, cell, Half.TOP);
@@ -97,7 +97,7 @@ class HexGridInputFrameTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             grid.simulateFocus(true);
             Rectangle cell = grid.getCellRect(0, 0, false);
             Rectangle cellRect = grid.getCellRect(0, 0, true);
@@ -107,10 +107,10 @@ class HexGridInputFrameTest {
             assertTrue(framePixels(render(grid), cellRect, Half.TOP) > 0, "framed half is the input half");
             type(grid, 'A');
             assertEquals(0x41, session.get(0) & 0xff);
-            assertEquals(1, grid.selectedIndex(), "caret advances after character input");
+            assertEquals(1, grid.navigation().getSelectedIndex(), "caret advances after character input");
 
             // Bottom half 'A' then 'B' -> hex nibbles -> 0xAB.
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             session.overwrite(0, (byte) 0x00);
             cell = grid.getCellRect(0, 0, false);
             cellRect = grid.getCellRect(0, 0, true);
@@ -135,7 +135,7 @@ class HexGridInputFrameTest {
             grid.changeSelection(0, 1, false, false);
             grid.changeSelection(1, 2, false, true);
             assertTrue(grid.getSelectedRows().length > 1 || grid.getSelectedColumns().length > 1);
-            long target = grid.selectedIndex();
+            long target = grid.navigation().getSelectedIndex();
             assertEquals(1, target, "input applies to top-left of rectangle");
 
             BufferedImage img = render(grid);
@@ -160,18 +160,18 @@ class HexGridInputFrameTest {
         SwingUtilities.invokeAndWait(() -> {
             HexGrid grid = grid(ascii(64), 8);
             grid.simulateFocus(true);
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             assertTrue(framePixelsInCell(render(grid), grid.getCellRect(0, 0, true)) > 0);
 
             // Arrow key movement: frame follows, no stale frame at old position.
             press(grid, KeyStroke.getKeyStroke("RIGHT"));
             BufferedImage moved = render(grid);
-            assertEquals(1, grid.selectedIndex());
+            assertEquals(1, grid.navigation().getSelectedIndex());
             assertEquals(0, framePixelsInCell(moved, grid.getCellRect(0, 0, true)), "old cell clears");
             assertTrue(framePixelsInCell(moved, grid.getCellRect(0, 1, true)) > 0, "new cell framed");
             press(grid, KeyStroke.getKeyStroke("DOWN"));
             BufferedImage down = render(grid);
-            assertEquals(9, grid.selectedIndex());
+            assertEquals(9, grid.navigation().getSelectedIndex());
             assertEquals(0, framePixelsInCell(down, grid.getCellRect(0, 1, true)));
             assertTrue(framePixelsInCell(down, grid.getCellRect(1, 1, true)) > 0);
 
@@ -199,10 +199,10 @@ class HexGridInputFrameTest {
             grid.simulateFocus(true);
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(0);
+            grid.navigation().reveal(0);
 
             grid.changeSelection(0, 3, false, false);
-            assertEquals(-1, grid.selectedIndex(), "trailing empty cell not editable");
+            assertEquals(-1, grid.navigation().getSelectedIndex(), "trailing empty cell not editable");
             BufferedImage padded = render(grid);
             assertEquals(0, totalFramePixels(padded), "no frame on padding cell");
             // padding is not framed even on a selected cell
@@ -215,7 +215,7 @@ class HexGridInputFrameTest {
             JComponent scroll = new javax.swing.JScrollPane(big);
             scroll.setSize(200, 60);
             scroll.doLayout();
-            big.reveal(0);
+            big.navigation().reveal(0);
             // slide far down so the selection leaves the visible window
             for (int i = 0; i < 4; i++)
                 press(big, KeyStroke.getKeyStroke("PAGE_DOWN"));
@@ -234,7 +234,7 @@ class HexGridInputFrameTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             session.overwrite(0, (byte) 0x42); // changed byte on selected cell
             Rectangle cell = grid.getCellRect(0, 0, true);
 
@@ -278,7 +278,7 @@ class HexGridInputFrameTest {
             });
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
-            grid.reveal(0);
+            grid.navigation().reveal(0);
             Rectangle cell = grid.getCellRect(0, 0, true);
 
             BufferedImage without = render(grid);
@@ -404,7 +404,7 @@ class HexGridInputFrameTest {
             grid.setSize(grid.getPreferredSize());
             grid.doLayout();
             grid.simulateFocus(true);
-            grid.reveal(1); // continuation byte cell, empty top half
+            grid.navigation().reveal(1); // continuation byte cell, empty top half
             Rectangle cell = grid.getCellRect(0, 1, true);
             // top half frame in character mode
             Rectangle rendererCell = grid.getCellRect(0, 1, false);
@@ -426,7 +426,7 @@ class HexGridInputFrameTest {
         });
         grid.setSize(grid.getPreferredSize());
         grid.doLayout();
-        grid.reveal(0);
+        grid.navigation().reveal(0);
         return grid;
     }
 
@@ -439,8 +439,9 @@ class HexGridInputFrameTest {
     private static void click(HexGrid grid, Rectangle cell, Half half) {
         int x = cell.x + Math.max(1, cell.width / 2);
         int y = half == Half.TOP ? cell.y + Math.max(1, cell.height / 4) : cell.y + cell.height * 3 / 4;
-        grid.applyMousePress(new MouseEvent(grid, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(),
-                0, x, y, 1, false, MouseEvent.BUTTON1));
+        GridEventWiring.applyMousePress(grid, grid.input(),
+                new MouseEvent(grid, MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(),
+                        0, x, y, 1, false, MouseEvent.BUTTON1));
     }
 
     private static void type(HexGrid grid, char c) {
@@ -507,14 +508,14 @@ class HexGridInputFrameTest {
     /** Any frame drawn must be inside a rendered cell whose index equals selectedIndex. */
     private static void assertFramedCellOnly(BufferedImage img, HexGrid grid, Rectangle expectedCell,
             Half expectedHalf) {
-        long target = grid.selectedIndex();
+        long target = grid.navigation().getSelectedIndex();
         for (int y = 0; y < img.getHeight(); y++) {
             for (int x = 0; x < img.getWidth(); x++) {
                 if ((img.getRGB(x, y) & 0xffffff) != FRAME) continue;
                 int row = grid.rowAtPoint(new java.awt.Point(x, y));
                 int col = grid.columnAtPoint(new java.awt.Point(x, y));
                 assertTrue(row >= 0 && col >= 0, "frame pixel outside any cell at " + x + "," + y);
-                assertEquals(target, grid.indexAt(row, col), "frame only on input target cell");
+                assertEquals(target, grid.navigation().indexAt(row, col), "frame only on input target cell");
                 if (expectedCell != null) {
                     assertTrue(expectedCell.contains(x, y), "frame inside expected cell");
                 }

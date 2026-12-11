@@ -17,9 +17,11 @@ final class GridRowHeader extends JComponent {
         repaint();
     }
 
+    long rowNumber(int viewRow) { return grid.geometry().getWindow().logical(viewRow) + 1; }
+
     @Override
     public Dimension getPreferredSize() {
-        return new Dimension(grid.metrics().rowHeaderWidth(), grid.getPreferredSize().height);
+        return new Dimension(grid.geometry().getMetrics().rowHeaderWidth(), grid.getPreferredSize().height);
     }
 
     @Override
@@ -29,12 +31,12 @@ final class GridRowHeader extends JComponent {
         g.fillRect(clip.x, clip.y, clip.width, clip.height);
         int first = grid.rowAtPoint(new Point(0, clip.y));
         if (first < 0) return;
-        GridMetrics metrics = grid.metrics();
+        GridMetrics metrics = grid.geometry().getMetrics();
         g.setFont(metrics.headingFont());
         for (int row = first; row < grid.getRowCount(); row++) {
             Rectangle cell = grid.getCellRect(row, 0, true);
             if ((long) cell.y >= (long) clip.y + clip.height) break;
-            String number = Long.toString(grid.rowNumber(row));
+            String number = Long.toString(rowNumber(row));
             g.setColor(grid.getGridColor());
             g.drawLine(0, cell.y + cell.height - 1, getWidth() - 1, cell.y + cell.height - 1);
             g.setColor(grid.getTableHeader().getForeground());

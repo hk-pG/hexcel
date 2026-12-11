@@ -100,8 +100,8 @@ final class ReviewControls {
                     break;
                 }
             }
-            searchMode.setSelectedItem(grid.hexSearch() ? "Hex" : "文字列");
-            searchBox.setText(grid.searchQuery());
+            searchMode.setSelectedItem(grid.search().isHex() ? "Hex" : "文字列");
+            searchBox.setText(grid.search().getQuery());
         } finally {
             syncing = false;
         }
@@ -113,7 +113,7 @@ final class ReviewControls {
         try {
             int value = Integer.parseInt(width.getText().strip());
             if (value < SavedLayout.MIN_WIDTH || value > SavedLayout.MAX_WIDTH) throw new NumberFormatException();
-            grid.rewrap(value);
+            grid.geometry().rewrap(value);
             widthChanged.run();
             grid.requestFocusInWindow();
         } catch (NumberFormatException ex) {
@@ -136,7 +136,7 @@ final class ReviewControls {
     void focusSearch() {
         HexGrid grid = currentGrid.get();
         if (grid == null) return;
-        grid.cancelInput();
+        grid.input().cancelInput();
         searchBox.requestFocusInWindow();
         searchBox.selectAll();
     }
@@ -144,7 +144,7 @@ final class ReviewControls {
     void focusGrid() {
         HexGrid grid = currentGrid.get();
         if (grid != null) {
-            grid.queueViewRestore();
+            grid.viewState().queueRestore();
             grid.requestFocusInWindow();
         }
     }

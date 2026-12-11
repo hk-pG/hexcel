@@ -96,7 +96,7 @@ final class ReviewTabs {
     private void applySelection() {
         int index = getSelectedIndex();
         ReviewDocument next = index < 0 || index >= documents.size() ? null : documents.get(index);
-        if (current != null && current != next) current.grid.cancelInput();
+        if (current != null && current != next) current.grid.input().cancelInput();
         current = next;
         selectionChanged.run();
     }
