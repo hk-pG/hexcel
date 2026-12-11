@@ -1,6 +1,6 @@
 package jp.hexcel.testing;
 
-import jp.hexcel.core.ClipboardPort;
+import jp.hexcel.core.edit.ClipboardPort;
 
 /** In-memory text clipboard for tests. */
 public final class MemoryClipboard implements ClipboardPort {

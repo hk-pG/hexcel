@@ -1,7 +1,7 @@
 package jp.hexcel.ui;
 
-import jp.hexcel.core.EditSession;
-import jp.hexcel.core.PasteResult;
+import jp.hexcel.core.edit.EditSession;
+import jp.hexcel.core.edit.PasteResult;
 import jp.hexcel.ui.GridViewState.Axis;
 import jp.hexcel.ui.GridViewState.Selection;
 

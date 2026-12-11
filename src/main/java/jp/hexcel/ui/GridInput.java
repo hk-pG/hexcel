@@ -1,7 +1,7 @@
 package jp.hexcel.ui;
 
-import jp.hexcel.core.EditSession;
-import jp.hexcel.core.TextCommit;
+import jp.hexcel.core.edit.EditSession;
+import jp.hexcel.core.edit.TextCommit;
 
 import java.awt.Point;
 import java.awt.Rectangle;

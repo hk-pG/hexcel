@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 /**
  * Outcome of one character overwrite. {@code byteLength} is the encoded size when the text fits,

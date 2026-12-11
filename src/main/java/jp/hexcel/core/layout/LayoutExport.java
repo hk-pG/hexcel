@@ -17,8 +17,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
-import jp.hexcel.core.ByteSource;
-import jp.hexcel.core.EditSession;
+import jp.hexcel.core.edit.ByteSource;
+import jp.hexcel.core.edit.EditSession;
 import jp.hexcel.core.WrapLayout;
 
 /** Synchronous, streaming export. Call from a worker and keep the source stable until it returns. */

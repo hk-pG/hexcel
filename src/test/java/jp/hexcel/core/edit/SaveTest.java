@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Random;
 import java.util.stream.Stream;
+import jp.hexcel.core.AtomicReplaceException;
+import jp.hexcel.core.WrapLayout;
 import jp.hexcel.testing.TestFileLinks;
 import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;

@@ -1,7 +1,8 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 import java.util.HexFormat;
 import java.util.function.LongFunction;
+import jp.hexcel.core.WrapLayout;
 
 /**
  * Chooses the cells of a rectangular copy and renders them as uppercase hex TSV.

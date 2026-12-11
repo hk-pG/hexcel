@@ -21,7 +21,7 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
-import jp.hexcel.core.ByteSource;
+import jp.hexcel.core.edit.ByteSource;
 import jp.hexcel.core.RecordText;
 import jp.hexcel.testing.TestFileLinks;
 import jp.hexcel.ui.AppDialogs.CloseChoice;
@@ -1134,7 +1134,7 @@ class HexcelAppTest {
                 jp.hexcel.core.layout.LayoutStore.inMemory());
     }
 
-    private static byte[] bytesOf(jp.hexcel.core.EditSession session) {
+    private static byte[] bytesOf(jp.hexcel.core.edit.EditSession session) {
         byte[] out = new byte[Math.toIntExact(session.size())];
         for (int i = 0; i < out.length; i++)
             out[i] = session.get(i);

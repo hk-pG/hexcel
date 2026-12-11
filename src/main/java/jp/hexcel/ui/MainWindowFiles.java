@@ -1,6 +1,6 @@
 package jp.hexcel.ui;
 
-import jp.hexcel.core.ClipboardPort;
+import jp.hexcel.core.edit.ClipboardPort;
 import jp.hexcel.ui.FileActions.SaveFile;
 
 import java.io.IOException;

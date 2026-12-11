@@ -1,7 +1,7 @@
 package jp.hexcel.ui;
 
-import jp.hexcel.core.ByteSource;
-import jp.hexcel.core.EditSession;
+import jp.hexcel.core.edit.ByteSource;
+import jp.hexcel.core.edit.EditSession;
 import jp.hexcel.testing.MemoryClipboard;
 import org.junit.jupiter.api.Test;
 

@@ -2,9 +2,9 @@ package jp.hexcel.nonfunctional;
 
 import java.util.Arrays;
 import java.util.Locale;
-import jp.hexcel.core.ByteSource;
-import jp.hexcel.core.EditSession;
-import jp.hexcel.core.PasteResult;
+import jp.hexcel.core.edit.ByteSource;
+import jp.hexcel.core.edit.EditSession;
+import jp.hexcel.core.edit.PasteResult;
 import jp.hexcel.testing.MemoryClipboard;
 
 /**

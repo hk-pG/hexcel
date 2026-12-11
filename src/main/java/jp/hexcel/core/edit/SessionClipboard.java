@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 import java.nio.charset.Charset;
 import java.util.HexFormat;
@@ -6,6 +6,8 @@ import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.LongFunction;
 import java.util.function.LongSupplier;
+import jp.hexcel.core.RecordText;
+import jp.hexcel.core.WrapLayout;
 
 /** Transfers clipboard text and prepares clipboard or character input for a single edit. */
 final class SessionClipboard {

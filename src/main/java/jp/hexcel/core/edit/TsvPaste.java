@@ -1,7 +1,8 @@
-package jp.hexcel.core;
+package jp.hexcel.core.edit;
 
 import java.util.ArrayList;
 import java.util.List;
+import jp.hexcel.core.WrapLayout;
 
 /**
  * Interprets a rectangular hex TSV and chooses the bytes a paste would write.

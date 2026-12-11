@@ -1,6 +1,6 @@
 package jp.hexcel.ui;
 
-import jp.hexcel.core.EditSession;
+import jp.hexcel.core.edit.EditSession;
 import jp.hexcel.core.RowWindow;
 import jp.hexcel.core.WrapLayout;
 
