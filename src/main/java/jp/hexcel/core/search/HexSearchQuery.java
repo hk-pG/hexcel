@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.search;
 
 /** Converts Hex query text to a byte sequence for searching. */
 final class HexSearchQuery {

@@ -1,4 +1,4 @@
-package jp.hexcel.core;
+package jp.hexcel.core.search;
 
 /** Computes where a needle can fit within record boundaries. */
 final class RecordSearchCandidates {
