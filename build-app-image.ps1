@@ -83,6 +83,7 @@ try {
     Invoke-JdkTool jar $jarArguments
     Invoke-JdkTool jpackage @(
         '--type', 'app-image', '--name', $appName, '--app-version', $appVersion,
+        '--icon', (Join-Path $PSScriptRoot 'config/hexcel.ico'),
         '--input', $inputDir, '--main-jar', $jarName, '--main-class', $mainClass,
         '--add-modules', 'java.desktop,jdk.charsets', '--dest', $imageDir
     )
