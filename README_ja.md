@@ -1,5 +1,7 @@
 # Hexcel
 
+<img src="site/logo.svg" alt="Hexcel のアイコン" width="64" height="64">
+
 [公式サイト](https://hexcel.hukada-gogotea.workers.dev/) · [操作デモを見る（16秒）](https://hexcel.hukada-gogotea.workers.dev/demo.mp4) · [ダウンロードと起動](#ダウンロードと起動) · [English](README.md)
 
 Hexcel は Java 21 と Swing で書かれた、クロスプラットフォームのバイナリエディタです。実行時は JDK の標準ライブラリだけを使います。1 バイトを 1 セルに表示し、固定長レコードに合わせて行幅を設定できます。矩形範囲を TSV で表計算ソフトとやり取りでき、UTF-8 と MS932 の文字プレビューにも対応します。
