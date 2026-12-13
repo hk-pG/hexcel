@@ -2,6 +2,10 @@
 
 [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/) で [site](../site/) 内のファイルを配信します。画面と動画は Hexcel 0.3.0 で架空の注文データを開いたものです。UI が変わったときは必要に応じて差し替えます。
 
+## 共通アイコン
+
+[サイトのロゴ](../site/logo.svg) が原本です。変更後は Inkscape と ImageMagick を使える環境で `bash scripts/export-icons.sh` を実行し、`src/main/resources/icons/` の PNG と Windows 用の `config/hexcel.ico` を一緒にコミットします。通常のビルドには生成済みの画像を使います。
+
 ## GitHub との接続
 
 [wrangler.jsonc](../wrangler.jsonc) と site を main に取り込んでから、Cloudflare の Workers & Pages で「アプリケーションを作成する」を選び、GitHub の hk-pG/hexcel を接続します。

@@ -38,6 +38,7 @@ jobs:
           Copy-Item "target/release-input/$jar" target/release-assets
 
           jpackage --type app-image --name Hexcel --app-version "$version" `
+            --icon config/hexcel.ico `
             --input target/release-input --main-jar "$jar" `
             --add-modules java.desktop,jdk.charsets --dest target/windows
           if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
