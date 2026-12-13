@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hexcel | 固定長データのためのバイナリエディタ</title>
+  <meta name="description" content="1バイトを1セルで表示し、固定長レコードを表のように編集。日本語プレビューと表計算ソフトへのコピーに対応した、Windows・macOS・Linux 用バイナリエディタ。">
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" hidden>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path fill="currentColor" stroke="none" d="M10 7.5v9l7-4.5z"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+  </svg>
+  <header class="wrap">
+    <a class="brand" href="./"><img src="logo.svg" alt="">Hexcel</a>
+    <nav aria-label="メイン">
+      <a href="#features">主な機能</a>
+      <button data-demo>操作デモ</button>
+      <a href="https://github.com/hk-pG/hexcel">GitHub <svg><use href="#external"/></svg></a>
+      <a class="btn" href="#download"><svg><use href="#down"/></svg>ダウンロード</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="wrap columns">
+        <div>
+          <a class="release" href="https://github.com/hk-pG/hexcel/releases/latest">最新版 <b></b><svg><use href="#arrow"/></svg></a>
+          <h1>バイナリを、<br><span>表のように</span>編集。</h1>
+          <p>Hexcel は、固定長データのためのバイナリエディタです。<br>1バイトを1セルに表示し、文字と16進数を見比べながら<br>編集できます。</p>
+          <div class="actions">
+            <a class="btn" href="#download"><svg><use href="#down"/></svg>ダウンロード</a>
+            <button class="btn outline" data-demo><svg><use href="#play"/></svg>操作デモを見る</button>
+          </div>
+          <small>Windows <i>/</i> macOS <i>/</i> Linux 対応</small>
+        </div>
+        <figure aria-label="Hexcel のスクリーンショット">
+          <button class="screen" aria-label="画面を拡大">
+            <img src="grid.png" alt="24バイトごとに注文データを並べ、都市名を矩形選択" width="1408" height="938">
+            <img src="hex.png" alt="文字プレビューをオフにした16進数の一覧" width="1408" height="938" hidden>
+            <img src="search.png" alt="文字列 A01 の検索結果" width="1408" height="938" hidden>
+          </button>
+          <figcaption>
+            <button id="prev" aria-label="前の画面"><svg><use href="#arrow"/></svg></button>
+            <div class="dots">
+              <button aria-label="矩形選択" aria-current="true"></button>
+              <button aria-label="16進数表示"></button>
+              <button aria-label="文字列検索"></button>
+            </div>
+            <button id="next" aria-label="次の画面"><svg><use href="#arrow"/></svg></button>
+            <button id="zoom" aria-label="画面を拡大"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+    <section class="wrap block" id="features">
+      <h2><span>FEATURES</span>主な機能</h2>
+      <div class="cards">
+        <article>
+          <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="M2 9h20M2 15h20M9 9v12m6-12v12"/></svg>
+          <h3>固定長レコード表示</h3>
+          <p>レコード長をバイト単位で指定すると、各行の同じ位置に項目が揃います。元のファイルを変更せずに行幅を調整できます。</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24"><path d="M3 3h2m4 0h2m4 0h2m-14 0v2m0 4v2m0 4v2m0 0h2M17 3v2"/><rect x="8" y="8" width="13" height="13" rx="1"/><path d="M8 14h13m-7-6v13"/></svg>
+          <h3>矩形選択とコピー＆ペースト</h3>
+          <p>必要な列だけを複数行にわたって選択。タブ区切り（TSV）で、Excel などの表計算ソフトとデータをやり取りできます。</p>
+        </article>
+        <article>
+          <svg viewBox="0 0 24 24"><path d="M2 5h12M8 2v3m4 0c-1 6-5 10-10 12m3-9c1 3 4 6 7 7m0 7 5-13 5 13m-8-4h6"/></svg>
+          <h3>日本語の文字プレビュー</h3>
+          <p>MS932 と UTF-8 に対応。16進数の上に文字を表示し、日本語の項目を読みながら、文字列や16進数で検索できます。</p>
+        </article>
+      </div>
+    </section>
+    <section class="block" id="download">
+      <div class="wrap">
+        <h2><span>DOWNLOAD</span>ダウンロード</h2>
+        <div class="cards">
+          <article>
+            <h3>Windows x64</h3>
+            <p>Java ランタイム同梱。ZIP をすべて展開し、Hexcel フォルダー内の Hexcel.exe を起動します。</p>
+            <a class="btn" id="windows" href="https://github.com/hk-pG/hexcel/releases/latest"><svg><use href="#down"/></svg>Windows 版（ZIP）</a>
+          </article>
+          <article>
+            <h3>macOS・Linux・Windows</h3>
+            <p>Java 21 以降を用意し、保存先で次のコマンドを実行します。<br><code>java -jar Hexcel-&lt;version&gt;.jar</code></p>
+            <a class="btn" id="jar" href="https://github.com/hk-pG/hexcel/releases/latest"><svg><use href="#down"/></svg>Java 版（JAR）</a>
+          </article>
+        </div>
+        <a href="https://github.com/hk-pG/hexcel/releases/latest"><span>最新のリリースノート</span> <svg><use href="#external"/></svg></a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="brand" href="./"><img src="logo.svg" alt="">Hexcel</a>
+    <a href="https://github.com/hk-pG/hexcel/blob/main/README_ja.md">使い方 <svg><use href="#external"/></svg></a>
+    <a href="https://github.com/hk-pG/hexcel">GitHub <svg><use href="#external"/></svg></a>
+  </footer>
+  <dialog aria-labelledby="caption">
+    <div><strong id="caption"></strong><button aria-label="閉じる">×</button></div>
+    <video controls playsinline preload="none" src="demo.mp4" aria-label="レコード長を24に変更し、都市名を選択。文字表示を切り替えて A01 を検索する操作"></video>
+    <section class="detail"><img alt=""></section>
+  </dialog>
+</body>
+</html>
