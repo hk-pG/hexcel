@@ -2,7 +2,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>jp.hexcel</groupId>
   <artifactId>hexcel</artifactId>
-  <version>0.3.0</version>
+  <version>0.3.1</version>
   <name>Hexcel</name>
   <properties>
     <java.awt.headless>true</java.awt.headless>
