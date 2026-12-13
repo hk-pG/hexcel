@@ -1,6 +1,6 @@
 # Hexcel
 
-[日本語](README_ja.md)
+[Official website (Japanese)](https://hexcel.hukada-gogotea.workers.dev/) · [Watch the demo (16 seconds)](https://hexcel.hukada-gogotea.workers.dev/demo.mp4) · [Download and run](#download-and-run) · [日本語](README_ja.md)
 
 Hexcel is a cross-platform, pure Java desktop binary editor built with Java 21 and Swing. It uses only standard JDK libraries at runtime. It displays one byte per cell in a hexadecimal grid. Set the bytes per row to match a file's fixed-length records, or choose any supported width for inspecting raw bytes.
 
