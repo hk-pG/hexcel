@@ -26,6 +26,7 @@ final class MainWindow {
     private final DocumentTabs tabs;
     private final ViewActions viewActions;
     private final WindowSettings settings;
+    private final LayoutExportActions layoutExport;
 
     MainWindow(Container host, AppDialogs dialogs, LayoutDialogs layoutDialogs,
             GridDisplayDialogs gridDisplayDialogs, Clipboard clipboard, SaveFile saveFile, LayoutStore layouts,
@@ -43,11 +44,14 @@ final class MainWindow {
         windowDisplay = new MainWindowDisplay(host, tabs, controls, menus);
         SavedLayoutActions savedLayouts = new SavedLayoutActions(layouts, layoutDialogs, dialogs,
                 windowDisplay::reflectSavedLayout);
+        layoutExport = new LayoutExportActions(tabs, layouts, layoutDialogs, dialogs);
         files = new MainWindowFiles(tabs, dialogs, new AwtClipboardPort(clipboard), saveFile, layoutDialogs,
                 savedLayouts, settings, theme,
-                windowDisplay);
+                windowDisplay, layoutExport::isActive);
         bindActions(savedLayouts);
-        windowHost.install(controls, tabs, menus, windowDisplay, files::closeAll, files::openDropped);
+        windowHost.install(controls, tabs, menus, windowDisplay,
+                () -> !layoutExport.isActive() && files.closeAll(),
+                files::openDropped);
     }
 
     private void bindActions(SavedLayoutActions savedLayouts) {
@@ -60,7 +64,7 @@ final class MainWindow {
                 tabs.onGrid(grid -> grid.controls().deleteRecord()),
                 windowDisplay::updateActions);
         menus.addLayoutMenu(() -> savedLayouts.saveLayout(tabs.getCurrent()),
-                () -> savedLayouts.chooseAndApply(tabs.getCurrent()));
+                () -> savedLayouts.chooseAndApply(tabs.getCurrent()), layoutExport::editFields, layoutExport::export);
         menus.addViewMenu(viewActions::switchTheme, viewActions::openGridDisplay);
         MainWindowKeys.bindWindowKeys(tabs.getPane(), tabs::cycle, tabs.onGrid(HexGrid::findNext),
                 tabs.onGrid(HexGrid::findPrevious),
@@ -76,7 +80,7 @@ final class MainWindow {
 
     private void updateActions() { windowDisplay.updateActions(); }
 
-    private void closeDocument(OpenDocument doc) { files.closeDocument(doc); }
+    private void closeDocument(OpenDocument doc) { if (!layoutExport.isActive()) files.closeDocument(doc); }
 
     MainWindowFiles getFiles() { return files; }
 

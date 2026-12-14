@@ -72,7 +72,7 @@ class LayoutExportTest {
         assertEquals(new LayoutExport.Result(2, 0, 0), result);
         assertEquals("レコード番号\t先\\t頭\t後\n"
                 + "1\t[INVALID_TEXT]\tあ\n1\t41 FF 42 43 44 45 46 47 48\tE3 81 82\n"
-                + "2\tA\\^@B\\t\\r\\n\\\\\\^? \t[INVALID_TEXT]\n"
+                + "2\tA\\u0000B\\t\\r\\n\\\\\\^? \t[INVALID_TEXT]\n"
                 + "2\t41 00 42 09 0D 0A 5C 7F 20\tE3 81 42\n", output());
         assertFalse(output().contains("\0"));
         assertEquals(new LayoutExport.Result(1, 0, 0),

@@ -56,7 +56,7 @@ final class AppMenus {
         bar.add(edit);
     }
 
-    void addLayoutMenu(Runnable save, Runnable apply) {
+    void addLayoutMenu(Runnable save, Runnable apply, Runnable editFields, Runnable export) {
         JMenu layout = new JMenu("レイアウト");
         JMenuItem saveLayout = layout.add("レイアウトを保存");
         saveLayout.addActionListener(e -> save.run());
@@ -64,6 +64,13 @@ final class AppMenus {
         JMenuItem savedLayouts = layout.add("保存済みレイアウト");
         savedLayouts.addActionListener(e -> apply.run());
         documentActions.add(savedLayouts);
+        layout.addSeparator();
+        JMenuItem fields = layout.add("項目を編集…");
+        fields.addActionListener(e -> editFields.run());
+        documentActions.add(fields);
+        JMenuItem exportItem = layout.add("TSVにエクスポート…");
+        exportItem.addActionListener(e -> export.run());
+        documentActions.add(exportItem);
         bar.add(layout);
     }
 

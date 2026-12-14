@@ -2,6 +2,13 @@ package jp.hexcel.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Frame;
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.file.Path;
+import java.util.concurrent.CancellationException;
+import java.util.function.BooleanSupplier;
+import jp.hexcel.core.layout.LayoutExport;
+import jp.hexcel.core.layout.LayoutField;
 import java.util.List;
 import javax.swing.JComboBox;
 import javax.swing.DefaultComboBoxModel;
@@ -35,6 +42,24 @@ interface LayoutDialogs {
      */
     default SavedLayout chooseSavedLayout(List<SavedLayout> layouts) { return null; }
 
+    record FieldDefaults(int start, int length, String name) {
+    }
+
+    default List<LayoutField> editFields(int width, List<LayoutField> fields, FieldDefaults defaults) { return null; }
+
+    default Path chooseTsvDestination(Path suggestion) { return null; }
+
+    default Charset chooseExportCharset(Charset current) { return null; }
+
+    @FunctionalInterface
+    interface ExportTask {
+        LayoutExport.Result run(BooleanSupplier cancelled, LayoutExport.Progress progress) throws IOException;
+    }
+
+    default LayoutExport.Result runExport(ExportTask task) throws IOException { throw new CancellationException(); }
+
+    default void exportFinished(Path target, LayoutExport.Result result) {}
+
 }
 
 final class SwingLayoutDialogs implements LayoutDialogs {
@@ -42,6 +67,35 @@ final class SwingLayoutDialogs implements LayoutDialogs {
 
     SwingLayoutDialogs(Frame frame) {
         this.frame = frame;
+    }
+
+    @Override
+    public List<LayoutField> editFields(int width, List<LayoutField> fields, FieldDefaults defaults) {
+        return ExportFieldEditor.show(frame, width, fields, defaults);
+    }
+
+    @Override
+    public Charset chooseExportCharset(Charset current) {
+        return SwingLayoutExport.chooseCharset(frame, current);
+    }
+
+    @Override
+    public Path chooseTsvDestination(Path suggestion) {
+        return SwingLayoutExport.chooseDestination(frame, suggestion);
+    }
+
+    @Override
+    public LayoutExport.Result runExport(ExportTask task) throws IOException {
+        return SwingLayoutExport.run(frame, task);
+    }
+
+    @Override
+    public void exportFinished(Path target, LayoutExport.Result result) {
+        JOptionPane.showMessageDialog(frame, "出力先: " + target
+                + "\n不正な文字: " + result.invalidText()
+                + " 件 / 不正なパック十進数: " + result.invalidPacked()
+                + " 件 / 端数レコードの不足項目: " + result.truncated() + " 件",
+                "TSVエクスポート完了", JOptionPane.INFORMATION_MESSAGE);
     }
 
     @Override

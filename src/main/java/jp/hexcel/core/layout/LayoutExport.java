@@ -38,7 +38,8 @@ public final class LayoutExport {
 
     /**
      * Exports the session's logical bytes, including edits. The caller must prevent concurrent
-     * access to the session (including rendering), since its underlying file uses a mutable cache.
+     * mutations and closure until this call returns. Rendering may read the app's synchronized file
+     * source or immutable in-memory source while the session is stable.
      */
     public static Result writeSession(EditSession session, SavedLayout layout, Charset charset, Path destination,
             Collection<Path> protectedPaths, BooleanSupplier cancelled, Progress progress)
@@ -172,18 +173,20 @@ public final class LayoutExport {
             case '\t' -> out.write("\\t");
             case '\r' -> out.write("\\r");
             case '\n' -> out.write("\\n");
-            default -> {
-                if (c < 0x20 || c == 0x7F) {
-                    out.write("\\^");
-                    out.write(c ^ 0x40);
-                } else if (Character.isISOControl(c)) {
-                    out.write("\\u");
-                    out.write(HEX.toHexDigits(c));
-                } else {
-                    out.write(c);
-                }
+            default -> writeCharacter(out, c);
             }
-            }
+        }
+    }
+
+    private static void writeCharacter(Writer out, char c) throws IOException {
+        if (c == '\0' || (c >= 0x80 && Character.isISOControl(c))) {
+            out.write("\\u");
+            out.write(HEX.toHexDigits(c));
+        } else if (c < 0x20 || c == 0x7F) {
+            out.write("\\^");
+            out.write(c ^ 0x40);
+        } else {
+            out.write(c);
         }
     }
 
