@@ -49,7 +49,14 @@ interface LayoutDialogs {
 
     default Path chooseTsvDestination(Path suggestion) { return null; }
 
-    default Charset chooseExportCharset(Charset current, int width) { return null; }
+    /** One export's choices, never written back to the tab or its saved layout. */
+    record ExportOptions(Charset charset, List<LayoutField> fields) {
+        public ExportOptions {
+            fields = List.copyOf(fields);
+        }
+    }
+
+    default ExportOptions chooseExportOptions(Charset current, int width, List<LayoutField> fields) { return null; }
 
     @FunctionalInterface
     interface ExportTask {
@@ -75,8 +82,8 @@ final class SwingLayoutDialogs implements LayoutDialogs {
     }
 
     @Override
-    public Charset chooseExportCharset(Charset current, int width) {
-        return SwingLayoutExport.chooseCharset(frame, current, width);
+    public ExportOptions chooseExportOptions(Charset current, int width, List<LayoutField> fields) {
+        return SwingLayoutExport.chooseOptions(frame, current, width, fields);
     }
 
     @Override

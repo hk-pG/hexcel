@@ -97,9 +97,11 @@ class LayoutExportWidthTest {
         final List<String> messages = new ArrayList<>();
 
         @Override
-        public Charset chooseExportCharset(Charset current, int width) {
+        public ExportOptions chooseExportOptions(Charset current, int width, List<LayoutField> candidates) {
             widths.add(width);
-            return super.chooseExportCharset(current, width);
+            // Export just the two-byte field, irrespective of how many other columns are offered.
+            return super.chooseExportOptions(current, width,
+                    candidates.stream().filter(field -> field.name().equals("種別")).toList());
         }
 
         @Override

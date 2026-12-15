@@ -23,9 +23,9 @@ jobs:
         if: runner.os == 'Linux'
         run: mvn -B -Pformat formatter:validate
       - run: mvn -B test
-      - name: Exercise the TSV export progress dialog under Xvfb
+      - name: Exercise TSV export options and progress dialogs under Xvfb
         if: runner.os == 'Linux'
-        run: xvfb-run -a mvn -B -Djava.awt.headless=false -Dtest=LayoutExportAppTest,LayoutExportCancelButtonTest test
+        run: xvfb-run -a mvn -B -Djava.awt.headless=false -Dtest=LayoutExportAppTest,LayoutExportCancelButtonTest,LayoutExportOptionsTest test
       - name: Build and check the Windows app image with the JDK
         if: runner.os == 'Windows'
         shell: cmd

@@ -48,6 +48,7 @@ class LayoutExportCleanupTest {
             MainWindowFixture app = LayoutExportAppTest.app(dialogs, LayoutStore.inMemory());
             app.openPath(source);
             app.applyWidthText("1");
+            app.menuItem("項目を編集…").doClick(0);
             var export = app.menuItem("TSVにエクスポート…");
             dialogs.cancelDuringExport = true;
             export.doClick(0);

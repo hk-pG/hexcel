@@ -72,7 +72,8 @@ class LayoutExportAppTest {
             app.session().overwrite(16, (byte) 'Z');
             long revision = app.session().revision();
 
-            app.menuItem("TSVにエクスポート…").doClick(0); // Empty fields route to the field editor.
+            app.menuItem("項目を編集…").doClick(0);
+            app.menuItem("TSVにエクスポート…").doClick(0);
             assertEquals(new LayoutDialogs.FieldDefaults(3, 3, "備考"), dialogs.defaults);
             assertEquals(StandardCharsets.UTF_8, dialogs.initialCharset);
             assertEquals(source.resolveSibling("records.bin.tsv"), dialogs.suggestion);
@@ -223,9 +224,10 @@ class LayoutExportAppTest {
             return target;
         }
 
-        public Charset chooseExportCharset(Charset current, int width) {
+        @Override
+        public ExportOptions chooseExportOptions(Charset current, int width, List<LayoutField> candidates) {
             initialCharset = current;
-            return StandardCharsets.UTF_8;
+            return new ExportOptions(StandardCharsets.UTF_8, candidates);
         }
 
         public List<LayoutField> editFields(int width, List<LayoutField> current, FieldDefaults initial) {
