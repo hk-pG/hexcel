@@ -11,6 +11,8 @@ final class AppMenus {
     private final JMenuBar bar = new JMenuBar();
     private final List<JMenuItem> documentActions = new ArrayList<>();
     private final JMenuItem deleteRecordItem = new MainWindowKeys.RowShortcutMenuItem("レコードを削除");
+    private final JMenuItem editRange = new JMenuItem("選択範囲に名前を付ける・編集…");
+    private final JMenuItem removeRange = new JMenuItem("範囲名を解除…");
     private final JRadioButtonMenuItem lightTheme = new JRadioButtonMenuItem("ライト", true);
     private final JRadioButtonMenuItem darkTheme = new JRadioButtonMenuItem("ダーク");
 
@@ -56,7 +58,7 @@ final class AppMenus {
         bar.add(edit);
     }
 
-    void addLayoutMenu(Runnable save, Runnable apply, Runnable editFields, Runnable export) {
+    void addLayoutMenu(Runnable save, Runnable apply, NamedRangeActions ranges, Runnable editFields, Runnable export) {
         JMenu layout = new JMenu("レイアウト");
         JMenuItem saveLayout = layout.add("レイアウトを保存");
         saveLayout.addActionListener(e -> save.run());
@@ -65,6 +67,10 @@ final class AppMenus {
         savedLayouts.addActionListener(e -> apply.run());
         documentActions.add(savedLayouts);
         layout.addSeparator();
+        layout.add(editRange);
+        editRange.addActionListener(e -> ranges.editSelected());
+        layout.add(removeRange);
+        removeRange.addActionListener(e -> ranges.removeSelected());
         JMenuItem fields = layout.add("項目を編集…");
         fields.addActionListener(e -> editFields.run());
         documentActions.add(fields);
@@ -99,6 +105,8 @@ final class AppMenus {
         for (JMenuItem item : documentActions)
             item.setEnabled(hasDocument);
         deleteRecordItem.setEnabled(hasSelection);
+        editRange.setEnabled(hasSelection);
+        removeRange.setEnabled(hasSelection);
     }
 
     private void action(JMenu menu, String label, int key, int modifier, Runnable run, boolean needsDocument) {

@@ -20,7 +20,11 @@ class LayoutExportWidthTest {
     @TempDir
     Path dir;
 
-    private static final String EXPECTED = "レコード番号\t種別\n1\t67\n1\t36 37\n2\tGH\n2\t47 48\n";
+    private static final String EXPECTED_WIDTH_8 = "レコード番号\t未命名 (1-6)\t種別\n"
+            + "1\t\t67\n1\t30 31 32 33 34 35\t36 37\n2\t\tGH\n2\t41 42 43 44 45 46\t47 48\n";
+    private static final String EXPECTED_WIDTH_10 = "レコード番号\t未命名 (1-6)\t種別\t未命名 (9-10)\n"
+            + "1\t\t67\t\n1\t30 31 32 33 34 35\t36 37\t78 78\n"
+            + "2\t\tGH\t\n2\t41 42 43 44 45 46\t47 48\t79 79\n";
 
     private LayoutStore savedLayout() throws IOException {
         var store = new LayoutStore(dir.resolve("layouts.properties"));
@@ -55,8 +59,8 @@ class LayoutExportWidthTest {
         });
         assertEquals(List.of(10, 10), dialogs.widths);
         assertTrue(dialogs.messages.isEmpty());
-        assertEquals(EXPECTED, Files.readString(first));
-        assertEquals(EXPECTED, Files.readString(second));
+        assertEquals(EXPECTED_WIDTH_10, Files.readString(first));
+        assertEquals(EXPECTED_WIDTH_10, Files.readString(second));
     }
 
     @Test
@@ -89,7 +93,7 @@ class LayoutExportWidthTest {
         });
         assertEquals(List.of(8), dialogs.widths);
         assertEquals(2, dialogs.messages.size());
-        assertEquals(EXPECTED, Files.readString(dialogs.target));
+        assertEquals(EXPECTED_WIDTH_8, Files.readString(dialogs.target));
     }
 
     private static final class WidthDialogs extends LayoutExportAppTest.Dialogs {
@@ -97,11 +101,9 @@ class LayoutExportWidthTest {
         final List<String> messages = new ArrayList<>();
 
         @Override
-        public ExportOptions chooseExportOptions(Charset current, int width, List<LayoutField> candidates) {
+        public Charset chooseExportCharset(Charset current, int width) {
             widths.add(width);
-            // Export just the two-byte field, irrespective of how many other columns are offered.
-            return super.chooseExportOptions(current, width,
-                    candidates.stream().filter(field -> field.name().equals("種別")).toList());
+            return super.chooseExportCharset(current, width);
         }
 
         @Override

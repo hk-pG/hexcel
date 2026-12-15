@@ -64,9 +64,12 @@ final class SwingLayoutExport {
         table.registerKeyboardAction(e -> dialog.dispose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
                 JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
         ok.addActionListener(e -> {
+            if (table.isEditing() && !table.getCellEditor().stopCellEditing()) return;
+            List<LayoutField> selected = model.selected();
+            if (selected.isEmpty()) return;
             try {
                 Charset charset = Charset.forName(choices.getEditor().getItem().toString().strip());
-                pane.setValue(new ExportOptions(charset, model.selected()));
+                pane.setValue(new ExportOptions(charset, selected));
             } catch (IllegalCharsetNameException | UnsupportedCharsetException invalid) {
                 JOptionPane.showMessageDialog(dialog, "利用できる入力文字コードを指定してください。",
                         "文字コードを確認", JOptionPane.ERROR_MESSAGE);
@@ -84,7 +87,7 @@ final class SwingLayoutExport {
     private static JPanel charsetPanel(JComboBox<String> choices, int width) {
         JPanel panel = new JPanel(new BorderLayout(4, 4));
         panel.add(new JLabel("現在のレコード長（" + width + "バイト）でタブ全体を区切って出力します。"), BorderLayout.NORTH);
-        panel.add(new JLabel("確定済みの未保存編集も含みます。出力はUTF-8のTSVです。"), BorderLayout.SOUTH);
+        panel.add(new JLabel("不要な項目は今回だけ外せます。確定済みの未保存編集も含み、UTF-8で出力します。"), BorderLayout.SOUTH);
         JLabel charsetLabel = new JLabel("入力文字コード");
         charsetLabel.setLabelFor(choices);
         panel.add(charsetLabel, BorderLayout.WEST);
@@ -115,15 +118,16 @@ final class SwingLayoutExport {
         count.setLabelFor(table);
         Runnable refresh = () -> {
             int selected = model.included.cardinality();
-            count.setText("今回の出力項目：" + selected + " / " + model.getRowCount());
+            String warning = selected >= LayoutExport.EXCEL_MAX_COLUMNS ? "（Excelの列上限を超えます）" : "";
+            count.setText("今回の出力項目：" + selected + " / " + model.getRowCount() + warning);
             ok.setEnabled(selected > 0);
         };
         model.addTableModelListener(e -> refresh.run());
         refresh.run();
         JButton all = new JButton("全選択");
         JButton none = new JButton("全解除");
-        all.addActionListener(e -> model.selectAll(true));
-        none.addActionListener(e -> model.selectAll(false));
+        all.addActionListener(e -> applyBatchSelection(table, model, true));
+        none.addActionListener(e -> applyBatchSelection(table, model, false));
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 0));
         buttons.add(all);
         buttons.add(none);
@@ -133,14 +137,19 @@ final class SwingLayoutExport {
         return panel;
     }
 
+    static void applyBatchSelection(JTable table, FieldSelection model, boolean selected) {
+        if (table.isEditing()) table.getCellEditor().cancelCellEditing();
+        model.selectAll(selected);
+    }
+
     /** One checkbox per field, not per byte of a multi-byte field. */
-    private static final class FieldSelection extends AbstractTableModel {
+    static final class FieldSelection extends AbstractTableModel {
         private static final String[] COLUMNS = { "出力", "項目名", "列（1始まり）", "型" };
         private final List<LayoutField> fields;
         private final BitSet included = new BitSet();
 
         FieldSelection(List<LayoutField> fields) {
-            this.fields = fields;
+            this.fields = List.copyOf(fields);
             included.set(0, fields.size());
         }
 

@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 class LayoutExportOptionsTest {
     private static final List<LayoutField> FIELDS = List.of(
             new LayoutField("ID", 0, 1, LayoutField.Type.TEXT, 0, 0),
-            new LayoutField("列 2", 1, 1, LayoutField.Type.HEX, 0, 0),
+            new LayoutField("未命名 (2)", 1, 1, LayoutField.Type.HEX, 0, 0),
             new LayoutField("金額", 2, 2, LayoutField.Type.PACKED, 3, 2));
 
     @Test
@@ -44,7 +44,9 @@ class LayoutExportOptionsTest {
             assertTrue(components(dialog).anyMatch(c -> c instanceof JLabel l && l.getText().contains("4バイト")));
             for (int row = 0; row < FIELDS.size(); row++)
                 assertEquals(true, table.getValueAt(row, 0));
+            assertTrue(table.editCellAt(0, 0));
             button(dialog, "全解除").doClick(0);
+            assertFalse(table.isEditing());
             assertFalse(next.isEnabled());
             next.doClick(0);
             assertTrue(dialog.isShowing());

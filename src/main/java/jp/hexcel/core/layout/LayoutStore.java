@@ -1,9 +1,11 @@
 package jp.hexcel.core.layout;
 
 import java.io.IOException;
+import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -14,15 +16,17 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import jp.hexcel.core.layout.LayoutPropertiesReader.Stored;
 
 /**
  * Reads and writes saved layouts. Kept separate from the grid; the storage location is injectable.
  * <p>
  * On disk the settings file is a UTF-8 {@link Properties} file with a format version
- * (v1 and v2 are readable; new writes use v2). Each layout {@code N} stores {@code layout.N.key} (file name only),
- * {@code layout.N.width}, and {@code layout.N.name.<column>=text} entries for zero-based column
- * positions. V2 also stores ordered export field definitions. {@code layout.count} gives the number of layouts. Unicode names round-trip. No file
- * content, absolute path, charset, or search condition is stored.
+ * (v1, v2 and v3 are readable; new writes use v3). An explicit save backs up legacy settings
+ * before replacing them. Layouts retain the file name key, record width, zero-based
+ * {@code layout.N.name.<column>} hints, and explicit ranges in {@code layout.N.range.*}.
+ * V2 export fields migrate directly; hints never imply a type or byte range. No file content,
+ * absolute path, charset, or search condition is stored.
  * <p>
  * {@link #load()} never throws: an unreadable file, unsupported version, or invalid entry is
  * reported as a problem and otherwise valid entries still load. {@link #saveLayout(SavedLayout)}
@@ -33,7 +37,7 @@ import java.util.Properties;
 public class LayoutStore {
 
     /** On-disk format version this build reads and writes. */
-    public static final int FORMAT_VERSION = 2;
+    public static final int FORMAT_VERSION = 3;
 
     /** Default per-user settings location. */
     public static final String SETTINGS_DIRECTORY = ".hexcel";
@@ -77,13 +81,17 @@ public class LayoutStore {
 
     /** Reads everything currently stored; never throws. */
     public synchronized LayoutLoad load() {
-        if (migrationProblem != null) return new LayoutLoad(List.of(), List.of(migrationProblem));
         if (memory != null) return new LayoutLoad(List.copyOf(memory), List.of());
+        return readDisk().load();
+    }
+
+    private Stored readDisk() {
+        if (migrationProblem != null) return Stored.error(migrationProblem);
         try {
             return LayoutPropertiesReader.read(file);
         } catch (RuntimeException e) {
             // Never let a corrupt or inaccessible store break opening a file.
-            return new LayoutLoad(List.of(), List.of("レイアウト設定を読み込めません: " + file + " (" + e + ")"));
+            return Stored.error("レイアウト設定を読み込めません: " + file + " (" + e + ")");
         }
     }
 
@@ -117,7 +125,8 @@ public class LayoutStore {
             memory.sort(Comparator.comparing(SavedLayout::key));
             return;
         }
-        LayoutLoad current = load();
+        Stored stored = readDisk();
+        LayoutLoad current = stored.load();
         if (!current.problems().isEmpty()) {
             throw new IOException("既存のレイアウト設定を読み込めないため保存しません: "
                     + String.join("; ", current.problems()));
@@ -126,12 +135,12 @@ public class LayoutStore {
         merged.removeIf(l -> l.key().equals(layout.key()));
         merged.add(layout);
         merged.sort(Comparator.comparing(SavedLayout::key));
-        writeAtomic(merged);
+        writeAtomic(merged, stored.version());
     }
 
     // ---- writing ----
 
-    private void writeAtomic(List<SavedLayout> layouts) throws IOException {
+    private void writeAtomic(List<SavedLayout> layouts, int previousVersion) throws IOException {
         Path target = file.toAbsolutePath();
         Path directory = target.getParent();
         if (directory == null) throw new IOException("保存先のディレクトリがありません: " + target);
@@ -140,6 +149,7 @@ public class LayoutStore {
         boolean moved = false;
         try {
             writeTemp(temp, layouts);
+            if (previousVersion == 1 || previousVersion == 2) backupLegacy(target, previousVersion);
             replace(temp, target);
             moved = true;
         } finally {
@@ -149,6 +159,23 @@ public class LayoutStore {
                 } catch (IOException ignored) {
                     /* existing settings untouched */ }
             }
+        }
+    }
+
+    /** Never overwrite an earlier backup. A failed copy prevents replacement of the source file. */
+    private static void backupLegacy(Path target, int version) throws IOException {
+        String prefix = target.getFileName() + ".v" + version + "-";
+        Path backup = Files.createTempFile(target.getParent(), prefix, ".bak");
+        try (FileChannel channel = FileChannel.open(backup, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+            Files.copy(target, Channels.newOutputStream(channel));
+            channel.force(true);
+        } catch (IOException | RuntimeException failure) {
+            try {
+                Files.deleteIfExists(backup);
+            } catch (IOException | SecurityException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
     }
 

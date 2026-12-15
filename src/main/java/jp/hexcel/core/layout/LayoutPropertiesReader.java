@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,39 +26,40 @@ final class LayoutPropertiesReader {
 
     private LayoutPropertiesReader() {}
 
-    static LayoutLoad read(Path file) {
-        List<String> problems = new ArrayList<>();
-        boolean exists;
-        try {
-            exists = Files.exists(file);
-        } catch (SecurityException e) {
-            return new LayoutLoad(List.of(), List.of("レイアウト設定にアクセスできません: " + file + " (" + e + ")"));
+    /** Keep the version with the decoded snapshot so only an explicit upgrade needs a backup. */
+    record Stored(int version, LayoutLoad load) {
+        static Stored error(String problem) {
+            return new Stored(0, new LayoutLoad(List.of(), List.of(problem)));
         }
-        if (!exists) return LayoutLoad.empty();
+    }
+
+    static Stored read(Path file) {
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return new Stored(0, LayoutLoad.empty());
 
         Properties props = new Properties();
         try (Reader in = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             props.load(in);
         } catch (IOException e) {
-            return new LayoutLoad(List.of(), List.of("レイアウト設定を読み込めません: " + file + " (" + e + ")"));
+            return Stored.error("レイアウト設定を読み込めません: " + file + " (" + e + ")");
         } catch (IllegalArgumentException e) {
-            return new LayoutLoad(List.of(), List.of("レイアウト設定の形式が壊れています: " + file + " (" + e + ")"));
+            return Stored.error("レイアウト設定の形式が壊れています: " + file + " (" + e + ")");
         } catch (SecurityException e) {
-            return new LayoutLoad(List.of(), List.of("レイアウト設定にアクセスできません: " + file + " (" + e + ")"));
+            return Stored.error("レイアウト設定にアクセスできません: " + file + " (" + e + ")");
         }
-        return parseProperties(props, file, problems);
+        return parseProperties(props, file);
     }
 
-    private static LayoutLoad parseProperties(Properties props, Path file, List<String> problems) {
+    private static Stored parseProperties(Properties props, Path file) {
         int version;
         try {
             version = readVersion(props, file);
         } catch (IllegalArgumentException e) {
-            return new LayoutLoad(List.of(), List.of(e.getMessage()));
+            return Stored.error(e.getMessage());
         }
+        List<String> problems = new ArrayList<>();
         int count = readCount(props, file, problems);
-        if (count < 0) return new LayoutLoad(List.of(), problems);
-        return readEntries(props, count, version, problems);
+        if (count < 0) return new Stored(version, new LayoutLoad(List.of(), problems));
+        return new Stored(version, readEntries(props, count, version, problems));
     }
 
     private static int readVersion(Properties props, Path file) {
@@ -71,9 +73,9 @@ final class LayoutPropertiesReader {
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("レイアウト設定の形式バージョンが不正です: " + version, e);
         }
-        if (format != 1 && format != LayoutStore.FORMAT_VERSION) {
+        if (format != 1 && format != 2 && format != LayoutStore.FORMAT_VERSION) {
             throw new IllegalArgumentException("未対応のレイアウト形式バージョンです: " + format
-                    + "（対応は 1 と " + LayoutStore.FORMAT_VERSION + "）");
+                    + "（対応は 1、2、" + LayoutStore.FORMAT_VERSION + "）");
         }
         return format;
     }

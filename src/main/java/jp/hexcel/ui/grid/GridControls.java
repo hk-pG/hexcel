@@ -1,6 +1,10 @@
 package jp.hexcel.ui.grid;
 
 import jp.hexcel.core.edit.PasteResult;
+import jp.hexcel.core.layout.LayoutField;
+import java.util.List;
+import java.util.function.IntConsumer;
+import javax.swing.KeyStroke;
 
 import java.util.Map;
 import java.util.SortedMap;
@@ -19,6 +23,8 @@ public final class GridControls {
     private final GridColumnNames columnNames;
     private final GridColumnHeader columnHeader;
     private final JComponent rowHeader;
+    private Runnable rangeChange = () -> {
+    };
 
     GridControls(GridEdits edits, GridGeometry geometry, GridInput input, GridNavigation navigation,
             GridSearch search, GridViewState viewState, GridColumnNames columnNames, GridColumnHeader columnHeader,
@@ -73,6 +79,24 @@ public final class GridControls {
     public void setColumnLayout(int width, Map<Integer, String> names) { columnNames.applyLayout(width, names); }
 
     public SortedMap<Integer, String> getColumnNamesSnapshot() { return columnNames.snapshot(); }
+
+    /** Publish an already validated layout without copying its names into old one-byte hints. */
+    public void setNamedRanges(List<LayoutField> fields) {
+        columnNames.setNamedRanges(fields);
+        rangeChange.run();
+    }
+
+    public void setRangeChangeListener(Runnable listener) { rangeChange = listener; }
+
+    public String getSelectedRangeText() { return columnNames.selectedNames(); }
+
+    public void setRangeEditor(IntConsumer edit) {
+        columnHeader.setRangeEditor(edit);
+        GridEventWiring.bind(columnHeader.getTable(), KeyStroke.getKeyStroke("shift F10"), "edit-named-range", () -> {
+            if (!navigation.hasLogicalSelection()) return;
+            edit.accept(Math.toIntExact(navigation.selection().columns().first()));
+        });
+    }
 
     public void setColumnNamePrompter(BiFunction<Integer, String, String> prompter) {
         columnHeader.setColumnNamePrompter(prompter == null ? null : prompter::apply);

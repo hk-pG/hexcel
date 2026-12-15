@@ -1,14 +1,15 @@
 package jp.hexcel.ui;
 
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Collections;
 import java.util.concurrent.CancellationException;
 import jp.hexcel.core.layout.LayoutExport;
-import jp.hexcel.core.layout.LayoutExportDefaults;
 import jp.hexcel.core.layout.LayoutField;
 import jp.hexcel.core.layout.LayoutStore;
 import jp.hexcel.core.layout.SavedLayout;
@@ -33,16 +34,21 @@ final class LayoutExportActions {
 
     void editFields() {
         OpenDocument doc = tabs.getCurrent();
-        if (doc == null || active) return;
+        if (doc != null && !active) editFields(doc);
+    }
+
+    private boolean editFields(OpenDocument doc) {
         var controls = doc.grid.controls();
         var columns = doc.grid.getLayoutFieldColumns();
         int start = columns == null ? 0 : columns.start();
         int length = columns == null ? 1 : columns.length();
         String name = controls.getColumnNamesSnapshot().getOrDefault(start, "");
         int width = doc.grid.getColumnCount();
-        List<LayoutField> fields = layoutDialogs.editFields(width, doc.fields,
+        List<LayoutField> fields = layoutDialogs.editFields(width, doc.fields(),
                 new LayoutDialogs.FieldDefaults(start, length, name));
-        if (fields != null) doc.fields = LayoutField.validate(width, fields);
+        if (fields == null) return false;
+        doc.setFields(fields);
+        return true;
     }
 
     void export() {
@@ -51,19 +57,19 @@ final class LayoutExportActions {
         active = true;
         try {
             var controls = doc.grid.controls();
-            // Resolve defaults for this run only. The tab keeps just the user's explicit fields.
-            SavedLayout current = new SavedLayout(doc.name, doc.grid.getColumnCount(),
-                    controls.getColumnNamesSnapshot(), doc.fields);
-            var options = layoutDialogs.chooseExportOptions(doc.grid.charset(), current.width(),
-                    LayoutExportDefaults.fields(current));
+            int width = doc.grid.getColumnCount();
+            // Project the active layout without changing its ranges or legacy headings.
+            List<LayoutField> candidates = LayoutExport.candidateFields(width, doc.fields());
+            var options = layoutDialogs.chooseExportOptions(doc.grid.charset(), width, candidates);
             if (options == null || options.fields().isEmpty()) return;
-            SavedLayout layout = new SavedLayout(current.key(), current.width(), current.names(), options.fields());
+            SavedLayout layout = new SavedLayout(doc.name, width, Collections.emptySortedMap(), options.fields());
+            Charset charset = options.charset();
             Output output = chooseOutput(doc);
             if (output == null) return;
             controls.cancelInput();
             LayoutExport.Result result = layoutDialogs.runExport((cancelled, progress) -> LayoutExport
-                    .writeSession(doc.session, layout, options.charset(), output.target(), output.protectedPaths(),
-                            cancelled, progress));
+                    .writeSession(doc.session, layout, charset, output.target(), output.protectedPaths(), cancelled,
+                            progress));
             layoutDialogs.exportFinished(output.target(), result);
         } catch (IOException | RuntimeException failure) {
             reportFailure(failure);

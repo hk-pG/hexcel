@@ -25,12 +25,6 @@ interface LayoutDialogs {
     LayoutDialogs NONE = new LayoutDialogs() {
     };
 
-    /**
-     * Column-name editing. {@code column} is the one-based column number shown in the header.
-     * Returns null when the user cancels, "" to clear back to the default number, else the new name.
-     */
-    default String editColumnName(int column, String current) { return null; }
-
     /** Confirm re-saving a layout under an already-used key. */
     default boolean confirmLayoutOverwrite(String key) {
         return true;
@@ -45,18 +39,33 @@ interface LayoutDialogs {
     record FieldDefaults(int start, int length, String name) {
     }
 
+    /** Edit one new or existing item. Other fields must remain untouched. */
+    default LayoutField editRange(int width, LayoutField current, FieldDefaults defaults, List<LayoutField> others) {
+        return null;
+    }
+
+    default boolean confirmRemoveRange(LayoutField current) { return false; }
+
     default List<LayoutField> editFields(int width, List<LayoutField> fields, FieldDefaults defaults) { return null; }
 
     default Path chooseTsvDestination(Path suggestion) { return null; }
 
-    /** One export's choices, never written back to the tab or its saved layout. */
+    default Charset chooseExportCharset(Charset current, int width) { return null; }
+
     record ExportOptions(Charset charset, List<LayoutField> fields) {
         public ExportOptions {
             fields = List.copyOf(fields);
         }
     }
 
-    default ExportOptions chooseExportOptions(Charset current, int width, List<LayoutField> fields) { return null; }
+    default List<LayoutField> chooseExportFields(List<LayoutField> candidates) { return candidates; }
+
+    default ExportOptions chooseExportOptions(Charset current, int width, List<LayoutField> candidates) {
+        List<LayoutField> fields = chooseExportFields(candidates);
+        if (fields == null || fields.isEmpty()) return null;
+        Charset charset = chooseExportCharset(current, width);
+        return charset == null ? null : new ExportOptions(charset, fields);
+    }
 
     @FunctionalInterface
     interface ExportTask {
@@ -82,8 +91,8 @@ final class SwingLayoutDialogs implements LayoutDialogs {
     }
 
     @Override
-    public ExportOptions chooseExportOptions(Charset current, int width, List<LayoutField> fields) {
-        return SwingLayoutExport.chooseOptions(frame, current, width, fields);
+    public ExportOptions chooseExportOptions(Charset current, int width, List<LayoutField> candidates) {
+        return SwingLayoutExport.chooseOptions(frame, current, width, candidates);
     }
 
     @Override
@@ -106,11 +115,17 @@ final class SwingLayoutDialogs implements LayoutDialogs {
     }
 
     @Override
-    public String editColumnName(int column, String current) {
-        Object result = JOptionPane.showInputDialog(frame,
-                "列 " + column + " の名前を入力してください。\n空欄にすると既定の列番号に戻ります。",
-                "列名を編集", JOptionPane.PLAIN_MESSAGE, null, null, current);
-        return result == null ? null : result.toString();
+    public LayoutField editRange(int width, LayoutField current, FieldDefaults defaults, List<LayoutField> others) {
+        return ExportFieldEditor.editOne(frame, width, current, defaults, others);
+    }
+
+    @Override
+    public boolean confirmRemoveRange(LayoutField current) {
+        String range = (current.start() + 1) + "～" + (current.start() + current.length()) + "列";
+        return JOptionPane.showConfirmDialog(frame,
+                "「" + current.name() + "」（" + range + "）の定義を解除しますか？\n"
+                        + "データは削除されません。その範囲はTSV出力時に未命名のHexとして扱われます。",
+                "範囲名の解除", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.OK_OPTION;
     }
 
     @Override

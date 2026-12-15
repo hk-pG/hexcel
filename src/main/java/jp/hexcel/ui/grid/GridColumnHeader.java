@@ -3,6 +3,9 @@ package jp.hexcel.ui.grid;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Graphics;
+import java.util.function.IntConsumer;
+import javax.swing.JViewport;
+import jp.hexcel.core.layout.LayoutField;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import javax.swing.JMenuItem;
@@ -19,10 +22,17 @@ final class GridColumnHeader extends JTableHeader {
     private ColumnNamePrompter columnNamePrompter = (column, current) -> null;
     private JPopupMenu headerMenu;
     private int headerPopupColumn = -1;
+    private final JMenuItem editName = new JMenuItem("列名を編集");
+    private IntConsumer editRange;
 
     GridColumnHeader(TableColumnModel columnModel, Access access) {
         super(columnModel);
         this.access = access;
+        // Range text follows the visible part of a span. Do not reuse stale label pixels on scroll.
+        addHierarchyListener(e -> {
+            if (getParent() instanceof JViewport viewport)
+                viewport.setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
+        });
     }
 
     interface Access {
@@ -31,6 +41,8 @@ final class GridColumnHeader extends JTableHeader {
         GridPalette palette();
 
         String columnName(int column);
+
+        GridNamedRanges ranges();
 
         boolean canEditName(int column);
 
@@ -44,8 +56,17 @@ final class GridColumnHeader extends JTableHeader {
         return new Dimension(getColumnModel().getTotalColumnWidth(), metrics.headerHeight());
     }
 
+    void setRangeEditor(IntConsumer action) {
+        editRange = action;
+        editName.setText("範囲名を編集…");
+    }
+
     void editColumnNameAt(int column) {
         if (!access.canEditName(column)) return;
+        if (editRange != null) {
+            editRange.accept(column);
+            return;
+        }
         String next = columnNamePrompter.prompt(column, access.columnName(column));
         if (next != null) access.setColumnName(column, next);
     }
@@ -70,7 +91,6 @@ final class GridColumnHeader extends JTableHeader {
         setDefaultRenderer(new HeaderRenderer());
         JPopupMenu menu = new JPopupMenu();
         headerMenu = menu;
-        JMenuItem editName = new JMenuItem("列名を編集");
         editName.addActionListener(e -> editColumnNameAt(headerPopupColumn));
         menu.add(editName);
         MouseAdapter trigger = new MouseAdapter() {
@@ -91,6 +111,13 @@ final class GridColumnHeader extends JTableHeader {
         addMouseListener(trigger);
     }
 
+    @Override
+    protected void paintComponent(Graphics graphics) {
+        super.paintComponent(graphics);
+        if (access.ranges().visible(getColumnModel().getColumnCount()))
+            GridRangeBand.paint(this, graphics, access);
+    }
+
     /** Paints fixed baselines with the same theme font used to size the whole header. */
     private final class HeaderRenderer extends DefaultTableCellRenderer {
         private String number;
@@ -106,8 +133,10 @@ final class GridColumnHeader extends JTableHeader {
                     : GridColumnHeader.this.getBackground());
             setForeground(palette == GridPalette.LIGHT ? table.getForeground()
                     : GridColumnHeader.this.getForeground());
-            String columnName = access.columnName(column);
-            String headerText = GridColumnNames.headerText(column, columnName);
+            LayoutField field = access.ranges().at(column);
+            String columnName = field == null ? access.columnName(column) : "";
+            String headerText = GridColumnNames.headerText(column,
+                    field == null ? columnName : GridNamedRanges.description(field));
             setToolTipText(headerText);
             setFont(metrics.headingFont());
             setBorder(null);

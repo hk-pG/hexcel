@@ -14,7 +14,7 @@ Hexcel is a cross-platform, pure Java desktop binary editor built with Java 21 a
 - **Search and navigation.** Search for hex bytes or encoded text within each row, highlight matches, and move between files in tabs. Virtual scrolling supports large files without loading all bytes into memory.
 - **Open by drag and drop.** Drop local files from Finder or Explorer onto the grid, tab area, or the empty workspace. Files open in the order supplied by the OS, existing files reuse their tab, and folders or unreadable items are skipped with a single summary. Non-file drops are ignored.
 - **Save and Save As.** The editor writes to a temporary file in the destination directory before attempting an atomic replacement. When atomic replacement is unavailable, it preserves the original and offers Save As.
-- **Named columns and saved layouts.** Name any byte column per tab and persist the record length plus column names as a per-user layout keyed by file name, then reapply it. See [Layouts](#layouts-column-names-and-record-length).
+- **Named ranges and saved layouts.** Label a run of bytes once for every record, then save the layout to use it again. See [Layouts](#layouts-named-ranges-and-record-length).
 
 ## Download and run
 
@@ -41,9 +41,9 @@ Close Hexcel before rebuilding so the script can replace the existing image.
 
 ## Export fixed-width fields to TSV
 
-1. Open a file and apply a saved layout, or set the current tab's record width. No field definitions are required. Each named column defaults to one byte of text; each unnamed column defaults to one byte of hex with a blank value above it.
-2. **Optional:** Use **レイアウト → 項目を編集…** (Layout → Edit fields) for multi-byte text, packed decimal, or hex-only ranges. Set the name, one-based start column, length in bytes, and type. Set digits and scale for packed decimal. A selected range can seed a field. Explicit fields replace the defaults for the bytes they cover. Use **レイアウトを保存** (Save layout) to reuse them.
-3. Choose **レイアウト → TSVにエクスポート…** (Layout → Export to TSV). Check the input encoding (defaults to the current tab), uncheck any fields to omit, and choose a destination. All fields start checked on every export. These choices do not change the layout. The UTF-8 output includes committed, unsaved edits across the tab without changing the source or Undo/Redo.
+1. Open a file and apply a saved layout, or set the current tab's record width.
+2. Choose **レイアウト → TSVにエクスポート…** (Layout → Export to TSV). Saved names and types are reused, and each contiguous unnamed range is one hex-only column. No separate export fields are required.
+3. Confirm the input encoding (defaults to the current tab), uncheck any columns you don't need for this export, and choose a destination. The UTF-8 output includes committed, unsaved edits in the whole tab without changing the source or Undo/Redo.
 4. In Excel, use **Data → From Text/CSV**, select UTF-8 and Tab, and import every column as text. In ONLYOFFICE, also use Tab and text columns. Turn off type inference to preserve leading/trailing zeros and keep text from being treated as a formula.
 
 Each record occupies two rows: decoded values above the corresponding raw bytes. The completion dialog counts invalid text, invalid packed values, and truncated fields. See the [demo fixture and expected results](docs/layout-tsv-export.md#試用と受け入れ確認).
@@ -55,7 +55,7 @@ Choose **View → Theme → Light / Dark** (`表示 → テーマ → ライト 
 
 If switching fails while Hexcel is running, it tries to restore the previous theme, sets the menu selection back to that theme, and reports the error. The saved choice is kept. If saving fails after a successful switch, the new theme stays active and Hexcel warns that it could not save the choice for the next launch.
 
-Switching preserves the logical caret, rectangular selection, and first visible cell in each tab, with the offset within that cell clamped to the new size. A hidden tab can finish restoring its scroll position when shown. The switch also preserves committed edits, undo/redo, searches, column names, and an explicitly chosen data-cell font. An unfinished hex digit or IME composition follows the existing focus-loss cancellation rule. Window frames, native Open / Save As dialogs, and IME candidate windows follow the OS and JDK. Theme selection is manual and stored separately from saved layouts. See [Grid display](#grid-display) for font and height settings.
+Switching preserves the logical caret, rectangular selection, and first visible cell in each tab, with the offset within that cell clamped to the new size. A hidden tab can finish restoring its scroll position when shown. The switch also preserves committed edits, undo/redo, searches, named ranges, and an explicitly chosen data-cell font. An unfinished hex digit or IME composition follows the existing focus-loss cancellation rule. Window frames, native Open / Save As dialogs, and IME candidate windows follow the OS and JDK. Theme selection is manual and stored separately from saved layouts. See [Grid display](#grid-display) for font and height settings.
 
 ## Grid display
 
@@ -91,7 +91,7 @@ For offline builds, first run `mvn package` on a connected machine or provision 
 The current UI uses Japanese labels. Use **File → Open** (`ファイル → 開く…`), set **Bytes per row** (`レコード長（バイト）`), and press Enter. Select a cell and type two hex digits. With **Character preview** (`文字プレビュー`) enabled, click the upper half of a cell to edit text or the lower half to enter hex. When the grid has input focus, a thin frame marks which half of the current cell will receive input — top half for text, bottom half for hex — and follows key movement, scrolling, focus, and rectangular selection; it is hidden for empty padding cells and when character preview is off.
 
 
-Row numbers are shown at the left of the grid. The status bar shows the cursor's row, column, and zero-based hex offset, along with the selection and file sizes in bytes. A named column shows its number and name on separate lines. Hover over its header to read the full name.
+Row numbers are shown at the left of the grid. The status bar shows the cursor's row, column, and zero-based hex offset, along with the selection and file sizes in bytes. Select a byte in a named range to read and copy the full name below the grid.
 
 | Action | Shortcut |
 | --- | --- |
@@ -104,7 +104,7 @@ Row numbers are shown at the left of the grid. The status bar shows the cursor's
 | Next / previous match | F3 / Shift+F3 |
 | Next / previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
 
-Row shortcuts defer to text input while a text field (including search or a column-name editor) has focus. On macOS, both Control and Command work for row operations.
+Row shortcuts defer to text input while a text field (including search or a field editor) has focus. On macOS, both Control and Command work for row operations.
 
 Set spreadsheet cells to text format before pasting copied hex values so leading zeros such as `01` stay intact.
 
@@ -112,46 +112,53 @@ Set spreadsheet cells to text format before pasting copied hex values so leading
 
 Use **Edit → Delete record** (`編集 → レコードを削除`) to remove whole records (rows) at the current bytes-per-row. A single selected cell removes its row; a rectangular selection removes every row from its top edge to its bottom edge, regardless of which columns are selected. A short final row removes only its existing bytes, and deleting every row empties the file. Any uncommitted hex digit or IME composition is cancelled first, and there is no confirmation dialog. The rectangle selection is cleared; afterwards the caret moves to the first column of the original first removed row if a following record remains, otherwise to the first column of the last remaining row, or selection is cleared when the file becomes empty. Deleting is one undo step; Undo restores the original bytes at the original position, Redo deletes the same byte range again. Bytes that only shift are not marked changed. The menu item is disabled when the file is empty or no cell or logical row is selected.
 
-## Layouts (column names and record length)
+## Layouts (named ranges and record length)
 
-A **layout** is view-only: it never changes the file's bytes, the unsaved mark, or the undo/redo
-history, and it is saved independently of saving the data file.
+**Name a range.** Open [the sample file](samples/layout-export.bin), set the record width
+to 8, then select columns 4 through 6 in the grid.
+Choose **レイアウト → 選択範囲に名前を付ける・編集…**, enter `備考` and confirm. This defines
+one field starting at column 4 and spanning 3 bytes in every record of the current tab.
+Columns start at 1. You can name a single byte, leave gaps or repeat a name, but ranges
+must stay within the record and cannot overlap. If a range no longer fits after you
+shrink the record width, widen it again or edit the range before saving the layout.
 
-**Name a column.** Right-click a column header (`列見出し`) and choose **列名を編集**. The name is
-attached to that one-byte column position inside every record, so in width 80 the 5th column's name
-applies to the 5th column of every row. If at least one named column is within the current record
-length, the whole header has space for two lines. The one-based number appears on top, with the
-name below it for named columns. With no names in range, the header has one line of numbers. Names
-may repeat across columns and can contain Unicode (e.g. Japanese). Long names are truncated in the
-header, and the tooltip shows the full number and name. Cell width stays the same. Clearing the
-name (empty input) leaves only the number in that column. Names are per tab. When you shrink the
-record length, names on columns that remain in range stay at the same position. Names that fall out
-of range are kept in the tab and reappear when you widen again. Only names inside the saved width
-are written to settings.
+**Read the full name.** The header spans the range without widening the byte cells.
+Select any byte in it, even by moving with the arrow keys. **選択項目** below the grid shows the full
+name, column span and byte count. There is no need to hover. You can select and copy
+the name there, even if the header displays only a marker (◆).
+
+**Edit or remove.** Select a byte inside the range and use the same command to rename
+or resize it. You can also right-click the header and choose **範囲名を編集…**.
+**範囲名を解除…** removes the field definition, not the bytes.
+**項目を編集…** lists all fields, including their [TSV types](#export-fixed-width-fields-to-tsv).
+Layout changes leave the file, its unsaved mark and its undo/redo history intact.
 
 **Save a layout.** **レイアウト → レイアウトを保存** stores the current file name (no directory,
-case-sensitive, extension included), the record length, and per-column-position names in a per-user
-settings file. Nothing else is stored: no file content, absolute path, character encoding, or search
-condition. This is separate from **上書き保存 / 別名保存** for the data file. A tab with no file name
-can only save a layout once its file name is known. Saving under an
-already-used key asks to confirm overwriting. Saving data under a different name (Save As) does not
-duplicate or re-point a layout; run **レイアウトを保存** again to associate the new name. Settings
-live in `~/.hexcel/layouts.properties` (a versioned properties file; temp + atomic
-replace; an unreadable or invalid store is reported and the file still opens with current settings;
-a failed write keeps existing settings).
+case-sensitive, extension included), the record length, named ranges, field types and any legacy
+column hints. No file content, absolute path, character encoding or search condition is stored.
+This is separate from **上書き保存 / 別名保存** for the data file. A tab needs a file name
+before you can save its layout. Hexcel asks before replacing an existing layout.
+Saving data under a different name (Save As) does not copy or rename a layout.
+Run **レイアウトを保存** again to associate the new name. Hexcel stores layouts in
+`~/.hexcel/layouts.properties`. A failed write leaves the old settings intact.
 
 **Automatic reapply.** Opening a **new** tab whose file name exactly matches a saved key applies the
-saved record length and column names in preference to the default or previous-tab record length.
+saved record length and ranges in preference to the default or previous-tab record length.
 The same decision is used by **開く…**, a startup path argument, and drag-and-drop. `orders.bin` in
 any folder matches; `Orders.bin` or `orders.dat` do not. Re-selecting an already-open tab keeps that
 tab's working settings.
 
 **Apply a saved layout.** **レイアウト → 保存済みレイアウト** opens a searchable pull-down; filter
-by part of the saved file name (case-insensitive). Choosing one switches the record length and column
-names together on the current tab, even if the current file name differs, while preserving the
+by part of the saved file name (case-insensitive). Choosing one switches the record length and named
+ranges together on the current tab, even if the current file name differs, while preserving the
 selected logical byte when possible. Applying alone does not change saved settings or automatic
 reapply binding.
 
+**Older layouts.** A column label in v1 or v2 marks a position only. Hexcel never infers a
+length from it or the next label. Select the actual bytes to define a range. Fields in v2
+already have explicit lengths and keep their names, positions, types, digits and scale.
+Opening or applying a layout does not rewrite it. The first explicit layout save backs up
+the old settings file in the same directory and writes the layouts in v3 format.
 
 ## Sample files
 

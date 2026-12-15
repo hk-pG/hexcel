@@ -13,6 +13,8 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -42,6 +44,28 @@ public final class LayoutExport {
     }
 
     private LayoutExport() {}
+
+    /** For UI compatibility warnings only; TSV itself does not impose this limit. */
+    public static final int EXCEL_MAX_COLUMNS = 16_384;
+
+    /** Creates an export-only field for each contiguous gap in a snapshot of the active layout. */
+    public static List<LayoutField> candidateFields(int width, List<LayoutField> fields) {
+        List<LayoutField> candidates = new ArrayList<>();
+        int next = 0;
+        for (LayoutField field : LayoutField.validateRanges(width, fields)) {
+            appendGap(candidates, next, field.start());
+            candidates.add(field);
+            next = field.start() + field.length();
+        }
+        appendGap(candidates, next, width);
+        return List.copyOf(candidates);
+    }
+
+    private static void appendGap(List<LayoutField> fields, int start, int end) {
+        if (start >= end) return;
+        String range = start + 1 == end ? Integer.toString(end) : (start + 1) + "-" + end;
+        fields.add(new LayoutField("未命名 (" + range + ")", start, end - start, LayoutField.Type.HEX, 0, 0));
+    }
 
     /**
      * Exports the session's logical bytes, including edits. The caller must prevent concurrent
@@ -140,12 +164,7 @@ public final class LayoutExport {
 
     private static Result serialize(Writer out, ByteSource source, SavedLayout layout, Charset charset,
             BooleanSupplier cancelled, Progress progress) throws IOException {
-        out.write(LayoutField.RECORD_HEADER);
-        for (LayoutField field : layout.fields()) {
-            out.write('\t');
-            writeEscaped(out, field.name());
-        }
-        out.write('\n');
+        writeHeader(out, layout.fields());
 
         WrapLayout wrap = new WrapLayout(layout.width());
         byte[] record = new byte[wrap.width()];
@@ -168,6 +187,29 @@ public final class LayoutExport {
         return records.result();
     }
 
+    /** Keep the grid labels intact. Generated suffixes must not steal a later literal heading. */
+    private static void writeHeader(Writer out, List<LayoutField> fields) throws IOException {
+        var reserved = new HashSet<String>();
+        fields.forEach(field -> reserved.add(field.name()));
+        var nextSuffix = new HashMap<String, Integer>();
+        nextSuffix.put(LayoutField.RECORD_HEADER, 2);
+        out.write(LayoutField.RECORD_HEADER);
+        for (LayoutField field : fields) {
+            String label = field.name();
+            Integer suffix = nextSuffix.putIfAbsent(label, 2);
+            String heading = label;
+            if (suffix != null) {
+                do {
+                    heading = label + " (" + suffix++ + ")";
+                } while (!reserved.add(heading));
+                nextSuffix.put(label, suffix);
+            }
+            out.write('\t');
+            writeEscaped(out, heading);
+        }
+        out.write('\n');
+    }
+
     private static void checkCancelled(BooleanSupplier cancelled) {
         if (cancelled.getAsBoolean() || Thread.currentThread().isInterrupted()) throw new CancellationException();
     }
@@ -175,6 +217,11 @@ public final class LayoutExport {
     private static void writeEscaped(Writer out, String value) throws IOException {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
+            // Quoted TSV importers would treat a literal opening quote as cell syntax.
+            if (i == 0 && c == '"') {
+                out.write("\\u0022");
+                continue;
+            }
             switch (c) {
             case '\\' -> out.write("\\\\");
             case '\t' -> out.write("\\t");

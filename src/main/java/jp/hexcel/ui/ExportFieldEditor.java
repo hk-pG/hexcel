@@ -45,7 +45,7 @@ final class ExportFieldEditor {
             remove.setEnabled(edit.isEnabled());
         });
         add.addActionListener(e -> {
-            LayoutField field = editOne(list, width, null, defaults);
+            LayoutField field = editOne(list, width, null, defaults, List.of());
             if (field != null) {
                 draft.add(field);
                 refill.run();
@@ -55,7 +55,7 @@ final class ExportFieldEditor {
         edit.addActionListener(e -> {
             int index = list.getSelectedIndex();
             if (index < 0) return;
-            LayoutField field = editOne(list, width, draft.get(index), defaults);
+            LayoutField field = editOne(list, width, draft.get(index), defaults, List.of());
             if (field != null) {
                 draft.set(index, field);
                 refill.run();
@@ -78,10 +78,10 @@ final class ExportFieldEditor {
         buttons.add(edit);
         buttons.add(remove);
         panel.add(buttons, BorderLayout.SOUTH);
-        while (JOptionPane.showConfirmDialog(parent, panel, "出力項目を編集",
+        while (JOptionPane.showConfirmDialog(parent, panel, "項目を編集",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             try {
-                return LayoutField.validate(width, draft);
+                return LayoutField.validateRanges(width, draft);
             } catch (IllegalArgumentException invalid) {
                 showError(parent, invalid.getMessage());
             }
@@ -89,8 +89,8 @@ final class ExportFieldEditor {
         return null;
     }
 
-    private static LayoutField editOne(Component parent, int width, LayoutField current,
-            LayoutDialogs.FieldDefaults defaults) {
+    static LayoutField editOne(Component parent, int width, LayoutField current,
+            LayoutDialogs.FieldDefaults defaults, List<LayoutField> others) {
         FieldValues values = FieldValues.from(current, defaults);
         JTextField name = new JTextField(values.name(), 16);
         JTextField start = number(values.start());
@@ -113,10 +113,14 @@ final class ExportFieldEditor {
         row(form, "型", type);
         row(form, "桁数", digits);
         row(form, "小数桁数", scale);
-        while (JOptionPane.showConfirmDialog(parent, form, "出力項目",
+        while (JOptionPane.showConfirmDialog(parent, form, "範囲名を編集",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             try {
-                return validateField(width, name, start, length, digits, scale, (Kind) type.getSelectedItem());
+                LayoutField item = readField(name, start, length, digits, scale, (Kind) type.getSelectedItem());
+                var ranges = new ArrayList<>(others);
+                ranges.add(item);
+                LayoutField.validateRanges(width, ranges);
+                return item;
             } catch (NumberFormatException invalid) {
                 showError(parent, "開始列・バイト長・桁数・小数桁数には整数を指定してください。");
             } catch (IllegalArgumentException invalid) {
@@ -126,14 +130,13 @@ final class ExportFieldEditor {
         return null;
     }
 
-    private static LayoutField validateField(int width, JTextField name, JTextField start, JTextField length,
+    private static LayoutField readField(JTextField name, JTextField start, JTextField length,
             JTextField digits, JTextField scale, Kind selected) {
         int first = parse(start);
         if (first < 1) throw new IllegalArgumentException("開始列は1以上を指定してください。");
         boolean packed = selected == Kind.PACKED;
-        LayoutField field = new LayoutField(name.getText().strip(), first - 1, parse(length),
+        return new LayoutField(name.getText().strip(), first - 1, parse(length),
                 Type.valueOf(selected.name()), packed ? parse(digits) : 0, packed ? parse(scale) : 0);
-        return LayoutField.validate(width, List.of(field)).getFirst();
     }
 
     private record FieldValues(String name, int start, int length, Kind kind, int digits, int scale) {
@@ -165,7 +168,7 @@ final class ExportFieldEditor {
     }
 
     private static void showError(Component parent, String message) {
-        JOptionPane.showMessageDialog(parent, message, "出力項目を確認", JOptionPane.ERROR_MESSAGE);
+        JOptionPane.showMessageDialog(parent, message, "項目を確認", JOptionPane.ERROR_MESSAGE);
     }
 
     private enum Kind {

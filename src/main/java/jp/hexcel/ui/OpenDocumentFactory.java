@@ -15,18 +15,18 @@ import javax.swing.JScrollPane;
 final class OpenDocumentFactory {
     private final WindowSettings settings;
     private final WindowTheme theme;
-    private final LayoutDialogs layoutDialogs;
+    private final NamedRangeActions ranges;
     private final AppDialogs dialogs;
     private final Consumer<List<Path>> openDropped;
     private final Consumer<EditSession> refresh;
     private final Runnable updateActions;
 
-    OpenDocumentFactory(WindowSettings settings, WindowTheme theme, LayoutDialogs layoutDialogs,
+    OpenDocumentFactory(WindowSettings settings, WindowTheme theme, NamedRangeActions ranges,
             AppDialogs dialogs, Consumer<List<Path>> openDropped, Consumer<EditSession> refresh,
             Runnable updateActions) {
         this.settings = settings;
         this.theme = theme;
-        this.layoutDialogs = layoutDialogs;
+        this.ranges = ranges;
         this.dialogs = dialogs;
         this.openDropped = openDropped;
         this.refresh = refresh;
@@ -41,8 +41,6 @@ final class OpenDocumentFactory {
         GridControls controls = grid.controls();
         FileDrop.install(controls.getRowHeaderView(), openDropped);
         controls.setNotice(this::showPasteNotice);
-        controls
-                .setColumnNamePrompter((column, currentName) -> layoutDialogs.editColumnName(column + 1, currentName));
         controls.setFonts(settings.fonts());
         controls.setDisplay(settings.display());
         grid.getSelectionModel().addListSelectionListener(e -> updateActions.run());
@@ -50,7 +48,10 @@ final class OpenDocumentFactory {
         JScrollPane scroll = new JScrollPane(grid);
         scroll.setRowHeaderView(controls.getRowHeaderView());
         theme.colorTab(grid, scroll);
-        return new OpenDocument(session, grid, scroll, label);
+        OpenDocument doc = new OpenDocument(session, grid, scroll, label);
+        controls.setRangeChangeListener(updateActions);
+        controls.setRangeEditor(column -> ranges.editHeader(doc, column));
+        return doc;
     }
 
     private void showPasteNotice(PasteResult result) {
