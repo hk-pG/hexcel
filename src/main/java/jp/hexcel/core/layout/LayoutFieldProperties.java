@@ -4,21 +4,24 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
-/** Reads and writes the version 2 properties for one layout's export fields. */
+/** Version 2 export fields and version 3 named ranges have the same lossless field encoding. */
 final class LayoutFieldProperties {
     private LayoutFieldProperties() {}
 
-    static List<LayoutField> read(Properties props, String prefix, int width) {
-        int count = readNumber(props, prefix + ".field.count");
+    static List<LayoutField> read(Properties props, String prefix, int width, int version) {
+        if (version == 1) return List.of();
+        String group = prefix + (version == 2 ? ".field." : ".range.");
+        int count = readNumber(props, group + "count");
         if (count < 0 || count > width) throw new IllegalArgumentException("項目数が不正です: " + count);
         List<LayoutField> fields = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            String field = prefix + ".field." + i;
+            String field = group + i;
             fields.add(new LayoutField(required(props, field + ".name"),
                     readNumber(props, field + ".start"), readNumber(props, field + ".length"),
                     LayoutField.Type.valueOf(required(props, field + ".type")),
                     readNumber(props, field + ".digits"), readNumber(props, field + ".scale")));
         }
+        if (version == 2) LayoutField.validateHeaders(fields);
         return fields;
     }
 
@@ -37,10 +40,10 @@ final class LayoutFieldProperties {
     }
 
     static void write(Properties props, String prefix, List<LayoutField> fields) {
-        props.setProperty(prefix + ".field.count", Integer.toString(fields.size()));
+        props.setProperty(prefix + ".range.count", Integer.toString(fields.size()));
         for (int i = 0; i < fields.size(); i++) {
             LayoutField field = fields.get(i);
-            String key = prefix + ".field." + i;
+            String key = prefix + ".range." + i;
             props.setProperty(key + ".name", field.name());
             props.setProperty(key + ".start", Integer.toString(field.start()));
             props.setProperty(key + ".length", Integer.toString(field.length()));

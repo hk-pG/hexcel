@@ -46,6 +46,18 @@ class LayoutExportTest {
     }
 
     @Test
+    void disambiguatesDuplicateAndReservedNamesOnlyInTheTsvAndPreservesLaterLiteralLabels() throws IOException {
+        var fields = List.of(text("氏名", 0, 4), text("氏名", 4, 1), text("氏名 (2)", 5, 1),
+                text("レコード番号", 6, 1), text("氏名", 7, 1));
+        var layout = new SavedLayout("input.bin", 8, new TreeMap<>(), fields);
+        export("8E52 9363 41 42 43 44", layout, Charset.forName("MS932"));
+        assertEquals("レコード番号\t氏名\t氏名 (3)\t氏名 (2)\tレコード番号 (2)\t氏名 (4)\n"
+                + "1\t山田\tA\tB\tC\tD\n1\t8E 52 93 63\t41\t42\t43\t44\n", output());
+        assertEquals(fields, layout.fields());
+        assertThrows(IllegalArgumentException.class, () -> LayoutField.validate(8, fields));
+    }
+
+    @Test
     void exampleAndPartialRecordPreserveRowsAndColumns() throws IOException {
         SavedLayout layout = layout(6, new LayoutField("金額", 3, 2, PACKED, 3, 2),
                 text("種別", 0, 3), new LayoutField("残り", 5, 1, HEX, 0, 0));

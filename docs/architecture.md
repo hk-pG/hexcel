@@ -179,15 +179,17 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/hexcel/core/search/HexSear
 
 未保存のタブを閉じるときは保存、破棄、キャンセルを選ぶ。保存に失敗したときとキャンセルしたときは、そのタブと履歴を残す。置換成立後にファイルを開けず保存エラーになった場合も、タブは開いたままにする。保存できたときと破棄したときは、そのタブだけを閉じる。ウィンドウを閉じるときは、選択中のタブから同じ確認を繰り返し、キャンセルか保存失敗で残りのタブを残す。見出しの閉じるボタンから依頼を受けた `FileActions` が閉鎖の可否を判断する。閉じると決まったら `DocumentTabs` がタブを外し、`FileActions` が未確定入力と検索を中断してセッションを解放する。その後、選択外のタブを閉じた場合は選択中の文書を維持し、選択中のタブを閉じた場合は同じ位置のタブ（末尾なら左隣）を選び、`MainWindow` に選択を通知する。[AppDialogs](../src/main/java/jp/hexcel/ui/AppDialogs.java) は OS の開く・別名保存ダイアログ、ファイル操作の確認、一般通知を提供する。ファイル操作・レイアウト・表示設定の Swing ダイアログには同じ親ウィンドウを渡す。ヘッドレステストは必要なダイアログを差し替え、本番の `MainWindow` を使う。
 
-## レイアウト（列名とレコード長の保存・再適用）
+## レイアウト（名前付き範囲とレコード長）
 
-[#55](https://github.com/hk-pG/hexcel/issues/55) のレイアウトは表示設定で、データのバイト列・未保存マーク・編集履歴に触れない。列名はタブごとの [GridColumnNames](../src/main/java/jp/hexcel/ui/grid/GridColumnNames.java) がレコード内の0始まり1バイト列位置ごとに持つ。複数列で同名を許し、空欄でその列の名前を消す。レコード長を縮めても有効範囲の列名は同じ列位置に残る。範囲外の名前もタブ内に保持し、幅を戻すと再表示する。保存用のスナップショットには現在の幅に収まる名前を含める。
+レコード内の連続するバイトを1つの項目とし、グリッドとTSV出力で同じ定義を使う。たとえば幅8の4〜6列目なら、画面は「開始列4・長さ3」、内部は `start=3, length=3`。複数行を選んでも行ごとに項目は作らない。範囲の設定はタブごとに独立し、データのバイト列・未保存マーク・編集履歴に触れない。
 
-[GridColumnHeader](../src/main/java/jp/hexcel/ui/grid/GridColumnHeader.java) は [GridMetrics](../src/main/java/jp/hexcel/ui/grid/GridMetrics.java) の見出し高・フォント・ベースラインを使って描画し、全文ツールチップと「列名を編集」メニューから入力ダイアログへの委譲を担う。現在のレコード長の範囲内に名前付きの列が1つでもあれば、見出し全体を2行分の高さにする。上段には1始まりの列番号を表示し、名前付きの列だけ下段に名前を表示する。範囲内に名前がなければ見出しは列番号だけの1行になる。長い名前はセル幅を広げずに省略し、ツールチップに列番号と名前の全文を出す。
+[GridColumnHeader](../src/main/java/jp/hexcel/ui/grid/GridColumnHeader.java) は列番号を1バイトごとに残し、範囲名をその下にまとめて表示する。名前の長さでセル幅は変えない。選択した範囲の位置・バイト長・名前はグリッド下にも表示する。見出しにマウスを乗せなくても長い日本語名を読めて、文字列を選択できる。旧形式の列名はその位置の目印に限る。明示した範囲と重なった場合は範囲を優先し、元の目印は別に保持する。
 
 [LayoutStore](../src/main/java/jp/hexcel/core/layout/LayoutStore.java) は保存先と原子的な書き込みを受け持つ。[LayoutPropertiesReader](../src/main/java/jp/hexcel/core/layout/LayoutPropertiesReader.java) が設定ファイルの読込、版と件数の検査、部分回復を行う。[LayoutEntryProperties](../src/main/java/jp/hexcel/core/layout/LayoutEntryProperties.java) はレイアウト1件を復元し、[LayoutProperties](../src/main/java/jp/hexcel/core/layout/LayoutProperties.java) が出力用のプロパティを組み立てる。[LayoutFieldProperties](../src/main/java/jp/hexcel/core/layout/LayoutFieldProperties.java) は項目定義の読み書きを担う。
 
-保存したレイアウト1件は [SavedLayout](../src/main/java/jp/hexcel/core/layout/SavedLayout.java) で、キー（ディレクトリを除いたファイル名）、レコード長、列位置ごとの列名、出力項目を持つ。レコード長は1〜16384で、キーにディレクトリ区切りは入れられない。出力項目1件は [LayoutField](../src/main/java/jp/hexcel/core/layout/LayoutField.java) で、見出し、レコード内の0始まりの開始位置、バイト長、型（`TEXT`・`PACKED`・`HEX`）、パック十進数の桁数と小数桁数を持つ。`LayoutField.validate` は項目を開始位置順に並べ、レコードの範囲外、項目同士の重なり、見出し「レコード番号」を含む重複を拒否する。読込結果は [LayoutLoad](../src/main/java/jp/hexcel/core/layout/LayoutLoad.java) で、復元できたレイアウトと、使えなかった項目やファイルの理由（日本語）を持つ。読込は例外を投げず、読めない設定では理由を返して、呼び出し側が既存の表示設定を使う。
+[SavedLayout](../src/main/java/jp/hexcel/core/layout/SavedLayout.java) は照合キー（ファイル名）、レコード長、旧列名の目印、名前付き範囲を持つ。[LayoutField](../src/main/java/jp/hexcel/core/layout/LayoutField.java) は項目名・開始位置・バイト長に加えて、出力時の型と桁数を持つ。`LayoutField.validateRanges` は開始位置順に並べ、幅からはみ出す範囲や重複するバイトを拒否する。離れた範囲に同じ名前を使えるため、名前ではなく位置で編集対象を決める。TSVの見出しが「レコード番号」や別の項目と重複するときは、出力時だけ ` (2)` などの重複しない連番を付ける。レイアウトの名前は変えない。
+
+読込結果は [LayoutLoad](../src/main/java/jp/hexcel/core/layout/LayoutLoad.java) で、復元できたレイアウトと、使えなかった項目やファイルの理由（日本語）を持つ。読込は例外を投げず、読めない設定では理由を返して、呼び出し側が既存の表示設定を使う。
 
 ### レイアウト項目の TSV 出力
 
@@ -195,19 +197,27 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/hexcel/core/search/HexSear
 
 書き出しは同じディレクトリの一時ファイルに行い、書き終えてから出力先を原子的に置き換える。出力先が既存の通常ファイルなら、その権限を引き継ぐ。開いているファイルやレイアウト設定ファイルと同じ出力先は拒否し、この確認は置き換えの直前にもう一度行う。失敗や中断のときは一時ファイルを消し、以前の出力先を保つ。
 
-設定ファイルは UTF-8 の Java Properties 形式で、Unicode 名を保持する。`version` が版を、`layout.count` がレイアウトの件数を示す。`layout.N.key` はディレクトリを除いた保存時のファイル名で、拡張子と大小文字を含めて完全一致で照合する。`layout.N.width` はレコード長（1〜16384 バイト）、`layout.N.name.<column>` は保存幅内の0始まりの列位置に対応する名前。ファイルの内容・絶対パス・文字コード・検索条件は含めない。
+### 保存形式と互換性
 
-版1はレコード長と列名を復元し、出力項目は空とする。版2は `layout.N.field.count` と `layout.N.field.I.` で始まる項目定義も読み書きする。各項目は `name`（出力の見出し）、`start`（0始まりのバイト位置）、`length`（バイト長）、`type`（`TEXT`、`PACKED`、`HEX`）、`digits`（桁数）、`scale`（小数桁数）を持つ。`digits` と `scale` はパック十進数以外では0を記録する。項目は開始位置順とし、保存時は版2でレイアウトをキー順に書く。
+`~/.hexcel/layouts.properties` は UTF-8 の Java Properties 形式。`version` は形式の版、`layout.count` は件数。`layout.N.key` は照合するファイル名（拡張子・大小文字を含む完全一致）、`layout.N.width` はレコード長（1〜16384 バイト）。内容・絶対パス・文字コード・検索条件は保存しない。
+
+| 形式 | 読み込み時の扱い |
+| --- | --- |
+| v1 | レコード長と `layout.N.name.<column>` の目印を復元する。位置は0始まり。範囲はなく、次の目印やレコード末尾から長さを推定しない。 |
+| v2 | 目印に加え、`layout.N.field.count` 件の `layout.N.field.I.*` を型付きの範囲として引き継ぐ。 |
+| v3 | 目印とは別に、`layout.N.range.count` 件の `layout.N.range.I.*` に範囲を開始位置順に保存する。 |
+
+v2の項目とv3の範囲はどちらも `name`、`start`（0始まり）、`length`（バイト）、`type`（`TEXT`・`PACKED`・`HEX`）、`digits`（桁数）、`scale`（小数桁数）を保持する。パック十進数以外の `digits` と `scale` は0。読込・適用だけでは旧設定を書き換えない。「レイアウトを保存」で初めて旧設定のバックアップを同じディレクトリに作り、全レイアウトをキー順にv3で保存する。[旧設定の確認手順](manual-testing.ja.md#旧設定の移行)
 
 読込では通し番号順に検査し、同じレイアウトキーは最初に復元できたものを採用する。不正な列名プロパティを除外し、同じ列位置に解釈できるプロパティは辞書順で最初の有効値を採用する。不正な幅や出力項目があるレイアウトは除外し、他の有効なレイアウトを復元する。読込対象は最大10,000件とし、警告は最初の200件と省略通知までを返す。読込不能・未対応の版などは警告を返し、既存の表示設定でファイルを開ける。既存設定に読込時の警告があれば上書きを拒む。保存は同じディレクトリの一時ファイルを書き終えてから原子的に置き換え、失敗時は一時ファイルを消して既存設定を保つ。
 
-「レイアウトを保存」は現在のファイル名・レコード長・列名・出力項目を設定に保存し、データの保存とは独立する。ファイル名のないサンプルはファイル名が確定してから保存できる。同じキーは上書きを確認する。別名保存だけでレイアウトを複製しない。**新規タブ**でファイルを開くとき一致する設定を継承や既定より優先し、メニュー・起動時パス・DnDで同じ判断を使う。一致しなければ既存の開き方に従い、すでに開いているタブの再選択は作業中の設定を保つ。「保存済みレイアウト」の検索付きプルダウン（保存時ファイル名の部分一致、大小文字を区別しない）から現在のタブへ適用するとレコード長・列名・出力項目が一緒に切り替わり、適用先の名前が違ってもよい。適用だけでは保存や自動適用の紐づけを変えない。
+「レイアウトを保存」は現在のファイル名・レコード長・旧列名の目印・名前付き範囲を設定に保存し、データの保存とは独立する。ファイル名のないサンプルはファイル名が確定してから保存できる。同じキーは上書きを確認する。別名保存だけでレイアウトを複製しない。**新規タブ**でファイルを開くとき一致する設定を継承や既定より優先し、メニュー・起動時パス・DnDで同じ判断を使う。一致しなければ既存の開き方に従い、すでに開いているタブの再選択は作業中の設定を保つ。「保存済みレイアウト」の検索付きプルダウン（保存時ファイル名の部分一致、大小文字を区別しない）から現在のタブへ適用するとレコード長・旧列名の目印・名前付き範囲が一緒に切り替わり、適用先の名前が違ってもよい。適用だけでは保存や自動適用の紐づけを変えない。
 
-[LayoutDialogs](../src/main/java/jp/hexcel/ui/LayoutDialogs.java) が列名入力、保存済みの同名キーへの上書き確認、検索付き候補の選択を受け持つ。[SavedLayoutActions](../src/main/java/jp/hexcel/ui/SavedLayoutActions.java) が保存時のスナップショットと上書き判断、読込時の警告、手動選択と自動照合を受け持つ。メニューからの保存と手動適用には `MainWindow` が操作開始時の文書を渡す。
+[LayoutDialogs](../src/main/java/jp/hexcel/ui/LayoutDialogs.java) が項目の編集、保存済みの同名キーへの上書き確認、検索付き候補の選択を受け持つ。[SavedLayoutActions](../src/main/java/jp/hexcel/ui/SavedLayoutActions.java) が保存時のスナップショットと上書き判断、読込時の警告、手動選択と自動照合を受け持つ。メニューからの保存と手動適用には `MainWindow` が操作開始時の文書を渡す。
 
 新規タブを開くときは、`FileTabs` が `DocumentTabs.add` を呼ぶ。選択通知を受けた `MainWindowDisplay` が新規タブの操作欄・タイトル・状態欄・操作の有効状態を更新し、グリッドにフォーカスを要求する。その後、`FileTabs` は `SavedLayoutActions` に自動適用を依頼する。
 
-[GridColumnNames](../src/main/java/jp/hexcel/ui/grid/GridColumnNames.java) はタブごとの列名を保持する。レイアウト適用時はレコード長を検証し、列名の置換候補を作ってから、置換と `GridGeometry.rewrap` を順に実行する。[GridColumnHeaderAccess](../src/main/java/jp/hexcel/ui/grid/GridColumnHeaderAccess.java) は列見出しから寸法・パレット・列名を参照し、名前の変更を `GridColumnNames` に渡す。続いて `SavedLayoutActions` が文書の出力項目を更新し、`MainWindowDisplay` に状態欄と操作の有効状態、操作欄の順に同期を依頼してから、適用先のグリッドにフォーカスを要求する。折り返しは既存の `WrapLayout` の経路を使い、可能なら選択中の論理バイト位置を保持する。
+[NamedRangeActions](../src/main/java/jp/hexcel/ui/NamedRangeActions.java) は、1セルならそのセルを含む範囲、複数列なら完全一致する範囲を編集対象にする。部分的に重なる範囲の追加は拒否する。レイアウトの適用と編集のどちらも `OpenDocument.setFields` でタブと見出しの範囲を同期する。折り返しは既存の `WrapLayout` の経路を使い、可能なら選択中の論理バイト位置を保持する。
 
 ## ドラッグ＆ドロップで開く
 

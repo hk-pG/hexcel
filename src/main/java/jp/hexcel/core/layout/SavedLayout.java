@@ -8,13 +8,13 @@ import java.util.TreeMap;
 import jp.hexcel.core.WrapLayout;
 
 /**
- * One saved per-file layout: a record length, per-column names, and export fields.
+ * One saved per-file layout: a record length and ordered, typed ranges shared by the grid and export.
  * <p>
  * {@code key} is the file name only (no directory), matched case-sensitively with exact equality;
  * it is the saved file name at save time, not the file's current name when the layout is applied.
  * {@code width} is the record length in bytes, validated against {@link #MIN_WIDTH}..{@link #MAX_WIDTH}.
- * {@code names} maps a zero-based column position inside the record to a non-empty name; several
- * columns may share a name, and only names inside {@code 0..width-1} are kept. A saved layout holds
+ * {@code names} retains legacy single-byte hints, even where an explicit range takes precedence.
+ * Hints carry neither length nor type and are never inferred to be ranges. A saved layout holds
  * no file content, absolute path, charset, or search condition.
  */
 public record SavedLayout(String key, int width, SortedMap<Integer, String> names, List<LayoutField> fields) {
@@ -32,9 +32,7 @@ public record SavedLayout(String key, int width, SortedMap<Integer, String> name
             throw new IllegalArgumentException("キーはファイル名のみで、ディレクトリを含められません: " + key);
         }
         if (key.equals(".") || key.equals("..")) throw new IllegalArgumentException("不正なキーです: " + key);
-        if (width < MIN_WIDTH || width > MAX_WIDTH) {
-            throw new IllegalArgumentException("レコード長は" + MIN_WIDTH + "〜" + MAX_WIDTH + "です: " + width);
-        }
+        fields = LayoutField.validateRanges(width, fields);
         Objects.requireNonNull(names, "names");
         SortedMap<Integer, String> copy = new TreeMap<>();
         for (var entry : names.entrySet()) {
@@ -47,7 +45,6 @@ public record SavedLayout(String key, int width, SortedMap<Integer, String> name
             copy.put(column, name);
         }
         names = Collections.unmodifiableSortedMap(copy);
-        fields = LayoutField.validate(width, fields);
     }
 
     public SavedLayout(String key, int width, SortedMap<Integer, String> names) {
@@ -59,7 +56,7 @@ public record SavedLayout(String key, int width, SortedMap<Integer, String> name
         return new SavedLayout(key, width, new TreeMap<>());
     }
 
-    /** Name for zero-based {@code column}, or "" when none. */
+    /** Legacy hint for zero-based {@code column}, or "" when none. */
     public String name(int column) {
         return names.getOrDefault(column, "");
     }

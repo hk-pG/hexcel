@@ -72,7 +72,7 @@ class LayoutStoreTest {
         }
 
         store.saveLayout(new SavedLayout("new.bin", 8, new TreeMap<>()));
-        assertTrue(Files.readString(store.file()).startsWith("#hexcel layouts; format version 2"));
+        assertTrue(Files.readString(store.file()).startsWith("#hexcel layouts; format version 3"));
     }
 
     // ---- round trip ----
@@ -156,7 +156,7 @@ class LayoutStoreTest {
         store.saveLayout(new SavedLayout("orders.bin", 80, names));
         String text = Files.readString(settings(), StandardCharsets.UTF_8);
         // Either raw UTF-8 or Properties unicode escaping is acceptable; assert version + structure.
-        assertTrue(text.contains("version=2"), text);
+        assertTrue(text.contains("version=3"), text);
         assertTrue(text.contains("layout.count=1"), text);
         assertTrue(text.contains("layout.0.key=orders.bin"), text);
         assertTrue(text.contains("layout.0.width=80"), text);

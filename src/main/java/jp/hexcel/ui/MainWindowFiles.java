@@ -17,13 +17,13 @@ final class MainWindowFiles {
     private final BooleanSupplier exportActive;
 
     MainWindowFiles(DocumentTabs tabs, AppDialogs dialogs, ClipboardPort clipboard, SaveFile saveFile,
-            LayoutDialogs layoutDialogs, SavedLayoutActions savedLayouts, WindowSettings settings, WindowTheme theme,
+            NamedRangeActions ranges, SavedLayoutActions savedLayouts, WindowSettings settings, WindowTheme theme,
             MainWindowDisplay display, BooleanSupplier exportActive) {
         this.exportActive = exportActive;
         this.dialogs = dialogs;
         fileActions = new FileActions(tabs, dialogs, saveFile, display::refresh);
         OpenDocumentFactory factory = new OpenDocumentFactory(settings, theme,
-                layoutDialogs, dialogs, this::openDropped, display::refresh, display::updateActions);
+                ranges, dialogs, this::openDropped, display::refresh, display::updateActions);
         files = new FileTabs(tabs, clipboard, factory::create, savedLayouts::applyOpeningLayout);
         drop = new DroppedFiles(files, dialogs);
     }

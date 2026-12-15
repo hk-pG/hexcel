@@ -53,7 +53,7 @@ final class GridEventWiring {
                 edits::paste);
     }
 
-    private static void bind(JTable table, KeyStroke key, String name, Runnable action) {
+    static void bind(JTable table, KeyStroke key, String name, Runnable action) {
         table.getInputMap().put(key, name);
         table.getActionMap().put(name, new AbstractAction() {
             public void actionPerformed(java.awt.event.ActionEvent e) { action.run(); }
