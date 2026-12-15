@@ -21,6 +21,9 @@ final class GridColumnHeaderAccess implements GridColumnHeader.Access {
     public String columnName(int column) { return grid.columnNames().get(column); }
 
     @Override
+    public GridNamedRanges ranges() { return grid.columnNames().ranges(); }
+
+    @Override
     public boolean canEditName(int column) {
         return column >= 0 && column < GridGeometry.getRecordWidth(grid.geometry());
     }

@@ -27,7 +27,7 @@ final class LayoutEntryProperties {
         if (width == null) return null;
         SortedMap<Integer, String> names = readNames(props, prefix, width, warn);
         try {
-            List<LayoutField> fields = version == 1 ? List.of() : LayoutFieldProperties.read(props, prefix, width);
+            List<LayoutField> fields = LayoutFieldProperties.read(props, prefix, width, version);
             return new SavedLayout(key, width, names, fields);
         } catch (IllegalArgumentException e) {
             warn.accept(prefix + " が不正です: " + e.getMessage());

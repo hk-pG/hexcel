@@ -13,7 +13,7 @@ final class OpenDocument {
     final EditSession session;
     final HexGrid grid;
     final JScrollPane scroll;
-    List<LayoutField> fields = List.of();
+    private List<LayoutField> fields = List.of();
     String name;
 
     OpenDocument(EditSession session, HexGrid grid, JScrollPane scroll, String name) {
@@ -21,6 +21,14 @@ final class OpenDocument {
         this.grid = grid;
         this.scroll = scroll;
         this.name = name;
+    }
+
+    List<LayoutField> fields() { return fields; }
+
+    void setFields(List<LayoutField> replacement) {
+        var validated = LayoutField.validateRanges(grid.getColumnCount(), replacement);
+        grid.controls().setNamedRanges(validated);
+        fields = validated;
     }
 
     void renameFrom(Path target) {

@@ -32,6 +32,10 @@ public final class GridTestAccess {
         grid.input().input(digit);
     }
 
+    public static void editRangeAt(HexGrid grid, int column) {
+        grid.columnHeader().editColumnNameAt(column);
+    }
+
     public static void setColumnName(HexGrid grid, int column, String name) {
         grid.columnNames().updateHeader(column, name);
     }

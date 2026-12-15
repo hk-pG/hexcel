@@ -43,10 +43,10 @@ final class LayoutExportActions {
         int length = columns == null ? 1 : columns.length();
         String name = controls.getColumnNamesSnapshot().getOrDefault(start, "");
         int width = doc.grid.getColumnCount();
-        List<LayoutField> fields = layoutDialogs.editFields(width, doc.fields,
+        List<LayoutField> fields = layoutDialogs.editFields(width, doc.fields(),
                 new LayoutDialogs.FieldDefaults(start, length, name));
         if (fields == null) return false;
-        doc.fields = LayoutField.validate(width, fields);
+        doc.setFields(fields);
         return true;
     }
 
@@ -56,11 +56,11 @@ final class LayoutExportActions {
         active = true;
         try {
             var controls = doc.grid.controls();
-            if (doc.fields.isEmpty() && !editFields(doc)) return;
-            if (doc.fields.isEmpty()) return;
+            if (doc.fields().isEmpty() && !editFields(doc)) return;
+            if (doc.fields().isEmpty()) return;
             // Validate again: W may have changed since the last layout was applied.
             SavedLayout layout = new SavedLayout(doc.name, doc.grid.getColumnCount(),
-                    controls.getColumnNamesSnapshot(), doc.fields);
+                    controls.getColumnNamesSnapshot(), doc.fields());
             Charset charset = layoutDialogs.chooseExportCharset(doc.grid.charset(), layout.width());
             if (charset == null) return;
             Output output = chooseOutput(doc);

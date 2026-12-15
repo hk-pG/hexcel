@@ -13,6 +13,8 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -140,12 +142,7 @@ public final class LayoutExport {
 
     private static Result serialize(Writer out, ByteSource source, SavedLayout layout, Charset charset,
             BooleanSupplier cancelled, Progress progress) throws IOException {
-        out.write(LayoutField.RECORD_HEADER);
-        for (LayoutField field : layout.fields()) {
-            out.write('\t');
-            writeEscaped(out, field.name());
-        }
-        out.write('\n');
+        writeHeader(out, layout.fields());
 
         WrapLayout wrap = new WrapLayout(layout.width());
         byte[] record = new byte[wrap.width()];
@@ -166,6 +163,29 @@ public final class LayoutExport {
             progress.update(row + 1, rows);
         }
         return records.result();
+    }
+
+    /** Keep the grid labels intact. Generated suffixes must not steal a later literal heading. */
+    private static void writeHeader(Writer out, List<LayoutField> fields) throws IOException {
+        var reserved = new HashSet<String>();
+        fields.forEach(field -> reserved.add(field.name()));
+        var nextSuffix = new HashMap<String, Integer>();
+        nextSuffix.put(LayoutField.RECORD_HEADER, 2);
+        out.write(LayoutField.RECORD_HEADER);
+        for (LayoutField field : fields) {
+            String label = field.name();
+            Integer suffix = nextSuffix.putIfAbsent(label, 2);
+            String heading = label;
+            if (suffix != null) {
+                do {
+                    heading = label + " (" + suffix++ + ")";
+                } while (!reserved.add(heading));
+                nextSuffix.put(label, suffix);
+            }
+            out.write('\t');
+            writeEscaped(out, heading);
+        }
+        out.write('\n');
     }
 
     private static void checkCancelled(BooleanSupplier cancelled) {

@@ -45,16 +45,17 @@ final class MainWindow {
         SavedLayoutActions savedLayouts = new SavedLayoutActions(layouts, layoutDialogs, dialogs,
                 windowDisplay::reflectSavedLayout);
         layoutExport = new LayoutExportActions(tabs, layouts, layoutDialogs, dialogs);
-        files = new MainWindowFiles(tabs, dialogs, new AwtClipboardPort(clipboard), saveFile, layoutDialogs,
+        var ranges = new NamedRangeActions(tabs, layoutDialogs, dialogs, layoutExport::isActive);
+        files = new MainWindowFiles(tabs, dialogs, new AwtClipboardPort(clipboard), saveFile, ranges,
                 savedLayouts, settings, theme,
                 windowDisplay, layoutExport::isActive);
-        bindActions(savedLayouts);
+        bindActions(savedLayouts, ranges);
         windowHost.install(controls, tabs, menus, windowDisplay,
                 () -> !layoutExport.isActive() && files.closeAll(),
                 files::openDropped);
     }
 
-    private void bindActions(SavedLayoutActions savedLayouts) {
+    private void bindActions(SavedLayoutActions savedLayouts, NamedRangeActions ranges) {
         files.bindMenu(menus);
         menus.addEditMenu(tabs.getPane(), tabs.onGrid(grid -> grid.controls().undo()),
                 tabs.onGrid(grid -> grid.controls().redo()),
@@ -64,7 +65,8 @@ final class MainWindow {
                 tabs.onGrid(grid -> grid.controls().deleteRecord()),
                 windowDisplay::updateActions);
         menus.addLayoutMenu(() -> savedLayouts.saveLayout(tabs.getCurrent()),
-                () -> savedLayouts.chooseAndApply(tabs.getCurrent()), layoutExport::editFields, layoutExport::export);
+                () -> savedLayouts.chooseAndApply(tabs.getCurrent()), ranges, layoutExport::editFields,
+                layoutExport::export);
         menus.addViewMenu(viewActions::switchTheme, viewActions::openGridDisplay);
         MainWindowKeys.bindWindowKeys(tabs.getPane(), tabs::cycle, tabs.onGrid(HexGrid::findNext),
                 tabs.onGrid(HexGrid::findPrevious),

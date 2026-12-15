@@ -1,6 +1,8 @@
 package jp.hexcel.ui.grid;
 
 import jp.hexcel.core.layout.SavedLayout;
+import jp.hexcel.core.layout.LayoutField;
+import java.util.List;
 
 import java.util.Map;
 import java.util.SortedMap;
@@ -10,6 +12,7 @@ import javax.swing.table.JTableHeader;
 /** Per-tab display names keyed by zero-based column. Shrinking the width keeps out-of-range names. */
 final class GridColumnNames {
     private final HexGrid grid;
+    private GridNamedRanges ranges = new GridNamedRanges(List.of());
     private final TreeMap<Integer, String> names = new TreeMap<>();
 
     GridColumnNames(HexGrid grid) {
@@ -34,7 +37,26 @@ final class GridColumnNames {
     }
 
     boolean hasVisibleNames(int width) {
-        return !names.isEmpty() && names.firstKey() < width;
+        return ranges.visible(width) || (!names.isEmpty() && names.firstKey() < width);
+    }
+
+    GridNamedRanges ranges() { return ranges; }
+
+    void setNamedRanges(List<LayoutField> fields) {
+        GridEventWiring.requireEdt();
+        int width = grid.getColumnCount();
+        boolean hadNames = hasVisibleNames(width);
+        ranges = new GridNamedRanges(fields);
+        if (hadNames != hasVisibleNames(width))
+            grid.geometry().refreshMetrics();
+        else
+            grid.getTableHeader().repaint();
+    }
+
+    String selectedNames() {
+        var selection = grid.getLayoutFieldColumns();
+        if (selection == null) return "";
+        return ranges.selection(selection.start(), selection.start() + selection.length() - 1, names);
     }
 
     SortedMap<Integer, String> snapshot(int width) {
