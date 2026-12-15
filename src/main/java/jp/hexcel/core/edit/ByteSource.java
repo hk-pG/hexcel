@@ -50,7 +50,7 @@ final class FileBytes implements ByteSource {
 
     public long size() { return size; }
 
-    public byte get(long index) {
+    public synchronized byte get(long index) {
         Objects.checkIndex(index, size);
         if (start < 0 || index < start || index - start >= block.limit()) {
             long base = index - index % block.capacity();

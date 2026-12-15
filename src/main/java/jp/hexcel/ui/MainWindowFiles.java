@@ -6,6 +6,7 @@ import jp.hexcel.ui.FileActions.SaveFile;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** Connects document creation, the File menu, and dropped files to the window's tabs. */
 final class MainWindowFiles {
@@ -13,10 +14,12 @@ final class MainWindowFiles {
     private final FileTabs files;
     private final DroppedFiles drop;
     private final FileActions fileActions;
+    private final BooleanSupplier exportActive;
 
     MainWindowFiles(DocumentTabs tabs, AppDialogs dialogs, ClipboardPort clipboard, SaveFile saveFile,
             LayoutDialogs layoutDialogs, SavedLayoutActions savedLayouts, WindowSettings settings, WindowTheme theme,
-            MainWindowDisplay display) {
+            MainWindowDisplay display, BooleanSupplier exportActive) {
+        this.exportActive = exportActive;
         this.dialogs = dialogs;
         fileActions = new FileActions(tabs, dialogs, saveFile, display::refresh);
         OpenDocumentFactory factory = new OpenDocumentFactory(settings, theme,
@@ -45,5 +48,5 @@ final class MainWindowFiles {
 
     void closeDocument(OpenDocument doc) { fileActions.closeDocument(doc); }
 
-    void openDropped(List<Path> paths) { drop.openDropped(paths); }
+    void openDropped(List<Path> paths) { if (!exportActive.getAsBoolean()) drop.openDropped(paths); }
 }

@@ -39,6 +39,16 @@ The image includes a Java runtime for the architecture of the JDK used to build 
 The build needs no Maven, internet connection, or third-party libraries.
 Close Hexcel before rebuilding so the script can replace the existing image.
 
+## Export fixed-width fields to TSV
+
+1. Open a file and apply a saved layout, or set the current tab's record width.
+2. Choose **レイアウト → 項目を編集…** (Layout → Edit fields). Set a name, one-based start column, byte length, and type: text, packed decimal, or hex only. Also set digits and scale for packed decimal. A selected column range can seed a new field. Choose **レイアウトを保存** (Save layout) to reuse the fields later.
+3. Choose **レイアウト → TSVにエクスポート…** (Layout → Export to TSV), select the input encoding (defaults to the current tab), and choose a destination. The UTF-8 output includes committed, unsaved edits in the whole tab without changing the source or Undo/Redo.
+4. In Excel, use **Data → From Text/CSV**, select UTF-8 and Tab, and import every column as text. In ONLYOFFICE, also use Tab and text columns. Turn off type inference to preserve leading/trailing zeros and keep text from being treated as a formula.
+
+Each record occupies two rows: decoded values above the corresponding raw bytes. The completion dialog counts invalid text, invalid packed values, and truncated fields. See the [demo fixture and expected results](docs/layout-tsv-export.md#試用と受け入れ確認).
+
+
 ## Theme
 
 Choose **View → Theme → Light / Dark** (`表示 → テーマ → ライト / ダーク`). Light uses the system look and feel. Dark uses the JDK's Metal look and feel with Hexcel colors. A successful switch applies to every open tab, including hidden tabs, and to tabs opened later. Hexcel updates the menu selection before saving the theme per user for the next launch. Hexcel selects Light on first launch or when the saved setting is invalid or unreadable. If applying the theme at startup fails, Hexcel tries to apply Light and reports a startup error if that attempt also fails.

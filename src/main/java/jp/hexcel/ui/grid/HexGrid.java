@@ -129,6 +129,17 @@ public final class HexGrid extends JTable {
 
     GridEdits edits() { return edits; }
 
+    /** Zero-based selected columns within one record; no row index is needed for layout fields. */
+    public record ColumnRange(int start, int length) {
+    }
+
+    public ColumnRange getLayoutFieldColumns() {
+        if (!navigation.hasLogicalSelection()) return null;
+        var columns = navigation.selection().columns();
+        if (columns.first() < 0) return null;
+        return new ColumnRange(Math.toIntExact(columns.first()), Math.toIntExact(columns.last() - columns.first() + 1));
+    }
+
     public Charset charset() { return charset; }
 
     public void setCharset(Charset charset) {

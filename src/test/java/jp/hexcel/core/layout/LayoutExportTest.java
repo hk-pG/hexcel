@@ -72,7 +72,7 @@ class LayoutExportTest {
         assertEquals(new LayoutExport.Result(2, 0, 0), result);
         assertEquals("レコード番号\t先\\t頭\t後\n"
                 + "1\t[INVALID_TEXT]\tあ\n1\t41 FF 42 43 44 45 46 47 48\tE3 81 82\n"
-                + "2\tA\\^@B\\t\\r\\n\\\\\\^? \t[INVALID_TEXT]\n"
+                + "2\tA\\u0000B\\t\\r\\n\\\\\\^? \t[INVALID_TEXT]\n"
                 + "2\t41 00 42 09 0D 0A 5C 7F 20\tE3 81 42\n", output());
         assertFalse(output().contains("\0"));
         assertEquals(new LayoutExport.Result(1, 0, 0),
@@ -133,6 +133,48 @@ class LayoutExportTest {
                 }, noAtomicMove));
         assertEquals("previous", output());
         assertOnlyDestinationRemains(target);
+    }
+
+    @Test
+    void failedCleanupRetainsTemporaryPathAndOriginalFailure() throws IOException {
+        Path target = Files.writeString(dir.resolve("out.tsv"), "previous");
+        var layout = layout(1, text("文字", 0, 1));
+        var locked = new IOException("locked");
+        var moveFailure = new IOException("move failed");
+        var io = new ExportIo() {
+            Path leftover;
+
+            @Override
+            void deleteTemporary(Path temp) throws IOException {
+                leftover = temp;
+                throw locked;
+            }
+
+            @Override
+            void replace(Path temp, Path destination) throws IOException {
+                throw moveFailure;
+            }
+        };
+        long[] progress = { 0 };
+        var cancelled = assertThrows(CancellationException.class, () -> LayoutExport.write(bytes("4142"),
+                layout, UTF_8, target, List.of(), () -> progress[0] == 1, (done, total) -> progress[0] = done, io));
+        assertCleanupFailure(cancelled, io.leftover, locked);
+        assertEquals("previous", output());
+
+        var failed = assertThrows(IOException.class, () -> LayoutExport.write(bytes("41"), layout, UTF_8,
+                target, List.of(), () -> false, (done, total) -> {
+                }, io));
+        assertSame(moveFailure, failed);
+        assertCleanupFailure(failed, io.leftover, locked);
+        assertEquals("previous", output());
+    }
+
+    private static void assertCleanupFailure(Exception original, Path temp, IOException cause) {
+        assertTrue(Files.isRegularFile(temp));
+        assertEquals(1, original.getSuppressed().length);
+        var cleanup = assertInstanceOf(LayoutExport.CleanupException.class, original.getSuppressed()[0]);
+        assertSame(cause, cleanup.getCause());
+        assertTrue(cleanup.getMessage().contains(temp.toString()));
     }
 
     private void assertOnlyDestinationRemains(Path target) throws IOException {

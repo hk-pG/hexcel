@@ -67,6 +67,8 @@ final class SavedLayoutActions {
             boolean exists = load.layouts().stream().anyMatch(l -> l.key().equals(key));
             if (exists && !layoutDialogs.confirmLayoutOverwrite(key)) return; // cancelled overwrite keeps old layout
             layouts.saveLayout(layout);
+        } catch (IllegalArgumentException invalid) {
+            dialogs.error("レイアウトを保存", invalid.getMessage());
         } catch (IOException | RuntimeException ex) {
             dialogs.error("レイアウトを保存", ex.toString());
         }

@@ -38,7 +38,10 @@ public record LayoutField(String name, int start, int length, Type type, int dig
         names.add(RECORD_HEADER);
         long end = 0;
         for (LayoutField field : sorted) {
-            if (field.end() > width) throw new IllegalArgumentException("レコードの範囲外です: " + field.name());
+            if (field.end() > width) {
+                throw new IllegalArgumentException("項目「" + field.name() + "」がレコード長（" + width
+                        + "バイト）に収まりません。レコード長を増やすか、項目の位置・長さを変更してください。");
+            }
             if (field.start() < end) throw new IllegalArgumentException("項目が重なっています: " + field.name());
             if (!names.add(field.name())) throw new IllegalArgumentException("出力見出しが重複しています: " + field.name());
             end = field.end();
