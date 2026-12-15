@@ -7,6 +7,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Collections;
 import java.util.concurrent.CancellationException;
 import jp.hexcel.core.layout.LayoutExport;
 import jp.hexcel.core.layout.LayoutField;
@@ -56,13 +57,13 @@ final class LayoutExportActions {
         active = true;
         try {
             var controls = doc.grid.controls();
-            if (doc.fields().isEmpty() && !editFields(doc)) return;
-            if (doc.fields().isEmpty()) return;
-            // Validate again: W may have changed since the last layout was applied.
-            SavedLayout layout = new SavedLayout(doc.name, doc.grid.getColumnCount(),
-                    controls.getColumnNamesSnapshot(), doc.fields());
-            Charset charset = layoutDialogs.chooseExportCharset(doc.grid.charset(), layout.width());
-            if (charset == null) return;
+            int width = doc.grid.getColumnCount();
+            // Project the active layout without changing its ranges or legacy headings.
+            List<LayoutField> candidates = LayoutExport.candidateFields(width, doc.fields());
+            var options = layoutDialogs.chooseExportOptions(doc.grid.charset(), width, candidates);
+            if (options == null || options.fields().isEmpty()) return;
+            SavedLayout layout = new SavedLayout(doc.name, width, Collections.emptySortedMap(), options.fields());
+            Charset charset = options.charset();
             Output output = chooseOutput(doc);
             if (output == null) return;
             controls.cancelInput();

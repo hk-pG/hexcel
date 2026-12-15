@@ -45,6 +45,28 @@ public final class LayoutExport {
 
     private LayoutExport() {}
 
+    /** For UI compatibility warnings only; TSV itself does not impose this limit. */
+    public static final int EXCEL_MAX_COLUMNS = 16_384;
+
+    /** Creates an export-only field for each contiguous gap in a snapshot of the active layout. */
+    public static List<LayoutField> candidateFields(int width, List<LayoutField> fields) {
+        List<LayoutField> candidates = new ArrayList<>();
+        int next = 0;
+        for (LayoutField field : LayoutField.validateRanges(width, fields)) {
+            appendGap(candidates, next, field.start());
+            candidates.add(field);
+            next = field.start() + field.length();
+        }
+        appendGap(candidates, next, width);
+        return List.copyOf(candidates);
+    }
+
+    private static void appendGap(List<LayoutField> fields, int start, int end) {
+        if (start >= end) return;
+        String range = start + 1 == end ? Integer.toString(end) : (start + 1) + "-" + end;
+        fields.add(new LayoutField("未命名 (" + range + ")", start, end - start, LayoutField.Type.HEX, 0, 0));
+    }
+
     /**
      * Exports the session's logical bytes, including edits. The caller must prevent concurrent
      * mutations and closure until this call returns. Rendering may read the app's synchronized file
@@ -195,6 +217,11 @@ public final class LayoutExport {
     private static void writeEscaped(Writer out, String value) throws IOException {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
+            // Quoted TSV importers would treat a literal opening quote as cell syntax.
+            if (i == 0 && c == '"') {
+                out.write("\\u0022");
+                continue;
+            }
             switch (c) {
             case '\\' -> out.write("\\\\");
             case '\t' -> out.write("\\t");

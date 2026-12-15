@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JDialog;
 import javax.swing.JPanel;
+import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import jp.hexcel.core.layout.LayoutExport;
 import jp.hexcel.core.layout.LayoutField;
@@ -72,8 +73,9 @@ class LayoutExportAppTest {
             app.session().overwrite(16, (byte) 'Z');
             long revision = app.session().revision();
 
-            app.menuItem("TSVにエクスポート…").doClick(0); // Empty fields route to the field editor.
+            app.menuItem("項目を編集…").doClick(0);
             assertEquals(new LayoutDialogs.FieldDefaults(3, 3, "備考"), dialogs.defaults);
+            app.menuItem("TSVにエクスポート…").doClick(0);
             assertEquals(StandardCharsets.UTF_8, dialogs.initialCharset);
             assertEquals(source.resolveSibling("records.bin.tsv"), dialogs.suggestion);
             assertEquals(new LayoutExport.Result(1, 1, 1), dialogs.result);
@@ -105,6 +107,54 @@ class LayoutExportAppTest {
             assertEquals(new LayoutExport.Result(1, 1, 1), dialogs.result);
         });
         assertTrue(Files.readString(dialogs.target).contains("3\tEND\tXYZ"));
+    }
+
+    @Test
+    void exportsSavedRangeAndAnonymousGapsWithoutEditingTheLayout() throws Exception {
+        Path source = Files.write(dir.resolve("saved.bin"),
+                HexFormat.of().parseHex("4142224122464748"));
+        LayoutStore store = new LayoutStore(dir.resolve("layouts.properties"));
+        var fields = List.of(new LayoutField("\"項目", 2, 3, LayoutField.Type.TEXT, 0, 0));
+        store.saveLayout(new jp.hexcel.core.layout.SavedLayout("saved.bin", 8, new java.util.TreeMap<>(), fields));
+        byte[] settings = Files.readAllBytes(store.file());
+        Dialogs dialogs = new Dialogs();
+        Path first = dir.resolve("first.tsv");
+        Path second = dir.resolve("second.tsv");
+        edt(() -> {
+            MainWindowFixture app = app(dialogs, store);
+            app.openPath(source);
+            dialogs.selectedRows = List.of();
+            app.menuItem("TSVにエクスポート…").doClick(0);
+            assertNull(dialogs.suggestion);
+            dialogs.target = first;
+            dialogs.selectedRows = List.of(0, 2);
+            app.menuItem("TSVにエクスポート…").doClick(0);
+            dialogs.target = second;
+            dialogs.selectedRows = null;
+            app.menuItem("TSVにエクスポート…").doClick(0);
+            assertNull(dialogs.defaults);
+        });
+        assertEquals("レコード番号\t未命名 (1-2)\t未命名 (6-8)\n1\t\t\n1\t41 42\t46 47 48\n", Files.readString(first));
+        assertEquals("レコード番号\t未命名 (1-2)\t\\u0022項目\t未命名 (6-8)\n"
+                + "1\t\t\\u0022A\"\t\n1\t41 42\t22 41 22\t46 47 48\n", Files.readString(second));
+        assertArrayEquals(settings, Files.readAllBytes(store.file()));
+    }
+
+    @Test
+    void allClearCancelsPendingCheckboxEditor() throws Exception {
+        List<LayoutField> fields = LayoutExport.candidateFields(8,
+                List.of(new LayoutField("項目", 2, 3, LayoutField.Type.TEXT, 0, 0)));
+        edt(() -> {
+            var model = new SwingLayoutExport.FieldSelection(fields);
+            JTable table = new JTable(model);
+            assertEquals(fields, model.selected());
+            assertTrue(table.editCellAt(0, 0));
+            SwingLayoutExport.applyBatchSelection(table, model, false);
+            assertFalse(table.isEditing());
+            assertTrue(model.selected().isEmpty());
+            model.setValueAt(true, 1, 0);
+            assertEquals(List.of(fields.get(1)), model.selected());
+        });
     }
 
     @Test
@@ -192,6 +242,7 @@ class LayoutExportAppTest {
         Charset initialCharset;
         List<LayoutField> fields;
         List<LayoutField> currentFields;
+        List<Integer> selectedRows;
         FieldDefaults defaults;
         LayoutExport.Result result;
         int errors;
@@ -226,6 +277,10 @@ class LayoutExportAppTest {
         public Charset chooseExportCharset(Charset current, int width) {
             initialCharset = current;
             return StandardCharsets.UTF_8;
+        }
+
+        public List<LayoutField> chooseExportFields(List<LayoutField> candidates) {
+            return selectedRows == null ? candidates : selectedRows.stream().map(candidates::get).toList();
         }
 
         public List<LayoutField> editFields(int width, List<LayoutField> current, FieldDefaults initial) {

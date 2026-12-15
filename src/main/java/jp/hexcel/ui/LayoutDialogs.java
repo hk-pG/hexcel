@@ -52,6 +52,21 @@ interface LayoutDialogs {
 
     default Charset chooseExportCharset(Charset current, int width) { return null; }
 
+    record ExportOptions(Charset charset, List<LayoutField> fields) {
+        public ExportOptions {
+            fields = List.copyOf(fields);
+        }
+    }
+
+    default List<LayoutField> chooseExportFields(List<LayoutField> candidates) { return candidates; }
+
+    default ExportOptions chooseExportOptions(Charset current, int width, List<LayoutField> candidates) {
+        List<LayoutField> fields = chooseExportFields(candidates);
+        if (fields == null || fields.isEmpty()) return null;
+        Charset charset = chooseExportCharset(current, width);
+        return charset == null ? null : new ExportOptions(charset, fields);
+    }
+
     @FunctionalInterface
     interface ExportTask {
         LayoutExport.Result run(BooleanSupplier cancelled, LayoutExport.Progress progress) throws IOException;
@@ -76,8 +91,8 @@ final class SwingLayoutDialogs implements LayoutDialogs {
     }
 
     @Override
-    public Charset chooseExportCharset(Charset current, int width) {
-        return SwingLayoutExport.chooseCharset(frame, current, width);
+    public ExportOptions chooseExportOptions(Charset current, int width, List<LayoutField> candidates) {
+        return SwingLayoutExport.chooseOptions(frame, current, width, candidates);
     }
 
     @Override
@@ -109,7 +124,7 @@ final class SwingLayoutDialogs implements LayoutDialogs {
         String range = (current.start() + 1) + "～" + (current.start() + current.length()) + "列";
         return JOptionPane.showConfirmDialog(frame,
                 "「" + current.name() + "」（" + range + "）の定義を解除しますか？\n"
-                        + "データは削除されません。この項目はTSV出力の対象から外れます。",
+                        + "データは削除されません。その範囲はTSV出力時に未命名のHexとして扱われます。",
                 "範囲名の解除", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.OK_OPTION;
     }
 

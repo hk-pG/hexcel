@@ -41,6 +41,7 @@ class LayoutExportCancelButtonTest {
             try {
                 app.openPath(source);
                 app.applyWidthText("1");
+                app.menuItem("項目を編集…").doClick(0);
                 var menu = app.menuItem("TSVにエクスポート…");
                 menu.doClick(0);
                 assertTrue(cleanedBeforeClose, "The temporary file must be removed before closing the dialog");
