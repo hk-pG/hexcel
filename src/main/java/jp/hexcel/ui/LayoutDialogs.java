@@ -49,7 +49,7 @@ interface LayoutDialogs {
 
     default Path chooseTsvDestination(Path suggestion) { return null; }
 
-    default Charset chooseExportCharset(Charset current) { return null; }
+    default Charset chooseExportCharset(Charset current, int width) { return null; }
 
     @FunctionalInterface
     interface ExportTask {
@@ -75,8 +75,8 @@ final class SwingLayoutDialogs implements LayoutDialogs {
     }
 
     @Override
-    public Charset chooseExportCharset(Charset current) {
-        return SwingLayoutExport.chooseCharset(frame, current);
+    public Charset chooseExportCharset(Charset current, int width) {
+        return SwingLayoutExport.chooseCharset(frame, current, width);
     }
 
     @Override

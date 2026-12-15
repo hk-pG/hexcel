@@ -29,6 +29,13 @@ public final class LayoutExport {
     public record Result(long invalidText, long invalidPacked, long truncated) {
     }
 
+    /** Suppressed on the original cancellation or write failure when partial output may remain. */
+    public static final class CleanupException extends IOException {
+        public CleanupException(Path temp, Throwable cause) {
+            super("一時ファイルを削除できませんでした。次の場所を確認してください。\n" + temp, cause);
+        }
+    }
+
     @FunctionalInterface
     public interface Progress {
         void update(long completed, long total);
@@ -112,9 +119,9 @@ public final class LayoutExport {
             return result;
         } catch (IOException | RuntimeException | Error failure) {
             try {
-                Files.deleteIfExists(temp);
+                io.deleteTemporary(temp);
             } catch (IOException | SecurityException cleanupFailure) {
-                failure.addSuppressed(cleanupFailure);
+                failure.addSuppressed(new CleanupException(temp, cleanupFailure));
             }
             throw failure;
         }

@@ -29,13 +29,13 @@ import jp.hexcel.core.layout.LayoutExport;
 final class SwingLayoutExport {
     private SwingLayoutExport() {}
 
-    static Charset chooseCharset(Frame owner, Charset current) {
+    static Charset chooseCharset(Frame owner, Charset current, int width) {
         JComboBox<String> choices = new JComboBox<>(new String[] { "MS932", "UTF-8" });
         choices.setEditable(true);
         choices.setSelectedItem(current.name());
         JPanel panel = new JPanel(new BorderLayout(4, 4));
-        panel.add(new JLabel("タブ全体を出力します。確定済みの未保存編集も含みます。出力はUTF-8のTSVです。"),
-                BorderLayout.NORTH);
+        panel.add(new JLabel("現在のレコード長（" + width + "バイト）でタブ全体を区切って出力します。"), BorderLayout.NORTH);
+        panel.add(new JLabel("確定済みの未保存編集も含みます。出力はUTF-8のTSVです。"), BorderLayout.SOUTH);
         JLabel charsetLabel = new JLabel("入力文字コード");
         charsetLabel.setLabelFor(choices);
         panel.add(charsetLabel, BorderLayout.WEST);

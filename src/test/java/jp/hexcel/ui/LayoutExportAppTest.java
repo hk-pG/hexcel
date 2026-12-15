@@ -34,11 +34,11 @@ class LayoutExportAppTest {
     Path dir;
 
     @FunctionalInterface
-    private interface Check {
+    interface Check {
         void run() throws Exception;
     }
 
-    private static void edt(Check check) throws Exception {
+    static void edt(Check check) throws Exception {
         FutureTask<Void> task = new FutureTask<>(() -> {
             check.run();
             return null;
@@ -181,12 +181,12 @@ class LayoutExportAppTest {
         assertTrue(observedCancel.get());
     }
 
-    private static MainWindowFixture app(Dialogs dialogs, LayoutStore store) {
+    static MainWindowFixture app(Dialogs dialogs, LayoutStore store) {
         return new MainWindowFixture(new JPanel(), dialogs, dialogs, GridDisplayDialogs.NONE, new Clipboard("test"),
                 store);
     }
 
-    private static final class Dialogs implements AppDialogs, LayoutDialogs {
+    static class Dialogs implements AppDialogs, LayoutDialogs {
         Path target;
         Path suggestion;
         Charset initialCharset;
@@ -223,7 +223,7 @@ class LayoutExportAppTest {
             return target;
         }
 
-        public Charset chooseExportCharset(Charset current) {
+        public Charset chooseExportCharset(Charset current, int width) {
             initialCharset = current;
             return StandardCharsets.UTF_8;
         }

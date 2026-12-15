@@ -135,6 +135,48 @@ class LayoutExportTest {
         assertOnlyDestinationRemains(target);
     }
 
+    @Test
+    void failedCleanupRetainsTemporaryPathAndOriginalFailure() throws IOException {
+        Path target = Files.writeString(dir.resolve("out.tsv"), "previous");
+        var layout = layout(1, text("文字", 0, 1));
+        var locked = new IOException("locked");
+        var moveFailure = new IOException("move failed");
+        var io = new ExportIo() {
+            Path leftover;
+
+            @Override
+            void deleteTemporary(Path temp) throws IOException {
+                leftover = temp;
+                throw locked;
+            }
+
+            @Override
+            void replace(Path temp, Path destination) throws IOException {
+                throw moveFailure;
+            }
+        };
+        long[] progress = { 0 };
+        var cancelled = assertThrows(CancellationException.class, () -> LayoutExport.write(bytes("4142"),
+                layout, UTF_8, target, List.of(), () -> progress[0] == 1, (done, total) -> progress[0] = done, io));
+        assertCleanupFailure(cancelled, io.leftover, locked);
+        assertEquals("previous", output());
+
+        var failed = assertThrows(IOException.class, () -> LayoutExport.write(bytes("41"), layout, UTF_8,
+                target, List.of(), () -> false, (done, total) -> {
+                }, io));
+        assertSame(moveFailure, failed);
+        assertCleanupFailure(failed, io.leftover, locked);
+        assertEquals("previous", output());
+    }
+
+    private static void assertCleanupFailure(Exception original, Path temp, IOException cause) {
+        assertTrue(Files.isRegularFile(temp));
+        assertEquals(1, original.getSuppressed().length);
+        var cleanup = assertInstanceOf(LayoutExport.CleanupException.class, original.getSuppressed()[0]);
+        assertSame(cause, cleanup.getCause());
+        assertTrue(cleanup.getMessage().contains(temp.toString()));
+    }
+
     private void assertOnlyDestinationRemains(Path target) throws IOException {
         try (var files = Files.list(dir)) {
             assertEquals(List.of(target), files.toList());

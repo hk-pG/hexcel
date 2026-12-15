@@ -61,7 +61,7 @@ final class LayoutExportActions {
             // Validate again: W may have changed since the last layout was applied.
             SavedLayout layout = new SavedLayout(doc.name, doc.grid.getColumnCount(),
                     controls.getColumnNamesSnapshot(), doc.fields);
-            Charset charset = layoutDialogs.chooseExportCharset(doc.grid.charset());
+            Charset charset = layoutDialogs.chooseExportCharset(doc.grid.charset(), layout.width());
             if (charset == null) return;
             Output output = chooseOutput(doc);
             if (output == null) return;
@@ -70,13 +70,24 @@ final class LayoutExportActions {
                     .writeSession(doc.session, layout, charset, output.target(), output.protectedPaths(), cancelled,
                             progress));
             layoutDialogs.exportFinished(output.target(), result);
-        } catch (CancellationException cancelled) {
-            // The worker removed its temporary output before returning.
         } catch (IOException | RuntimeException failure) {
-            dialogs.error(EXPORT, failure.toString());
+            reportFailure(failure);
         } finally {
             active = false;
         }
+    }
+
+    private void reportFailure(Exception failure) {
+        String warning = null;
+        for (Throwable suppressed : failure.getSuppressed()) {
+            if (suppressed instanceof LayoutExport.CleanupException) warning = suppressed.getMessage();
+        }
+        if (failure instanceof CancellationException) {
+            if (warning != null) dialogs.notice(EXPORT, warning, true);
+            return;
+        }
+        String reason = failure instanceof IllegalArgumentException ? failure.getMessage() : failure.toString();
+        dialogs.error(EXPORT, warning == null ? reason : reason + "\n" + warning);
     }
 
     private Output chooseOutput(OpenDocument doc) throws IOException {
