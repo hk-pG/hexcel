@@ -40,6 +40,21 @@ public final class RecordText {
         return cells;
     }
 
+    /** Marks only bytes that continue a decoded character, using the same boundaries as preview. */
+    public static boolean[] continuationBytes(byte[] record, Charset charset) {
+        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(charset, "charset");
+        boolean[] continuation = new boolean[record.length];
+        CharsetDecoder decoder = reporting(charset);
+        for (int offset = 0; offset < record.length;) {
+            Segment segment = Segment.next(decoder, record, offset);
+            if (segment.text() != null)
+                java.util.Arrays.fill(continuation, offset + 1, offset + segment.length(), true);
+            offset += segment.length();
+        }
+        return continuation;
+    }
+
     /**
      * Lead, continuation, or invalid for each byte. {@link #preview} paints the same segments:
      * the lead shows the character, a continuation is blank, and an invalid byte shows U+FFFD.

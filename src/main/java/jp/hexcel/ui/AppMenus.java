@@ -3,6 +3,7 @@ package jp.hexcel.ui;
 import java.awt.event.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.swing.*;
 
@@ -30,13 +31,23 @@ final class AppMenus {
     }
 
     void addEditMenu(JTabbedPane tabs, Runnable undo, Runnable redo, Runnable copy, Runnable paste,
+            Runnable pasteHex, Runnable pasteText, BooleanSupplier textPasteEnabled,
             Runnable focusSearch, Runnable insert, Runnable delete, Runnable refreshActions) {
         JMenu edit = new JMenu("編集");
         int shortcut = MainWindowKeys.menuShortcutMask();
         action(edit, "元に戻す", KeyEvent.VK_Z, shortcut, undo, true);
         action(edit, "やり直す", KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, redo, true);
         action(edit, "コピー", KeyEvent.VK_C, shortcut, copy, true);
-        action(edit, "貼り付け", KeyEvent.VK_V, shortcut, paste, true);
+        JMenuItem pasteItem = edit.add(new MainWindowKeys.GridShortcutMenuItem("貼り付け"));
+        pasteItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_V, shortcut));
+        pasteItem.addActionListener(e -> paste.run());
+        documentActions.add(pasteItem);
+        JMenuItem pasteHexItem = edit.add("HEXとして貼り付け");
+        pasteHexItem.addActionListener(e -> pasteHex.run());
+        documentActions.add(pasteHexItem);
+        JMenuItem pasteTextItem = edit.add("文字として貼り付け…");
+        pasteTextItem.setEnabled(false);
+        pasteTextItem.addActionListener(e -> pasteText.run());
         action(edit, "検索欄へ移動", KeyEvent.VK_F, shortcut, focusSearch, true);
         JMenuItem insertRow = edit.add(new MainWindowKeys.RowShortcutMenuItem("行を挿入"));
         insertRow.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, shortcut | InputEvent.SHIFT_DOWN_MASK));
@@ -49,7 +60,10 @@ final class AppMenus {
         MainWindowKeys.bindRowShortcuts(tabs, insertRow, deleteRecordItem);
         // Re-evaluate enablement when the menu opens; selection may have changed
         edit.addMenuListener(new javax.swing.event.MenuListener() {
-            public void menuSelected(javax.swing.event.MenuEvent e) { refreshActions.run(); }
+            public void menuSelected(javax.swing.event.MenuEvent e) {
+                refreshActions.run();
+                pasteTextItem.setEnabled(textPasteEnabled.getAsBoolean());
+            }
 
             public void menuDeselected(javax.swing.event.MenuEvent e) {}
 

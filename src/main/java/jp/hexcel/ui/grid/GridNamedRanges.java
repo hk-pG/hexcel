@@ -16,6 +16,8 @@ final class GridNamedRanges {
             fields.put(field.start(), field);
     }
 
+    List<LayoutField> fields() { return List.copyOf(fields.values()); }
+
     boolean visible(int width) {
         return !fields.isEmpty() && fields.firstKey() < width;
     }

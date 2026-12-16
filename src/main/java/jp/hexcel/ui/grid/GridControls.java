@@ -10,11 +10,14 @@ import java.util.Map;
 import java.util.SortedMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.swing.JComponent;
 
 /** Operations a window can request from one grid. */
 public final class GridControls {
     private final GridEdits edits;
+    private final GridTextPaste textPaste;
+    private final Supplier<PasteMode> pasteMode;
     private final GridGeometry geometry;
     private final GridInput input;
     private final GridNavigation navigation;
@@ -26,10 +29,13 @@ public final class GridControls {
     private Runnable rangeChange = () -> {
     };
 
-    GridControls(GridEdits edits, GridGeometry geometry, GridInput input, GridNavigation navigation,
+    GridControls(GridEdits edits, GridTextPaste textPaste, Supplier<PasteMode> pasteMode,
+            GridGeometry geometry, GridInput input, GridNavigation navigation,
             GridSearch search, GridViewState viewState, GridColumnNames columnNames, GridColumnHeader columnHeader,
             JComponent rowHeader) {
         this.edits = edits;
+        this.textPaste = textPaste;
+        this.pasteMode = pasteMode;
         this.geometry = geometry;
         this.input = input;
         this.navigation = navigation;
@@ -42,7 +48,16 @@ public final class GridControls {
 
     public void copy() { edits.copy(); }
 
-    public void paste() { edits.paste(); }
+    public void paste() {
+        if (pasteMode.get() == PasteMode.TEXT)
+            textPaste.paste(false);
+        else
+            edits.paste();
+    }
+
+    public void pasteHex() { edits.paste(); }
+
+    public void pasteText() { textPaste.paste(true); }
 
     public void undo() { edits.history(false); }
 
