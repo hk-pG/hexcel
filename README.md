@@ -10,7 +10,7 @@ Hexcel is a cross-platform, pure Java desktop binary editor built with Java 21 a
 
 - **Byte editing.** Type two hex digits to overwrite a byte. Insert a row filled with `20` hex (spaces) below the cursor. Delete whole records from the edit menu. Undo and redo work across saves while the file remains open.
 - **Optional text view.** Toggle between square hex cells and a two-line view with decoded text above each byte. The text view supports UTF-8 and MS932 and lets you overwrite bytes by typing text or committing an IME composition.
-- **Rectangular copy and paste.** Exchange tab-separated hex values with spreadsheets. Blank fields leave bytes unchanged on paste. An invalid value rejects the entire paste and reports its row and column. Valid values that fall beyond the row width or end of the file are clipped with a warning.
+- **Rectangular copy and paste.** Exchange tab-separated hex values with spreadsheets. Blank fields leave bytes unchanged on paste. An invalid value rejects the entire paste and reports its row and column. A single-cell anchor clips beyond the row width or file end with a warning; a multi-cell selection fills the rectangle or leaves it unchanged.
 - **Search and navigation.** Search for hex bytes or encoded text within each row, highlight matches, and move between files in tabs. Virtual scrolling supports large files without loading all bytes into memory.
 - **Open by drag and drop.** Drop local files from Finder or Explorer onto the grid, tab area, or the empty workspace. Files open in the order supplied by the OS, existing files reuse their tab, and folders or unreadable items are skipped with a single summary. Non-file drops are ignored.
 - **Save and Save As.** The editor writes to a temporary file in the destination directory before attempting an atomic replacement. When atomic replacement is unavailable, it preserves the original and offers Save As.
@@ -114,6 +114,14 @@ Set spreadsheet cells to text format before pasting copied hex values so leading
 ### Delete records
 
 Use **Edit → Delete record** (`編集 → レコードを削除`) to remove whole records (rows) at the current bytes-per-row. A single selected cell removes its row; a rectangular selection removes every row from its top edge to its bottom edge, regardless of which columns are selected. A short final row removes only its existing bytes, and deleting every row empties the file. Any uncommitted hex digit or IME composition is cancelled first, and there is no confirmation dialog. The rectangle selection is cleared; afterwards the caret moves to the first column of the original first removed row if a following record remains, otherwise to the first column of the last remaining row, or selection is cleared when the file becomes empty. Deleting is one undo step; Undo restores the original bytes at the original position, Redo deletes the same byte range again. Bytes that only shift are not marked changed. The menu item is disabled when the file is empty or no cell or logical row is selected.
+
+## Paste HEX cells into a selection
+
+Use **Copy** and **Paste** (Ctrl/⌘+C, Ctrl/⌘+V). One selected cell is the starting point for one ordinary paste; values outside the record or file are clipped with the existing warning. For several selected cells, use a continuous rectangle whose height and width are both whole multiples of the copied block. A single copied byte can fill the entire selection.
+
+**Repeat one copied row below:** for example, at a record width of 8, copy bytes 2–5 of one row, insert three rows, then select just byte 2 of each of those three rows. Paste to write bytes 2–5 on each row. Hexcel's status line shows **3 rows × 4 columns** (displayed as `3行×4列`).
+
+For a multi-cell selection, incompatible shapes, ragged TSV rows, invalid byte values, and nonblank writes beyond a record or the file reject the whole paste. If the selection would write more than 250,000 nonblank cells, split it into smaller pastes. Blank fields preserve bytes; `00` writes a zero byte. A paste is one Undo/Redo step, including when it overlaps the copied cells. Use text formatting in Excel to preserve values such as `00` and `07`.
 
 ## Layouts (named ranges and record length)
 

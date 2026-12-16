@@ -20,10 +20,11 @@ final class OpenDocumentFactory {
     private final Consumer<List<Path>> openDropped;
     private final Consumer<EditSession> refresh;
     private final Runnable updateActions;
+    private final Consumer<String> pasteStatus;
 
     OpenDocumentFactory(WindowSettings settings, WindowTheme theme, NamedRangeActions ranges,
             AppDialogs dialogs, Consumer<List<Path>> openDropped, Consumer<EditSession> refresh,
-            Runnable updateActions) {
+            Runnable updateActions, Consumer<String> pasteStatus) {
         this.settings = settings;
         this.theme = theme;
         this.ranges = ranges;
@@ -31,6 +32,7 @@ final class OpenDocumentFactory {
         this.openDropped = openDropped;
         this.refresh = refresh;
         this.updateActions = updateActions;
+        this.pasteStatus = pasteStatus;
     }
 
     OpenDocument create(EditSession session, String label, int width, Charset charset) {
@@ -57,6 +59,9 @@ final class OpenDocumentFactory {
     private void showPasteNotice(PasteResult result) {
         String message = result.message();
         if (message == null) return;
-        dialogs.notice("貼り付け", message, result.kind() == PasteResult.Kind.APPLIED);
+        if (result.kind() == PasteResult.Kind.APPLIED && result.detail() != null)
+            pasteStatus.accept(message);
+        else
+            dialogs.notice("貼り付け", message, result.kind() == PasteResult.Kind.APPLIED);
     }
 }

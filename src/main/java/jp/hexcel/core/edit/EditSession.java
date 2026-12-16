@@ -227,7 +227,8 @@ public final class EditSession implements AutoCloseable {
 
     /**
      * Copies a rectangle as uppercase hex TSV. Padding cells are empty fields.
-     * Rows are separated by LF, and a trailing line break is not added.
+     * Rows are separated by LF. Only a final empty one-column row needs an explicit termination
+     * to distinguish it from a single trailing line break.
      * {@link TsvCopy} chooses the cells and renders the text. This method only publishes it.
      */
     public void copyRegion(long originRow, int originColumn, int rowCount, int columnCount, int recordWidth) {
@@ -242,6 +243,14 @@ public final class EditSession implements AutoCloseable {
      */
     public PasteResult paste(long originRow, int originColumn, int recordWidth) {
         return clipboard.paste(originRow, originColumn, recordWidth);
+    }
+
+    /**
+     * Uses ordinary anchor paste for a single cell; otherwise fills the selection from a validated
+     * source rectangle. An incompatible or out-of-range selection causes no writes.
+     */
+    public PasteResult paste(long originRow, int originColumn, int recordWidth, int rows, int columns) {
+        return clipboard.paste(originRow, originColumn, recordWidth, rows, columns);
     }
 
     /** The saved file is the new baseline. Applied inserts are part of it; undone inserts are not. */

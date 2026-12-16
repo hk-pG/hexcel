@@ -21,11 +21,21 @@ final class TsvPaste {
      * later rows are read.
      */
     static Plan plan(CharSequence text, long originRow, int originColumn, int recordWidth, long fileSize) {
+        return plan(text, originRow, originColumn, recordWidth, fileSize, 1, 1);
+    }
+
+    static Plan plan(CharSequence text, long originRow, int originColumn, int recordWidth, long fileSize,
+            int rows, int columns) {
         WrapLayout layout = new WrapLayout(recordWidth);
         int end = endAfterOneTrailingBreak(text);
-        PasteResult invalid = firstInvalid(text, end);
-        if (invalid != null) return Plan.rejected(invalid);
-        return place(text, end, layout, originRow, originColumn, fileSize);
+        if (rows == 1 && columns == 1) {
+            PasteResult invalid = firstInvalid(text, end);
+            return invalid == null ? place(text, end, layout, originRow, originColumn, fileSize)
+                    : Plan.rejected(invalid);
+        }
+        return TsvSelectionPaste.plan(text, end,
+                new TsvTiling.Destination(layout, fileSize, originRow, originColumn),
+                new TsvTiling.Shape(rows, columns));
     }
 
     /**
@@ -37,8 +47,12 @@ final class TsvPaste {
             if (indexes.length != values.length) throw new IllegalArgumentException();
         }
 
-        private static Plan rejected(PasteResult result) {
+        static Plan rejected(PasteResult result) {
             return new Plan(result, new long[0], new byte[0]);
+        }
+
+        static Plan empty() {
+            return new Plan(PasteResult.applied(false, false), new long[0], new byte[0]);
         }
 
         private static Plan accepted(boolean trimRight, boolean trimEnd, List<Long> indexes, List<Byte> values) {
@@ -136,7 +150,7 @@ final class TsvPaste {
      * cell does not pull in the following row. One empty cell remains after a delimiter that is
      * still inside the range, matching a trailing tab or a blank row.
      */
-    private static final class Cells {
+    static final class Cells {
         private final CharSequence text;
         private final int end;
         private int index;
@@ -150,13 +164,13 @@ final class TsvPaste {
         private boolean skipLineFeed;
         private boolean finished;
 
-        private Cells(CharSequence text, int end) {
+        Cells(CharSequence text, int end) {
             this.text = text;
             this.end = end;
             this.finished = end == 0;
         }
 
-        private boolean next() {
+        boolean next() {
             if (finished) return false;
             consumePendingLineFeed();
             int delimiter = findDelimiter();
@@ -205,23 +219,23 @@ final class TsvPaste {
             column = 0;
         }
 
-        private int row() { return cellRow; }
+        int row() { return cellRow; }
 
-        private int column() { return cellColumn; }
+        int column() { return cellColumn; }
 
-        private boolean isBlank() { return cellFrom == cellTo; }
+        boolean isBlank() { return cellFrom == cellTo; }
 
-        private boolean isHexByte() {
+        boolean isHexByte() {
             return cellTo - cellFrom == 2
                     && hexDigit(text.charAt(cellFrom)) >= 0
                     && hexDigit(text.charAt(cellTo - 1)) >= 0;
         }
 
-        private byte hexByte() {
+        byte hexByte() {
             return (byte) ((hexDigit(text.charAt(cellFrom)) << 4) | hexDigit(text.charAt(cellFrom + 1)));
         }
 
-        private String text() {
+        String text() {
             return text.subSequence(cellFrom, cellTo).toString();
         }
     }

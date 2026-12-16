@@ -201,7 +201,7 @@ class HexGridTest {
             notices.clear();
             clipboard.setText("aa\tBb\nCc\t");
             press(grid, KeyStroke.getKeyStroke("ctrl V"));
-            assertTrue(notices.isEmpty());
+            assertEquals("2行×2列に貼り付けました。", notices.getFirst().message());
             assertEquals((byte) 0xaa, session.get(1));
             assertEquals((byte) 0xbb, session.get(2));
             assertEquals((byte) 0xcc, session.get(5));
