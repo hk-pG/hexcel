@@ -39,6 +39,8 @@ The image includes a Java runtime for the architecture of the JDK used to build 
 The build needs no Maven, internet connection, or third-party libraries.
 Close Hexcel before rebuilding so the script can replace the existing image.
 
+To paste spreadsheet text into the character preview, see [the Excel paste guide](docs/text-paste.ja.md) (Japanese).
+
 ## Export fixed-width fields to TSV
 
 1. Open a file and apply a saved layout, or set the current tab's record width.

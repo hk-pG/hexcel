@@ -12,13 +12,17 @@ final class MainWindowKeys {
     private MainWindowKeys() {}
 
     /** Menu accelerators must defer to search, width and column-name text editors. */
-    static final class RowShortcutMenuItem extends JMenuItem {
-        RowShortcutMenuItem(String label) { super(label); }
+    static class GridShortcutMenuItem extends JMenuItem {
+        GridShortcutMenuItem(String label) { super(label); }
 
         @Override
         protected boolean processKeyBinding(KeyStroke key, KeyEvent event, int condition, boolean pressed) {
             return !textHasFocus() && super.processKeyBinding(key, event, condition, pressed);
         }
+    }
+
+    static final class RowShortcutMenuItem extends GridShortcutMenuItem {
+        RowShortcutMenuItem(String label) { super(label); }
     }
 
     private static boolean textHasFocus() {

@@ -34,7 +34,7 @@ final class GridEventWiring {
     }
 
     static void bindKeys(JTable table, IntConsumer input, Runnable escape, Runnable findNext, Runnable findPrevious,
-            IntConsumer moveRow, GridScrolling scrolling, GridEdits edits) {
+            IntConsumer moveRow, GridScrolling scrolling, GridEdits edits, Runnable paste) {
         for (char digit : "0123456789abcdefABCDEF".toCharArray()) {
             bind(table, KeyStroke.getKeyStroke(digit), "hex-" + digit, () -> input.accept(Character.digit(digit, 16)));
         }
@@ -47,10 +47,10 @@ final class GridEventWiring {
         bind(table, KeyStroke.getKeyStroke("PAGE_DOWN"), "page-next", () -> moveRow.accept(scrolling.pageRows()));
         bind(table, KeyStroke.getKeyStroke("PAGE_UP"), "page-previous", () -> moveRow.accept(-scrolling.pageRows()));
         bind(table, KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK), "copy-region", edits::copy);
-        bind(table, KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.CTRL_DOWN_MASK), "paste-region", edits::paste);
+        bind(table, KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.CTRL_DOWN_MASK), "paste-region", paste);
         bind(table, KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.META_DOWN_MASK), "copy-region-meta", edits::copy);
         bind(table, KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.META_DOWN_MASK), "paste-region-meta",
-                edits::paste);
+                paste);
     }
 
     static void bind(JTable table, KeyStroke key, String name, Runnable action) {

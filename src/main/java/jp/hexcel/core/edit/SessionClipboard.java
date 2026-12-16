@@ -51,6 +51,14 @@ final class SessionClipboard {
         }
     }
 
+    String readTextPasteClipboard() {
+        try {
+            return clipboard.text();
+        } catch (IllegalStateException ex) {
+            return null;
+        }
+    }
+
     void copyByte(long index) {
         clipboard.setText(HexFormat.of().withUpperCase().toHexDigits(read.apply(index)));
     }

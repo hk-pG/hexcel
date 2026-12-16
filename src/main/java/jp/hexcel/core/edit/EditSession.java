@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import jp.hexcel.core.AtomicReplaceException;
 import jp.hexcel.core.WrapLayout;
@@ -251,6 +252,24 @@ public final class EditSession implements AutoCloseable {
      */
     public PasteResult paste(long originRow, int originColumn, int recordWidth, int rows, int columns) {
         return clipboard.paste(originRow, originColumn, recordWidth, rows, columns);
+    }
+
+    /** Reads the Unicode clipboard snapshot for an explicitly chosen text paste. */
+    public String readTextPasteClipboard() {
+        return clipboard.readTextPasteClipboard();
+    }
+
+    /** Plans text edits without creating an edit command or touching HEX paste. */
+    public TextPastePlan prepareTextPaste(TextPasteInput input, TextPastePlan.Target target,
+            List<TextPastePlan.Slot> mapping, TextPastePlan.Tail tail, Charset charset) throws TextPasteException {
+        return TextPastePlan.prepare(input, target, mapping, tail, charset, size(), this::get);
+    }
+
+    /** An accepted plan is a single history command; a stale plan never reaches the edit path. */
+    public boolean applyTextPaste(TextPastePlan plan, long expectedRevision, long expectedSize) {
+        if (revision != expectedRevision || size() != expectedSize) return false;
+        if (plan.changedBytes() != 0) edit(plan.indexes(), plan.values());
+        return true;
     }
 
     /** The saved file is the new baseline. Applied inserts are part of it; undone inserts are not. */

@@ -60,7 +60,8 @@ final class MainWindow {
         menus.addEditMenu(tabs.getPane(), tabs.onGrid(grid -> grid.controls().undo()),
                 tabs.onGrid(grid -> grid.controls().redo()),
                 tabs.onGrid(grid -> grid.controls().copy()), tabs.onGrid(grid -> grid.controls().paste()),
-                controls::focusSearch,
+                tabs.onGrid(grid -> grid.controls().pasteHex()), tabs.onGrid(grid -> grid.controls().pasteText()),
+                this::canPasteText, controls::focusSearch,
                 tabs.onGrid(grid -> grid.controls().insertRecord()),
                 tabs.onGrid(grid -> grid.controls().deleteRecord()),
                 windowDisplay::updateActions);
@@ -71,6 +72,11 @@ final class MainWindow {
         MainWindowKeys.bindWindowKeys(tabs.getPane(), tabs::cycle, tabs.onGrid(HexGrid::findNext),
                 tabs.onGrid(HexGrid::findPrevious),
                 tabs.onGrid(HexGrid::escape));
+    }
+
+    private boolean canPasteText() {
+        HexGrid grid = tabs.getGrid();
+        return grid != null && grid.previewVisible() && grid.controls().isLogicalSelectionPresent();
     }
 
     void start(String[] args) throws IOException {

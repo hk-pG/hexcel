@@ -1,6 +1,9 @@
 package jp.hexcel.ui.grid;
 
 import jp.hexcel.core.edit.EditSession;
+import jp.hexcel.core.edit.TextPasteException;
+import jp.hexcel.core.edit.TextPasteInput;
+import jp.hexcel.core.edit.TextPastePlan;
 
 import java.awt.Rectangle;
 import java.awt.event.FocusEvent;
@@ -19,6 +22,8 @@ public final class HexGrid extends JTable {
     private final GridPreview preview;
     private final GridInput input;
     private final GridEdits edits;
+    private final GridTextPaste textPaste;
+    private PasteMode pasteMode = PasteMode.HEX;
     private final GridScrolling scrolling = new GridScrolling(new GridScrollingHost(this));
     private final GridViewState viewState = new GridViewState(new GridViewStateHost(this), scrolling);
     private final GridNavigation navigation;
@@ -54,7 +59,14 @@ public final class HexGrid extends JTable {
         this.charset = Objects.requireNonNull(charset);
         input = new GridInput(session, new GridInputHost(this, preview, onChange));
         edits = new GridEdits(session, new GridEditsHost(this, preview, search), onChange);
-        controls = new GridControls(edits, geometry, input, navigation, search, viewState, columnNames,
+        textPaste = new GridTextPaste(this, new TextSession(session), () -> {
+            preview.invalidate();
+            search.resetMatches();
+            repaint();
+            onChange.run();
+        });
+        controls = new GridControls(edits, textPaste, this::pasteMode, geometry, input, navigation, search, viewState,
+                columnNames,
                 defaultColumnHeader, rowHeader);
         enableInputMethods(true);
         enableEvents(java.awt.AWTEvent.INPUT_METHOD_EVENT_MASK);
@@ -74,17 +86,50 @@ public final class HexGrid extends JTable {
                 () -> geometry.refreshMetrics(geometry.getMetrics().dataFont(), getTableHeader().getFont()),
                 () -> GridEventWiring.selectionChanged(viewState, input::cancelIfMoved), input::focusChanged);
         GridEventWiring.bindKeys(this, input::input, this::escape, this::findNext, this::findPrevious,
-                navigation::moveRow, scrolling, edits);
+                navigation::moveRow, scrolling, edits, controls::paste);
         GridEventWiring.registerScrollListeners(this, scrolling, viewState::trackViewport, viewState::queueRestore);
     }
 
     public boolean previewVisible() { return previewVisible; }
+
+    public PasteMode pasteMode() { return pasteMode; }
+
+    public void setPasteMode(PasteMode mode) {
+        GridEventWiring.requireEdt();
+        Objects.requireNonNull(mode);
+        pasteMode = previewVisible ? mode : PasteMode.HEX;
+    }
+
+    void setTextPasteDialog(TextPasteDialog dialog) { textPaste.setDialog(dialog); }
+
+    private record TextSession(EditSession session) implements GridTextPaste.Session {
+        @Override
+        public String clipboard() { return session.readTextPasteClipboard(); }
+
+        @Override
+        public long revision() { return session.revision(); }
+
+        @Override
+        public long size() { return session.size(); }
+
+        @Override
+        public TextPastePlan prepare(TextPasteInput input, TextPastePlan.Target target, TextPasteDialog.Choice choice,
+                Charset charset) throws TextPasteException {
+            return session.prepareTextPaste(input, target, choice.mapping(), choice.tail(), charset);
+        }
+
+        @Override
+        public boolean apply(TextPastePlan plan, long revision, long size) {
+            return session.applyTextPaste(plan, revision, size);
+        }
+    }
 
     public void setPreviewVisible(boolean visible) {
         GridEventWiring.requireEdt();
         if (previewVisible == visible) return;
         input.resetBand();
         previewVisible = visible;
+        if (!visible) pasteMode = PasteMode.HEX;
         enableInputMethods(visible);
         geometry.refreshMetrics();
     }

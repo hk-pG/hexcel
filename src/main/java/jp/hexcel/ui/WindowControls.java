@@ -1,7 +1,9 @@
 package jp.hexcel.ui;
 
+import jp.hexcel.core.edit.TextPastePlan;
 import jp.hexcel.core.layout.SavedLayout;
 import jp.hexcel.ui.grid.HexGrid;
+import jp.hexcel.ui.grid.PasteMode;
 
 import java.awt.FlowLayout;
 import java.awt.event.MouseAdapter;
@@ -22,6 +24,7 @@ final class WindowControls {
     private final JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEADING));
     private final JTextField width = new JTextField("80", 6);
     private final JComboBox<String> encoding = new JComboBox<>(new String[] { "MS932", "UTF-8" });
+    private final PasteModeControl pasteMode = new PasteModeControl(this::choosePasteMode);
     private final JToggleButton preview = new JToggleButton("文字プレビュー", true);
     private final JTextField searchBox = new JTextField(12);
     private final JComboBox<String> searchMode = new JComboBox<>(new String[] { "文字列", "Hex" });
@@ -47,6 +50,7 @@ final class WindowControls {
             HexGrid grid = currentGrid.get();
             if (grid == null) return;
             grid.setPreviewVisible(preview.isSelected());
+            reflectPasteMode(grid);
             focusGrid();
         });
         width.addActionListener(e -> applyWidth());
@@ -56,8 +60,10 @@ final class WindowControls {
             HexGrid grid = currentGrid.get();
             if (syncing || grid == null) return;
             grid.setCharset(selectedCharset());
+            reflectPasteMode(grid);
             grid.requestFocusInWindow();
         });
+        panel.add(pasteMode);
         JLabel searchLabel = new JLabel("検索");
         searchLabel.setLabelFor(searchBox);
         searchLabel.addMouseListener(new MouseAdapter() {
@@ -92,6 +98,7 @@ final class WindowControls {
         syncing = true;
         try {
             HexGrid grid = currentGrid.get();
+            reflectPasteMode(grid);
             if (grid == null) return;
             preview.setSelected(grid.previewVisible());
             width.setText(Integer.toString(grid.getColumnCount()));
@@ -106,6 +113,18 @@ final class WindowControls {
         } finally {
             syncing = false;
         }
+    }
+
+    private void choosePasteMode(PasteMode mode) {
+        HexGrid grid = currentGrid.get();
+        if (grid == null) return;
+        grid.setPasteMode(mode);
+        reflectPasteMode(grid);
+    }
+
+    private void reflectPasteMode(HexGrid grid) {
+        pasteMode.reflect(grid != null && grid.previewVisible(), grid == null ? PasteMode.HEX : grid.pasteMode(),
+                grid == null ? "" : TextPastePlan.charsetLabel(grid.charset()));
     }
 
     private void applyWidth() {
