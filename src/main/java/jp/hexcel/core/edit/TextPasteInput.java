@@ -55,68 +55,90 @@ public final class TextPasteInput {
             throw new TextPasteException(row, column, "セル内の改行・タブなどの制御文字は貼り付けられません。");
     }
 
+    /** Assembles rectangular rows; lexical quoting and delimiters are handled by Cells. */
     private static final class TableParser {
-        private final String text;
+        private final Cells cells;
         private final List<List<String>> rows = new ArrayList<>();
-        private int index;
         private int count;
 
-        TableParser(String text) { this.text = text; }
+        TableParser(String text) { this.cells = new Cells(text); }
 
         TextPasteInput read() throws TextPasteException {
             do {
-                var row = new ArrayList<String>();
-                boolean next;
-                do {
-                    if (++count > MAX_CELLS) throw tooLarge();
-                    int rowNumber = rows.size() + 1;
-                    int column = row.size() + 1;
-                    String cell = readCell(rowNumber, column);
-                    checkControls(cell, rowNumber, column);
-                    row.add(cell);
-                    next = !atEnd() && text.charAt(index) == '\t';
-                    if (next) index++;
-                } while (next);
+                List<String> row = readRow(rows.size() + 1);
                 if (!rows.isEmpty() && row.size() != rows.getFirst().size())
                     throw new TextPasteException(rows.size() + 1, row.size(),
                             "表の列数がそろっていません。長方形の範囲をコピーしてください。");
                 rows.add(List.copyOf(row));
-                if (!atEnd()) consumeBreak();
-                // A single final row delimiter terminates the last record. A tab does not.
-            } while (!atEnd());
+            } while (cells.nextRow());
             return new TextPasteInput(rows);
         }
 
-        private String readCell(int row, int column) throws TextPasteException {
-            if (!atEnd() && text.charAt(index) == '"') {
-                index++;
-                var value = new StringBuilder();
-                while (!atEnd()) {
-                    char ch = text.charAt(index++);
-                    if (ch != '"') {
-                        value.append(ch);
-                    } else if (!atEnd() && text.charAt(index) == '"') {
-                        index++;
-                        value.append('"');
-                    } else {
-                        if (atEnd() || delimiter(text.charAt(index))) return value.toString();
-                        break;
-                    }
-                }
-                throw new TextPasteException(row, column, "表の引用符が正しく閉じていません。");
-            }
+        private List<String> readRow(int rowNumber) throws TextPasteException {
+            var row = new ArrayList<String>();
+            do {
+                if (++count > MAX_CELLS) throw tooLarge();
+                int column = row.size() + 1;
+                String cell = cells.read(rowNumber, column);
+                checkControls(cell, rowNumber, column);
+                row.add(cell);
+            } while (cells.take('\t'));
+            return row;
+        }
+    }
+
+    /** Reads one cell at a time, leaving the delimiter for its owner (row or table). */
+    private static final class Cells {
+        private final String text;
+        private int index;
+
+        Cells(String text) { this.text = text; }
+
+        String read(int row, int column) throws TextPasteException {
+            return take('"') ? quoted(row, column) : plain();
+        }
+
+        private String plain() {
             int start = index;
-            while (!atEnd() && !delimiter(text.charAt(index)))
+            while (!atEnd() && !delimiter(current()))
                 index++;
             return text.substring(start, index);
         }
 
-        private void consumeBreak() {
-            char first = text.charAt(index++);
-            if (first == '\r' && !atEnd() && text.charAt(index) == '\n') index++;
+        private String quoted(int row, int column) throws TextPasteException {
+            var value = new StringBuilder();
+            while (!atEnd()) {
+                char ch = text.charAt(index++);
+                if (ch != '"') {
+                    value.append(ch);
+                    continue;
+                }
+                if (take('"')) {
+                    value.append('"');
+                    continue;
+                }
+                if (atEnd() || delimiter(current())) return value.toString();
+                break;
+            }
+            throw new TextPasteException(row, column, "表の引用符が正しく閉じていません。");
+        }
+
+        /** A single final row delimiter terminates the last record. A tab does not. */
+        boolean nextRow() {
+            if (atEnd()) return false;
+            if (text.charAt(index++) == '\r') take('\n');
+            return !atEnd();
+        }
+
+        boolean take(char expected) {
+            if (atEnd() || current() != expected) return false;
+            index++;
+            return true;
         }
 
         private boolean atEnd() { return index == text.length(); }
+
+        private char current() { return text.charAt(index); }
 
         private static boolean delimiter(char ch) { return ch == '\t' || ch == '\r' || ch == '\n'; }
     }

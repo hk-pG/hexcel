@@ -15,6 +15,10 @@ public final class TextPasteException extends Exception {
         this.column = column;
     }
 
+    static TextPasteException at(int row, int column, String reason) {
+        return new TextPasteException(row + 1, column + 1, reason);
+    }
+
     public int row() { return row; }
 
     public int column() { return column; }
