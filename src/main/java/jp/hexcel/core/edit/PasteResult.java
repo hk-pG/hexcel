@@ -4,9 +4,17 @@ package jp.hexcel.core.edit;
  * Outcome of one TSV paste. {@code row} and {@code column} are 1-based coordinates in the pasted text.
  */
 public record PasteResult(Kind kind, int row, int column, String value,
-        boolean trimmedRight, boolean trimmedEnd) {
+        boolean trimmedRight, boolean trimmedEnd, String detail) {
     public enum Kind {
-        APPLIED, INVALID_CELL, NO_TEXT
+        APPLIED, INVALID_CELL, NO_TEXT, INCOMPATIBLE_SELECTION, OUT_OF_BOUNDS, TOO_LARGE
+    }
+
+    public PasteResult(Kind kind, int row, int column, String value, boolean trimmedRight, boolean trimmedEnd) {
+        this(kind, row, column, value, trimmedRight, trimmedEnd, null);
+    }
+
+    static PasteResult selection(Kind kind, String message) {
+        return new PasteResult(kind, 0, 0, null, false, false, message);
     }
 
     static PasteResult applied(boolean trimmedRight, boolean trimmedEnd) {
@@ -23,10 +31,12 @@ public record PasteResult(Kind kind, int row, int column, String value,
 
     /** Null when the paste needs no dialog. */
     public String message() {
+        if (detail != null) return detail;
         return switch (kind) {
         case NO_TEXT -> "クリップボードに貼り付けられる文字列がありません。";
         case INVALID_CELL -> row + "行" + column + "列の値が不正です: " + preview(value);
         case APPLIED -> trimMessage();
+        case INCOMPATIBLE_SELECTION, OUT_OF_BOUNDS, TOO_LARGE -> "選択範囲に貼り付けられません。";
         };
     }
 

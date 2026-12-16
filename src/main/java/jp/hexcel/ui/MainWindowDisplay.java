@@ -99,5 +99,10 @@ final class MainWindowDisplay {
         menus.updateActions(enabled, enabled && grid.controls().isLogicalSelectionPresent());
     }
 
+    /** Summarizes a successful multi-cell paste until the next normal selection/status update. */
+    void showPasteStatus(String message) {
+        status.setText(status.getText() + "  ｜  " + message);
+    }
+
     String titleText() { return titleText; }
 }

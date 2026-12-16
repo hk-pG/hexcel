@@ -68,14 +68,16 @@ final class GridEdits {
                 (int) (columns.last() - columns.first() + 1), host.recordWidth());
     }
 
-    /** Pastes once at the top-left of the selection. Discards an uncommitted nibble first. */
+    /** Pastes at the logical selection; both axes are contiguous intervals in HexGrid. */
     void paste() {
         Selection selected = host.selection();
         long originRow = selected.rows().first();
         int originColumn = (int) selected.columns().first();
         if (originRow < 0 || originColumn < 0) return;
         host.cancelInput();
-        PasteResult result = session.paste(originRow, originColumn, host.recordWidth());
+        int rows = Math.toIntExact(selected.rows().last() - originRow + 1);
+        int columns = Math.toIntExact(selected.columns().last() - originColumn + 1);
+        PasteResult result = session.paste(originRow, originColumn, host.recordWidth(), rows, columns);
         host.invalidatePreview();
         host.repaint();
         onChange.run();

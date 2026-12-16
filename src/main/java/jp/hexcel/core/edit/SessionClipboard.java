@@ -58,25 +58,34 @@ final class SessionClipboard {
     void copyRegion(long originRow, int originColumn, int rowCount, int columnCount, int recordWidth) {
         TsvCopy.Region region = TsvCopy.region(
                 originRow, originColumn, rowCount, columnCount, recordWidth, size.getAsLong());
-        clipboard.setText(TsvCopy.tsv(region, read));
+        String text = TsvCopy.tsv(region, read);
+        // With one column, an empty final row has no tab to distinguish it from a line ending.
+        // End the blank row explicitly so our usual single-terminator rule retains its shape.
+        clipboard.setText(columnCount == 1 && text.endsWith("\n") ? text + "\n" : text);
     }
 
     PasteResult paste(long originRow, int originColumn, int recordWidth) {
-        if (originRow < 0 || originColumn < 0) throw new IllegalArgumentException();
+        return paste(originRow, originColumn, recordWidth, 1, 1);
+    }
+
+    PasteResult paste(long originRow, int originColumn, int recordWidth, int rows, int columns) {
+        if (originRow < 0 || originColumn < 0 || rows < 1 || columns < 1) throw new IllegalArgumentException();
         try {
             String text = clipboard.text();
-            if (text == null) return PasteResult.noText();
-            return pasteText(text, originRow, originColumn, recordWidth);
+            return text == null ? PasteResult.noText()
+                    : pasteText(text, originRow, originColumn, recordWidth, rows, columns);
         } catch (IllegalStateException e) {
             return PasteResult.noText();
         }
     }
 
-    /** Applies a finished {@link TsvPaste} plan. A rejection never reaches the edit callback. */
-    private PasteResult pasteText(String text, long originRow, int originColumn, int recordWidth) {
-        TsvPaste.Plan plan = TsvPaste.plan(text, originRow, originColumn, recordWidth, size.getAsLong());
-        if (plan.result().kind() != PasteResult.Kind.APPLIED) return plan.result();
-        if (plan.indexes().length > 0) edit.accept(plan.indexes(), plan.values());
+    /** Applies only a completely validated plan, as one edit. */
+    private PasteResult pasteText(String text, long originRow, int originColumn, int recordWidth, int rows,
+            int columns) {
+        TsvPaste.Plan plan = TsvPaste.plan(text, originRow, originColumn, recordWidth, size.getAsLong(),
+                rows, columns);
+        if (plan.result().kind() == PasteResult.Kind.APPLIED && plan.indexes().length > 0)
+            edit.accept(plan.indexes(), plan.values());
         return plan.result();
     }
 }

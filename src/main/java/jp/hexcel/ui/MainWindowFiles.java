@@ -23,7 +23,8 @@ final class MainWindowFiles {
         this.dialogs = dialogs;
         fileActions = new FileActions(tabs, dialogs, saveFile, display::refresh);
         OpenDocumentFactory factory = new OpenDocumentFactory(settings, theme,
-                ranges, dialogs, this::openDropped, display::refresh, display::updateActions);
+                ranges, dialogs, this::openDropped, display::refresh, display::updateActions,
+                display::showPasteStatus);
         files = new FileTabs(tabs, clipboard, factory::create, savedLayouts::applyOpeningLayout);
         drop = new DroppedFiles(files, dialogs);
     }
