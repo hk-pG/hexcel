@@ -47,6 +47,7 @@ public final class LayoutExport {
 
     /** For UI compatibility warnings only; TSV itself does not impose this limit. */
     public static final int EXCEL_MAX_COLUMNS = 16_384;
+    public static final int EXCEL_MAX_FIELDS = EXCEL_MAX_COLUMNS - LayoutField.EXPORT_HEADERS.size();
 
     /** Creates an export-only field for each contiguous gap in a snapshot of the active layout. */
     public static List<LayoutField> candidateFields(int width, List<LayoutField> fields) {
@@ -192,8 +193,8 @@ public final class LayoutExport {
         var reserved = new HashSet<String>();
         fields.forEach(field -> reserved.add(field.name()));
         var nextSuffix = new HashMap<String, Integer>();
-        nextSuffix.put(LayoutField.RECORD_HEADER, 2);
-        out.write(LayoutField.RECORD_HEADER);
+        LayoutField.EXPORT_HEADERS.forEach(header -> nextSuffix.put(header, 2));
+        out.write(String.join("\t", LayoutField.EXPORT_HEADERS));
         for (LayoutField field : fields) {
             String label = field.name();
             Integer suffix = nextSuffix.putIfAbsent(label, 2);
@@ -263,12 +264,14 @@ public final class LayoutExport {
         void write(long number, int length) throws IOException {
             String row = Long.toString(number);
             out.write(row);
+            out.write("\t文字");
             for (LayoutField field : fields) {
                 out.write('\t');
                 writeValue(field, length);
             }
             out.write('\n');
             out.write(row);
+            out.write("\tHEX");
             for (LayoutField field : fields) {
                 out.write('\t');
                 int end = Math.min(length, field.start() + field.length());

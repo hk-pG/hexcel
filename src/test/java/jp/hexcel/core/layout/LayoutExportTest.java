@@ -51,10 +51,29 @@ class LayoutExportTest {
                 text("レコード番号", 6, 1), text("氏名", 7, 1));
         var layout = new SavedLayout("input.bin", 8, new TreeMap<>(), fields);
         export("8E52 9363 41 42 43 44", layout, Charset.forName("MS932"));
-        assertEquals("レコード番号\t氏名\t氏名 (3)\t氏名 (2)\tレコード番号 (2)\t氏名 (4)\n"
-                + "1\t山田\tA\tB\tC\tD\n1\t8E 52 93 63\t41\t42\t43\t44\n", output());
+        assertEquals("レコード番号\t行種別\t氏名\t氏名 (3)\t氏名 (2)\tレコード番号 (2)\t氏名 (4)\n"
+                + "1\t文字\t山田\tA\tB\tC\tD\n1\tHEX\t8E 52 93 63\t41\t42\t43\t44\n", output());
         assertEquals(fields, layout.fields());
         assertThrows(IllegalArgumentException.class, () -> LayoutField.validate(8, fields));
+    }
+
+    @Test
+    void preservesRowTypeLabelsInTheLayoutAndReservesTheFilterHeaderOnlyInTheTsv() throws IOException {
+        var layout = layout(3, text("行種別", 0, 1), text("行種別", 1, 1), text("行種別 (2)", 2, 1));
+        export("414243", layout, UTF_8);
+        assertEquals("レコード番号\t行種別\t行種別 (3)\t行種別 (4)\t行種別 (2)\n"
+                + "1\t文字\tA\tB\tC\n1\tHEX\t41\t42\t43\n", output());
+        assertEquals("行種別", layout.fields().getFirst().name());
+        assertThrows(IllegalArgumentException.class, () -> LayoutField.validate(1, List.of(text("行種別", 0, 1))));
+    }
+
+    @Test
+    void emptyInputWritesOnlyTheUtf8HeaderWithoutABomAndEmptySelectionIsStillRejected() throws IOException {
+        export("", layout(1, text("種別", 0, 1)), UTF_8);
+        byte[] header = "レコード番号\t行種別\t種別\n".getBytes(UTF_8);
+        assertArrayEquals(header, Files.readAllBytes(dir.resolve("out.tsv")));
+        assertThrows(IllegalArgumentException.class, () -> export("41", layout(1), UTF_8));
+        assertArrayEquals(header, Files.readAllBytes(dir.resolve("out.tsv")));
     }
 
     @Test
@@ -62,18 +81,18 @@ class LayoutExportTest {
         SavedLayout layout = layout(6, new LayoutField("金額", 3, 2, PACKED, 3, 2),
                 text("種別", 0, 3), new LayoutField("残り", 5, 1, HEX, 0, 0));
         assertEquals(new LayoutExport.Result(0, 0, 1), export("414243123D FF 444546123C", layout, UTF_8));
-        assertEquals("レコード番号\t種別\t金額\t残り\n"
-                + "1\tABC\t-1.23\t\n1\t41 42 43\t12 3D\tFF\n"
-                + "2\tDEF\t1.23\t[TRUNCATED]\n2\t44 45 46\t12 3C\t\n", output());
+        assertEquals("レコード番号\t行種別\t種別\t金額\t残り\n"
+                + "1\t文字\tABC\t-1.23\t\n1\tHEX\t41 42 43\t12 3D\tFF\n"
+                + "2\t文字\tDEF\t1.23\t[TRUNCATED]\n2\tHEX\t44 45 46\t12 3C\t\n", output());
         for (String row : output().lines().toList())
-            assertEquals(4, row.split("\t", -1).length);
+            assertEquals(5, row.split("\t", -1).length);
 
         assertEquals(new LayoutExport.Result(0, 0, 2), export("41424312", layout, UTF_8));
-        assertTrue(output().contains("1\tABC\t[TRUNCATED]\t[TRUNCATED]\n1\t41 42 43\t12\t\n"));
+        assertTrue(output().contains("1\t文字\tABC\t[TRUNCATED]\t[TRUNCATED]\n1\tHEX\t41 42 43\t12\t\n"));
 
         var example = layout(5, text("種別", 0, 3), new LayoutField("金額", 3, 2, PACKED, 3, 2));
         assertEquals(new LayoutExport.Result(0, 0, 0), export("414243123D", example, UTF_8));
-        assertEquals("レコード番号\t種別\t金額\n1\tABC\t-1.23\n1\t41 42 43\t12 3D\n", output());
+        assertEquals("レコード番号\t行種別\t種別\t金額\n1\t文字\tABC\t-1.23\n1\tHEX\t41 42 43\t12 3D\n", output());
     }
 
     @Test
@@ -82,22 +101,22 @@ class LayoutExportTest {
         var result = export("41 FF 42 43 44 45 46 47 48 E38182 "
                 + "41 00 42 09 0D 0A 5C 7F 20 E38142", layout, UTF_8);
         assertEquals(new LayoutExport.Result(2, 0, 0), result);
-        assertEquals("レコード番号\t先\\t頭\t後\n"
-                + "1\t[INVALID_TEXT]\tあ\n1\t41 FF 42 43 44 45 46 47 48\tE3 81 82\n"
-                + "2\tA\\u0000B\\t\\r\\n\\\\\\^? \t[INVALID_TEXT]\n"
-                + "2\t41 00 42 09 0D 0A 5C 7F 20\tE3 81 42\n", output());
+        assertEquals("レコード番号\t行種別\t先\\t頭\t後\n"
+                + "1\t文字\t[INVALID_TEXT]\tあ\n1\tHEX\t41 FF 42 43 44 45 46 47 48\tE3 81 82\n"
+                + "2\t文字\tA\\u0000B\\t\\r\\n\\\\\\^? \t[INVALID_TEXT]\n"
+                + "2\tHEX\t41 00 42 09 0D 0A 5C 7F 20\tE3 81 42\n", output());
         assertFalse(output().contains("\0"));
         assertEquals(new LayoutExport.Result(1, 0, 0),
                 export("41 E3 81", layout(3, text("文字", 0, 3)), UTF_8));
-        assertTrue(output().contains("1\t[INVALID_TEXT]\n1\t41 E3 81\n"));
+        assertTrue(output().contains("1\t文字\t[INVALID_TEXT]\n1\tHEX\t41 E3 81\n"));
     }
 
     @Test
     void decodesMs932AndRejectsUnmappableAndIncompleteSequences() throws IOException {
         assertEquals(new LayoutExport.Result(2, 0, 0),
                 export("82A0 81AD 4182", layout(2, text("文字", 0, 2)), Charset.forName("MS932")));
-        assertTrue(output().endsWith("1\tあ\n1\t82 A0\n2\t[INVALID_TEXT]\n2\t81 AD\n"
-                + "3\t[INVALID_TEXT]\n3\t41 82\n"));
+        assertTrue(output().endsWith("1\t文字\tあ\n1\tHEX\t82 A0\n2\t文字\t[INVALID_TEXT]\n2\tHEX\t81 AD\n"
+                + "3\t文字\t[INVALID_TEXT]\n3\tHEX\t41 82\n"));
     }
 
     @Test
@@ -105,9 +124,10 @@ class LayoutExportTest {
         var layout = layout(2, new LayoutField("額", 0, 2, PACKED, 2, 2));
         assertEquals(new LayoutExport.Result(0, 3, 0),
                 export("012F 010D 000C 112F 01AF 012B", layout, UTF_8));
-        assertTrue(output().contains("1\t0.12\n1\t01 2F\n2\t-0.10\n2\t01 0D\n3\t0.00\n3\t00 0C\n"));
-        assertTrue(output().endsWith("4\t[INVALID_PACKED]\n4\t11 2F\n"
-                + "5\t[INVALID_PACKED]\n5\t01 AF\n6\t[INVALID_PACKED]\n6\t01 2B\n"));
+        assertTrue(output()
+                .contains("1\t文字\t0.12\n1\tHEX\t01 2F\n2\t文字\t-0.10\n2\tHEX\t01 0D\n3\t文字\t0.00\n3\tHEX\t00 0C\n"));
+        assertTrue(output().endsWith("4\t文字\t[INVALID_PACKED]\n4\tHEX\t11 2F\n"
+                + "5\t文字\t[INVALID_PACKED]\n5\tHEX\t01 AF\n6\t文字\t[INVALID_PACKED]\n6\tHEX\t01 2B\n"));
     }
 
     @Test
@@ -235,7 +255,7 @@ class LayoutExportTest {
             LayoutExport.writeSession(session, layout(1, text("文字", 0, 1)), UTF_8,
                     dir.resolve("out.tsv"), List.of(), () -> false, (done, total) -> {
                     });
-            assertTrue(output().endsWith("1\tB\n1\t42\n"));
+            assertTrue(output().endsWith("1\t文字\tB\n1\tHEX\t42\n"));
             assertEquals("A", Files.readString(source));
             assertTrue(session.dirty());
             assertEquals('B', session.get(0));

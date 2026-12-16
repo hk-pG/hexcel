@@ -73,7 +73,7 @@ class LayoutRangeMigrationTest {
                 layout.0.field.1.type=PACKED
                 layout.0.field.1.digits=3
                 layout.0.field.1.scale=2
-                layout.0.field.2.name=予備
+                layout.0.field.2.name=行種別
                 layout.0.field.2.start=7
                 layout.0.field.2.length=1
                 layout.0.field.2.type=HEX
@@ -84,7 +84,7 @@ class LayoutRangeMigrationTest {
         var store = new LayoutStore(file());
         var legacy = new SavedLayout("records.bin", 8, new TreeMap<>(Map.of(1, "旧列名")), List.of(
                 new LayoutField("氏名", 0, 4, TEXT, 0, 0), new LayoutField("金額", 4, 2, PACKED, 3, 2),
-                new LayoutField("予備", 7, 1, HEX, 0, 0)));
+                new LayoutField("行種別", 7, 1, HEX, 0, 0)));
         assertEquals(legacy, store.find(legacy.key()).orElseThrow());
         assertEquals(original, Files.readString(file()));
         assertTrue(backups(2).isEmpty());

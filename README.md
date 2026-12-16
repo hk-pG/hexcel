@@ -45,8 +45,11 @@ Close Hexcel before rebuilding so the script can replace the existing image.
 2. Choose **レイアウト → TSVにエクスポート…** (Layout → Export to TSV). Saved names and types are reused, and each contiguous unnamed range is one hex-only column. No separate export fields are required.
 3. Confirm the input encoding (defaults to the current tab), uncheck any columns you don't need for this export, and choose a destination. The UTF-8 output includes committed, unsaved edits in the whole tab without changing the source or Undo/Redo.
 4. In Excel, use **Data → From Text/CSV**, select UTF-8 and Tab, and import every column as text. In ONLYOFFICE, also use Tab and text columns. Turn off type inference to preserve leading/trailing zeros and keep text from being treated as a formula.
+5. Filter column B (**行種別**, row type) to **文字** for decoded values (including packed decimals) or **HEX** for raw bytes. Clear the filter to see both rows of each record together.
 
-Each record occupies two rows: decoded values above the corresponding raw bytes. The completion dialog counts invalid text, invalid packed values, and truncated fields. See the [demo fixture and expected results](docs/layout-tsv-export.md#試用と受け入れ確認).
+**TSV format change:** A is still the record number (レコード番号), repeated on both rows. The new row type column shifts the first selected field from B to C. Update any imports that use column positions. Both fixed columns are always present; Excel can fit up to 16,382 selected fields.
+
+The completion dialog counts invalid text, invalid packed values, and truncated fields. See the [demo fixture and expected results](docs/layout-tsv-export.md#試用と受け入れ確認).
 
 
 ## Theme

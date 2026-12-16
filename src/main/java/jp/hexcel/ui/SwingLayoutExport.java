@@ -118,8 +118,8 @@ final class SwingLayoutExport {
         count.setLabelFor(table);
         Runnable refresh = () -> {
             int selected = model.included.cardinality();
-            String warning = selected >= LayoutExport.EXCEL_MAX_COLUMNS ? "（Excelの列上限を超えます）" : "";
-            count.setText("今回の出力項目：" + selected + " / " + model.getRowCount() + warning);
+            String warning = selected > LayoutExport.EXCEL_MAX_FIELDS ? "（Excelの列上限を超えます）" : "";
+            count.setText("選択項目：" + selected + " / " + model.getRowCount() + " ＋ レコード番号・行種別" + warning);
             ok.setEnabled(selected > 0);
         };
         model.addTableModelListener(e -> refresh.run());

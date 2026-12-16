@@ -72,6 +72,6 @@ class LayoutExportCleanupTest {
             assertNotNull(dialogs.result);
             assertTrue(app.closeAll());
         });
-        assertTrue(Files.readString(target).endsWith("2\tB\n2\t42\n"));
+        assertTrue(Files.readString(target).endsWith("2\t文字\tB\n2\tHEX\t42\n"));
     }
 }

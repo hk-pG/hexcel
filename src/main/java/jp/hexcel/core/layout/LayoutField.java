@@ -9,6 +9,7 @@ import java.util.Set;
 /** One named byte range within a record. Its label is not a unique identifier. */
 public record LayoutField(String name, int start, int length, Type type, int digits, int scale) {
     public static final String RECORD_HEADER = "レコード番号";
+    static final List<String> EXPORT_HEADERS = List.of(RECORD_HEADER, "行種別");
 
     public enum Type {
         TEXT, PACKED, HEX
@@ -51,16 +52,15 @@ public record LayoutField(String name, int start, int length, Type type, int dig
         return sorted;
     }
 
-    /** An export projection also needs unambiguous TSV headings, including the record number. */
+    /** An export projection also needs unambiguous TSV headings, including the two fixed columns. */
     public static List<LayoutField> validate(int width, List<LayoutField> fields) {
         List<LayoutField> sorted = validateRanges(width, fields);
-        validateHeaders(sorted);
+        validateHeaders(sorted, EXPORT_HEADERS);
         return sorted;
     }
 
-    static void validateHeaders(List<LayoutField> fields) {
-        Set<String> names = new HashSet<>();
-        names.add(RECORD_HEADER);
+    static void validateHeaders(List<LayoutField> fields, List<String> reserved) {
+        Set<String> names = new HashSet<>(reserved);
         for (LayoutField field : fields) {
             if (!names.add(field.name())) throw new IllegalArgumentException("出力見出しが重複しています: " + field.name());
         }
