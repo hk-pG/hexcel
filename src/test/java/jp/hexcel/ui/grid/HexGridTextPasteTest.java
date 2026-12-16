@@ -85,7 +85,7 @@ class HexGridTextPasteTest {
     }
 
     @Test
-    void mappedPasteNeverReReadsClipboardAndCancellationOrStaleCharsetNeverWrites() throws Exception {
+    void mappedPasteDoesNotReReadClipboardOrApplyAfterCancellationAndStaleContext() throws Exception {
         var clipboard = new CountingClipboard("青木\tA1\n佐藤\t");
         try (var session = new EditSession(ByteSource.of(base(32)), clipboard)) {
             SwingUtilities.invokeAndWait(() -> {
@@ -105,10 +105,19 @@ class HexGridTextPasteTest {
                 assertEquals(2, clipboard.reads);
                 assertEquals(0, session.revision());
                 assertTrue(dialog.error.contains("やり直してください"));
-                dialog.changeBeforeApply = () -> clipboard.setText("changed");
                 grid.setCharset(Charset.forName("MS932"));
+                dialog.changeBeforeApply = () -> grid.controls().setNamedRanges(List.of(
+                        new LayoutField("変更後", name.start(), name.length(), Type.TEXT, 0, 0), code));
+                dialog.error = "";
                 grid.controls().pasteText();
                 assertEquals(3, clipboard.reads);
+                assertEquals(0, session.revision());
+                assertTrue(dialog.error.contains("やり直してください"));
+
+                grid.controls().setNamedRanges(List.of(name, code));
+                dialog.changeBeforeApply = () -> clipboard.setText("changed");
+                grid.controls().pasteText();
+                assertEquals(4, clipboard.reads);
                 assertEquals(1, session.revision());
                 assertEquals('A', session.get(10));
                 assertEquals('1', session.get(11));
