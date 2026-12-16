@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -79,10 +80,36 @@ class LayoutExportOptionsTest {
         assertEquals(StandardCharsets.UTF_8, defaults.charset());
     }
 
+    @Test
+    void excelLimitIncludesBothFixedColumnsWithoutTruncatingTheSelection() throws Exception {
+        int width = 16_384;
+        var fields = IntStream.range(0, width)
+                .mapToObj(i -> new LayoutField("項目" + i, i, 1, LayoutField.Type.HEX, 0, 0)).toList();
+        var options = choose(width, fields, dialog -> {
+            JTable table = find(dialog, JTable.class);
+            var count = components(dialog).filter(c -> c instanceof JLabel l && l.getLabelFor() == table)
+                    .map(JLabel.class::cast).findFirst().orElseThrow();
+            assertTrue(count.getText().contains("行種別"));
+            table.setValueAt(false, 0, 0); // 16,383 data columns plus two fixed columns.
+            assertTrue(count.getText().contains("Excel"));
+            table.setValueAt(false, 1, 0); // Exactly 16,384 columns in total.
+            assertFalse(count.getText().contains("Excel"));
+            table.setValueAt(true, 1, 0);
+            assertTrue(count.getText().contains("Excel"));
+            dialog.getRootPane().getDefaultButton().doClick(0);
+        });
+        assertEquals(fields.subList(1, width), options.fields());
+    }
+
     private static LayoutDialogs.ExportOptions choose(Consumer<JDialog> interact) throws Exception {
+        return choose(4, FIELDS, interact);
+    }
+
+    private static LayoutDialogs.ExportOptions choose(int width, List<LayoutField> fields, Consumer<JDialog> interact)
+            throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "Requires a desktop or Xvfb");
         var options = new FutureTask<>(() -> new SwingLayoutDialogs(null)
-                .chooseExportOptions(StandardCharsets.UTF_8, 4, FIELDS));
+                .chooseExportOptions(StandardCharsets.UTF_8, width, fields));
         SwingUtilities.invokeLater(options);
         LayoutExportAppTest.edt(() -> {
             var dialog = Arrays.stream(Window.getWindows()).filter(Window::isShowing).filter(JDialog.class::isInstance)

@@ -21,7 +21,8 @@ final class LayoutFieldProperties {
                     LayoutField.Type.valueOf(required(props, field + ".type")),
                     readNumber(props, field + ".digits"), readNumber(props, field + ".scale")));
         }
-        if (version == 2) LayoutField.validateHeaders(fields);
+        // Version 2 reserved only the record number. A field named 行種別 remains valid.
+        if (version == 2) LayoutField.validateHeaders(fields, List.of(LayoutField.RECORD_HEADER));
         return fields;
     }
 

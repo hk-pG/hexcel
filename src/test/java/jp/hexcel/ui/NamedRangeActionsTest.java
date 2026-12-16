@@ -186,6 +186,6 @@ class NamedRangeActionsTest {
         });
         assertEquals(0, dialogs.errors);
         assertEquals(List.of(left, right), store.find("orders.bin").orElseThrow().fields());
-        assertEquals("レコード番号\t区分\t区分 (2)\n1\tAB\t\n1\t41 42\t43 44\n", Files.readString(dialogs.target));
+        assertEquals("レコード番号\t行種別\t区分\t区分 (2)\n1\t文字\tAB\t\n1\tHEX\t41 42\t43 44\n", Files.readString(dialogs.target));
     }
 }

@@ -86,13 +86,13 @@ class LayoutExportAppTest {
             app.menuItem("レイアウトを保存").doClick(0);
         });
         assertArrayEquals(input, Files.readAllBytes(source));
-        assertEquals("レコード番号\tID\t備考\t金額\n"
-                + "1\t[INVALID_TEXT]\tA\\u0000B\t-1.23\n"
-                + "1\t41 FF 42\t41 00 42\t12 3D\n"
-                + "2\t001\t=11\t[INVALID_PACKED]\n"
-                + "2\t30 30 31\t3D 31 31\t12 3B\n"
-                + "3\tZND\tXYZ\t[TRUNCATED]\n"
-                + "3\t5A 4E 44\t58 59 5A\t7E\n", Files.readString(dialogs.target));
+        assertEquals("レコード番号\t行種別\tID\t備考\t金額\n"
+                + "1\t文字\t[INVALID_TEXT]\tA\\u0000B\t-1.23\n"
+                + "1\tHEX\t41 FF 42\t41 00 42\t12 3D\n"
+                + "2\t文字\t001\t=11\t[INVALID_PACKED]\n"
+                + "2\tHEX\t30 30 31\t3D 31 31\t12 3B\n"
+                + "3\t文字\tZND\tXYZ\t[TRUNCATED]\n"
+                + "3\tHEX\t5A 4E 44\t58 59 5A\t7E\n", Files.readString(dialogs.target));
         assertEquals(fields, store.find("records.bin").orElseThrow().fields());
 
         edt(() -> {
@@ -106,7 +106,7 @@ class LayoutExportAppTest {
             reopened.menuItem("TSVにエクスポート…").doClick(0);
             assertEquals(new LayoutExport.Result(1, 1, 1), dialogs.result);
         });
-        assertTrue(Files.readString(dialogs.target).contains("3\tEND\tXYZ"));
+        assertTrue(Files.readString(dialogs.target).contains("3\t文字\tEND\tXYZ"));
     }
 
     @Test
@@ -134,9 +134,10 @@ class LayoutExportAppTest {
             app.menuItem("TSVにエクスポート…").doClick(0);
             assertNull(dialogs.defaults);
         });
-        assertEquals("レコード番号\t未命名 (1-2)\t未命名 (6-8)\n1\t\t\n1\t41 42\t46 47 48\n", Files.readString(first));
-        assertEquals("レコード番号\t未命名 (1-2)\t\\u0022項目\t未命名 (6-8)\n"
-                + "1\t\t\\u0022A\"\t\n1\t41 42\t22 41 22\t46 47 48\n", Files.readString(second));
+        assertEquals("レコード番号\t行種別\t未命名 (1-2)\t未命名 (6-8)\n1\t文字\t\t\n1\tHEX\t41 42\t46 47 48\n",
+                Files.readString(first));
+        assertEquals("レコード番号\t行種別\t未命名 (1-2)\t\\u0022項目\t未命名 (6-8)\n"
+                + "1\t文字\t\t\\u0022A\"\t\n1\tHEX\t41 42\t22 41 22\t46 47 48\n", Files.readString(second));
         assertArrayEquals(settings, Files.readAllBytes(store.file()));
     }
 

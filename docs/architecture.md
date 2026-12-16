@@ -187,13 +187,13 @@ Hex クエリは [HexSearchQuery](../src/main/java/jp/hexcel/core/search/HexSear
 
 [LayoutStore](../src/main/java/jp/hexcel/core/layout/LayoutStore.java) は保存先と原子的な書き込みを受け持つ。[LayoutPropertiesReader](../src/main/java/jp/hexcel/core/layout/LayoutPropertiesReader.java) が設定ファイルの読込、版と件数の検査、部分回復を行う。[LayoutEntryProperties](../src/main/java/jp/hexcel/core/layout/LayoutEntryProperties.java) はレイアウト1件を復元し、[LayoutProperties](../src/main/java/jp/hexcel/core/layout/LayoutProperties.java) が出力用のプロパティを組み立てる。[LayoutFieldProperties](../src/main/java/jp/hexcel/core/layout/LayoutFieldProperties.java) は項目定義の読み書きを担う。
 
-[SavedLayout](../src/main/java/jp/hexcel/core/layout/SavedLayout.java) は照合キー（ファイル名）、レコード長、旧列名の目印、名前付き範囲を持つ。[LayoutField](../src/main/java/jp/hexcel/core/layout/LayoutField.java) は項目名・開始位置・バイト長に加えて、出力時の型と桁数を持つ。`LayoutField.validateRanges` は開始位置順に並べ、幅からはみ出す範囲や重複するバイトを拒否する。離れた範囲に同じ名前を使えるため、名前ではなく位置で編集対象を決める。TSVの見出しが「レコード番号」や別の項目と重複するときは、出力時だけ ` (2)` などの重複しない連番を付ける。レイアウトの名前は変えない。
+[SavedLayout](../src/main/java/jp/hexcel/core/layout/SavedLayout.java) は照合キー（ファイル名）、レコード長、旧列名の目印、名前付き範囲を持つ。[LayoutField](../src/main/java/jp/hexcel/core/layout/LayoutField.java) は項目名・開始位置・バイト長に加えて、出力時の型と桁数を持つ。`LayoutField.validateRanges` は開始位置順に並べ、幅からはみ出す範囲や重複するバイトを拒否する。離れた範囲に同じ名前を使えるため、名前ではなく位置で編集対象を決める。TSVの見出しが「レコード番号」「行種別」や別の項目と重複するときは、出力時だけ ` (2)` などの重複しない連番を付ける。レイアウトの名前は変えない。
 
 読込結果は [LayoutLoad](../src/main/java/jp/hexcel/core/layout/LayoutLoad.java) で、復元できたレイアウトと、使えなかった項目やファイルの理由（日本語）を持つ。読込は例外を投げず、読めない設定では理由を返して、呼び出し側が既存の表示設定を使う。
 
 ### レイアウト項目の TSV 出力
 
-[LayoutExport](../src/main/java/jp/hexcel/core/layout/LayoutExport.java) は、保存済みレイアウトの出力項目に従って、編集後の論理バイト列を UTF-8 の TSV に書き出す。1行目は「レコード番号」と項目名の見出しで、各レコードは値の行と、同じ項目のバイトを大文字2桁の Hex で並べた行の2行になる。値の行では、`TEXT` を現在の文字コードで厳密に復号し、`PACKED` をパック十進数として復号する。復号できない値は `[INVALID_TEXT]` または `[INVALID_PACKED]`、レコードの末尾で項目が欠けるときは `[TRUNCATED]` を書き、それぞれの件数を結果として返す。`HEX` の値の行は空欄で、バイトは続く Hex の行に出る。復号は [FieldDecoder](../src/main/java/jp/hexcel/core/layout/FieldDecoder.java) が行い、文字・数字・符号・パディングのどれかが不正なら失敗として扱う。タブ、改行、`\`、制御文字はエスケープする。
+[LayoutExport](../src/main/java/jp/hexcel/core/layout/LayoutExport.java) は、保存済みレイアウトの出力項目に従って、編集後の論理バイト列を UTF-8 の TSV に書き出す。1行目は「レコード番号」「行種別」、選択した項目名の順。各レコードは同じ番号の2行で、行種別は値の行が「文字」、同じ項目のバイトを大文字2桁の Hex で並べた行が「HEX」になる。レイアウトの保存形式は変えず、v2でも「行種別」という項目名を引き続き読み込める。値の行では、`TEXT` を現在の文字コードで厳密に復号し、`PACKED` をパック十進数として復号する。復号できない値は `[INVALID_TEXT]` または `[INVALID_PACKED]`、レコードの末尾で項目が欠けるときは `[TRUNCATED]` を書き、それぞれの件数を結果として返す。`HEX` の値の行は空欄で、バイトは続く Hex の行に出る。復号は [FieldDecoder](../src/main/java/jp/hexcel/core/layout/FieldDecoder.java) が行い、文字・数字・符号・パディングのどれかが不正なら失敗として扱う。タブ、改行、`\`、制御文字はエスケープする。
 
 書き出しは同じディレクトリの一時ファイルに行い、書き終えてから出力先を原子的に置き換える。出力先が既存の通常ファイルなら、その権限を引き継ぐ。開いているファイルやレイアウト設定ファイルと同じ出力先は拒否し、この確認は置き換えの直前にもう一度行う。失敗や中断のときは一時ファイルを消し、以前の出力先を保つ。
 

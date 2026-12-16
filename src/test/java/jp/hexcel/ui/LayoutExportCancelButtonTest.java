@@ -69,7 +69,8 @@ class LayoutExportCancelButtonTest {
             resume.countDown();
             export.get(15, TimeUnit.SECONDS);
         }
-        assertEquals("レコード番号\ttext\n1\tA\n1\t41\n2\tB\n2\t42\n", Files.readString(dialogs.target));
+        assertEquals("レコード番号\t行種別\ttext\n1\t文字\tA\n1\tHEX\t41\n2\t文字\tB\n2\tHEX\t42\n",
+                Files.readString(dialogs.target));
     }
 
     private void clickCancel(Path temp) {
